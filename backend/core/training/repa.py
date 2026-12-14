@@ -776,7 +776,7 @@ _REPA_UNWIRED = (
     "forward that stashes the aligned hidden state. REPA is architecture-neutral "
     "by design, but each architecture is wired one at a time; 'minit2i', 'anima', "
     "'lens', 'krea2', 'ideogram4', 'sensenova', 'sd15', 'sdxl' and "
-    "'sensenova_sdxl_chimera' and 'moss_image' are wired today. "
+    "'moss_image' are wired today. "
     "Either set repa_enable=false or wire {arch}'s tap first."
 )
 

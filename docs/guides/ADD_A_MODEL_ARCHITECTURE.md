@@ -2,7 +2,7 @@
 
 SushiUI currently supports 19 architectures: 14 image (SD1.5, SDXL, Z-Image,
 Flux2, Anima, Lens, Krea2, Qwen-Image 2.1, Ideogram4, MiniT2I, SenseNova U1.5,
-SenseNova SDXL Chimera, Ming-Image 0.1, MOSS-Image), 2 video that
+Ming-Image 0.1, Iris-3B, MOSS-Image), 2 video that
 also generate audio jointly (LTX-2.3, MiniMax-H3) and 3 audio (ACE-Step 1.5,
 MiniMax Music 3, YuE2). `ModelType` in `backend/core/model_loader.py` is the
 authoritative *generation* list — check it rather than this sentence if the

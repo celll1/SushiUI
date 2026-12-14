@@ -22,7 +22,6 @@ from .ltx2_adapter import Ltx2LoRAAdapter, Ltx2FullParameterAdapter
 from .minimax_h3_adapter import MiniMaxH3LoRAAdapter, MiniMaxH3AlignedFullParameterAdapter
 from .acestep_adapter import AceStepLoRAAdapter, AceStepFullParameterAdapter
 from .sensenova_adapter import SenseNovaLoRAAdapter, SenseNovaFullParameterAdapter
-from .sensenova_sdxl_chimera_adapter import SenseNovaSDXLChimeraFullParameterAdapter
 from .yue2_adapter import YuE2FullParameterAdapter, YuE2LoRAAdapter
 from .base_controlnet_adapter import BaseControlNetAdapter
 from .controlnet_sd15_adapter import ControlNetSD15Adapter
@@ -58,7 +57,6 @@ __all__ = [
     "AceStepFullParameterAdapter",
     "SenseNovaLoRAAdapter",
     "SenseNovaFullParameterAdapter",
-    "SenseNovaSDXLChimeraFullParameterAdapter",
     "YuE2LoRAAdapter",
     "YuE2FullParameterAdapter",
     "BaseControlNetAdapter",

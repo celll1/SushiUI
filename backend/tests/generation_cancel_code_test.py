@@ -60,7 +60,7 @@ def test_img2txt_http_refusal_preserves_context_status_and_headers(monkeypatch):
     from core.gpu_coordinator import gpu_coordinator
     from core.model_state_coordinator import model_state_coordinator
     live=SimpleNamespace(current_model_info={"type":"sensenova","source":"fixture"},
-        is_sensenova_model=True,is_sensenova_sdxl_chimera_model=False,
+        is_sensenova_model=True,
         component_health="ready",reset_cancel_flag=lambda:None,consume_load_warnings=lambda:[])
     monkeypatch.setattr(routes,"pipeline_manager",live)
     monkeypatch.setattr(pipeline,"pipeline_manager",live)

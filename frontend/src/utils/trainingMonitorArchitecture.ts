@@ -38,7 +38,7 @@ export async function loadRunArchitecture(run: TrainingRun, architecture: string
   const base = { modelPath: params.base_model_path || run.base_model_path, spec: null, info: null, resolutions };
   if (run.training_method === "vae_decoder") return { ...base, architecture: architecture ?? "VAE", kind: "vae", source: "Saved VAE training configuration" };
   const resolvedArchitecture = params.dit_rewiring_spec?.architecture ?? architecture;
-  if (["sd15", "sd", "sdxl", "sensenova_sdxl_chimera"].includes(resolvedArchitecture ?? ""))
+  if (["sd15", "sd", "sdxl"].includes(resolvedArchitecture ?? ""))
     return { ...base, architecture: resolvedArchitecture!, kind: "unet", source: "Native U-Net schematic (stage groups, not inferred block counts)" };
   if (resolvedArchitecture === "yue2") return { ...base, architecture: resolvedArchitecture, kind: "planner", source: "Phase-A ABC planner training; acoustic decoder is outside this training scope" };
   const sourceRun = run.training_method === "full_finetune" && params.resume_from_checkpoint

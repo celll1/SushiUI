@@ -669,20 +669,6 @@ def _build_train_section(
         "sensenova_full_finetune_save_format",
         _TD["sensenova_full_finetune_save_format"],
     )
-    for key in (
-        "chimera_training_stage", "chimera_flow_version",
-        "chimera_v2_parameterization",
-        "chimera_v2_latent_mean", "chimera_v2_latent_centered_second_moment",
-        "chimera_v2_calibration",
-        "chimera_bridge_align_steps",
-        "chimera_allow_unaligned_scratch",
-        "chimera_conditioning_cache", "chimera_prefix_prefetch",
-        "chimera_prefix_prefetch_device", "chimera_prefix_prefetch_depth",
-        "chimera_bridge_lr",
-        "chimera_context_dropout", "chimera_clip_hidden_weight",
-        "chimera_clip_pooled_weight",
-    ):
-        train[key] = p.get(key, _TD[key])
     train["gradient_checkpointing"] = p.get("gradient_checkpointing", _TD["gradient_checkpointing"])
     train["cpu_offload_checkpointing"] = p.get("cpu_offload_checkpointing", _TD["cpu_offload_checkpointing"])
     train["async_cpu_offload_checkpointing"] = p.get("async_cpu_offload_checkpointing", _TD["async_cpu_offload_checkpointing"])

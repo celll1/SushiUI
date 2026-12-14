@@ -12,7 +12,6 @@ from core.training.concept_support import CONCEPT_ORDER_SUPPORT
 # ARCH_UNSUPPORTED, whose missing entries mean a parameter is honored.
 TEXT_OUTPUT_MODES: Dict[str, Tuple[str, ...]] = {
     "sensenova": ("img2txt",),
-    "sensenova_sdxl_chimera": ("img2txt",),
 }
 # API metadata shares the conversion catalog without importing model kernels.
 from core.models.common.quantization_catalog import (
@@ -126,12 +125,12 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
     # entries just below, which are unreachable because their routes reject
     # ACE-Step on the image endpoints outright.
     "audio_reference_conditioning": ["reference_audio_path", "reference_audio_enable", "is_cover"],
-    # SenseNova and Chimera's flow-matching time-shift.
+    # Anima and SenseNova's flow-matching time-shift.
     "timestep_shift": ["timestep_shift"],
     # SenseNova U1.5's second CFG scale for reference-image editing. No other
     # architecture has an equivalent knob at the API layer.
     "img_cfg_scale": ["img_cfg_scale"],
-    # SenseNova and Chimera's CFG-overshoot clamp.
+    # SenseNova's CFG-overshoot clamp.
     "cfg_norm": ["cfg_norm"],
     # SenseNova U1.5's per-phase weight-half CPU eviction. No other
     # architecture has an equivalent knob at the API layer.
@@ -204,9 +203,9 @@ FEATURE_LABELS: Dict[str, str] = {
     "lora": "loras (LoRA)",
     "fuse_output_proj": "fuse_output_proj (output-tail head fusion)",
     "audio_reference_conditioning": "reference_audio_path/reference_audio_enable/is_cover (reference-audio conditioning)",
-    "timestep_shift": "timestep_shift (Anima/SenseNova/Chimera flow-matching time-shift)",
+    "timestep_shift": "timestep_shift (Anima/SenseNova flow-matching time-shift)",
     "img_cfg_scale": "img_cfg_scale (SenseNova U1.5 reference-image editing second CFG scale)",
-    "cfg_norm": "cfg_norm (SenseNova/Chimera CFG-overshoot clamp)",
+    "cfg_norm": "cfg_norm (SenseNova CFG-overshoot clamp)",
     "sensenova_mot_phase_eviction": "sensenova_mot_phase_eviction (SenseNova U1.5 per-phase weight-half CPU eviction)",
     "sensenova_kv_cache_streaming": "sensenova_kv_cache_streaming (SenseNova U1.5 per-layer prefix KV cache CPU streaming)",
     "cross_attention_kv_cache": "fixed cross-attention K/V cache (SD1.5/SDXL/Anima)",
@@ -278,7 +277,7 @@ for _method in ("relora", "controlnet"):
 TRAINING_DECLARED_ARCHS = frozenset({
     "iris_3b", "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
     "krea2", "qwen_image_21", "flux2", "ltx2", "minimax_h3", "acestep", "sensenova",
-    "sensenova_sdxl_chimera", "yue2", "ming_image_01", "moss_image",
+    "yue2", "ming_image_01", "moss_image",
 })
 
 # ---------------------------------------------------------------------------
@@ -502,14 +501,6 @@ TRAINING_SAMPLE_SUPPORTED_PARAMS["ideogram4"] = [
     "sample_cfg_schedule_type", "sample_cfg_schedule_min", "sample_cfg_schedule_max",
     "sample_cfg_schedule_power", "sample_cfg_rescale_snr_alpha",
     "sample_dynamic_threshold_percentile", "sample_dynamic_threshold_mimic_scale",
-]
-TRAINING_SAMPLE_SUPPORTED_PARAMS["sensenova_sdxl_chimera"] = [
-    "sample_cfg_schedule_type",
-    "sample_cfg_schedule_min",
-    "sample_cfg_schedule_max",
-    "sample_cfg_schedule_power",
-    "sensenova_sample_timestep_shift",
-    "sensenova_sample_cfg_norm",
 ]
 
 # The same allowlist, keyed the way the YAML `process.sample` section and the
@@ -1002,7 +993,7 @@ _add("minimax_music3", "unet_quantization",
 # grows: FLUX.2 left this list the moment its loader gained the
 # Int8Linear/Fp8Linear swap and it joined RUNTIME_INT8_ARCHS, and the next arch
 # to be wired must not need an edit here to stop lying to the panels.
-_ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
+_ALL_ARCHS = ["sd15", "sdxl"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
     if _feature not in {"outpaint_reference", "outpaint_commit_front", "outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_override", "te_override", "vae_drift_correction", "inpaint_fill", "initial_noise_lowfreq", "negative_attention_routing"}:
@@ -1024,33 +1015,9 @@ for _feature in ("unet_quantization", "text_encoder_quantization"):
 _add("moss_image", "quantized_gemm", "MOSS ConvRot uses its fixed native kernel or saved decoded execution contract; generic GEMM selection is not applied")
 
 # Fixed flow shift is shared only by samplers that consume it.
-for _a in [a for a in _ALL_ARCHS if a not in {"anima", "sensenova", "sensenova_sdxl_chimera"}]:
+for _a in [a for a in _ALL_ARCHS if a not in {"anima", "sensenova"}]:
     _add(_a, "timestep_shift",
-         "timestep_shift is an Anima/SenseNova/Chimera flow-matching time-shift parameter; this architecture's sampler does not consult it")
-
-# Chimera has a dedicated U-Net sampler. Features inherited only by the legacy
-# SD/SDXL sampling loop are not silently advertised for it.
-for _feature, _reason in {
-    "use_torch_compile": "torch.compile is not wired into the Chimera U-Net sampler",
-    "advanced_cfg": "dynamic thresholding and CFG-rescale are not wired into the Chimera flow sampler",
-    "spectrum": "Spectral Feature Forecasting is not implemented for the Chimera flow sampler",
-    "fbcache": "First Block Cache is not implemented for the Chimera flow sampler",
-    "nag": "Normalized Attention Guidance is not implemented for Chimera",
-    "controlnets": "ControlNet is not supported for Chimera",
-    "style_transfer": "training-free reference style transfer is not implemented for Chimera",
-    "unet_quantization": "per-generation U-Net quantization is not implemented for Chimera",
-    "text_encoder_quantization": "the hash-pinned SenseNova understanding source controls its own weight format",
-    "cpu_text_encoding": "Chimera prefix encoding and bridge reduction currently run on the generation device",
-    "attention_impl": "Chimera attention uses its checkpoint-fixed three-axis RoPE processor",
-    "vae_drift_correction": "VAE DC-drift correction is not wired into Chimera image editing",
-    "flatten_in_loop": "in-loop hard flattening is not implemented for the Chimera flow sampler",
-    "te_override": "Chimera uses its hash-pinned SenseNova understanding source",
-    "vae_override": "Chimera uses the VAE bundled and hash-pinned in its artifact",
-    "lora": "generation-time LoRA is not implemented for Chimera",
-    "block_swap": "per-block CPU offload is not implemented for Chimera",
-    "vae_tiling": "VAE tiled decode is not wired into the Chimera decoder yet",
-}.items():
-    _add("sensenova_sdxl_chimera", _feature, _reason)
+         "timestep_shift is an Anima/SenseNova flow-matching time-shift parameter; this architecture's sampler does not consult it")
 
 # img_cfg_scale: a SenseNova U1.5-specific second CFG scale for reference-image
 # editing; every other architecture's sampler has no equivalent knob and
@@ -1059,11 +1026,11 @@ for _a in [a for a in _ALL_ARCHS if a != "sensenova"]:
     _add(_a, "img_cfg_scale",
          "img_cfg_scale is a SenseNova U1.5-specific second CFG scale for reference-image editing; this architecture does not consult it")
 
-# cfg_norm: SenseNova and Chimera cap flow velocity overshoot; every other
+# cfg_norm: SenseNova caps flow velocity overshoot; every other
 # architecture's sampler has no equivalent knob and ignores it.
-for _a in [a for a in _ALL_ARCHS if a not in {"sensenova", "sensenova_sdxl_chimera"}]:
+for _a in [a for a in _ALL_ARCHS if a != "sensenova"]:
     _add(_a, "cfg_norm",
-         "cfg_norm is a SenseNova/Chimera CFG-overshoot clamp; this architecture does not consult it")
+         "cfg_norm is a SenseNova CFG-overshoot clamp; this architecture does not consult it")
 
 # sensenova_mot_phase_eviction: a SenseNova U1.5-specific per-phase weight-half
 # CPU eviction toggle; every other architecture's inference path has no
@@ -1313,11 +1280,6 @@ _add_training_unsupported(
     "sensenova", "controlnet",
     "SenseNova ControlNet conditioning is not implemented; its training path currently supports only LoRA on the native prefix-conditioned denoiser")
 
-for _method in ("lora", "relora", "controlnet"):
-    _add_training_unsupported(
-        "sensenova_sdxl_chimera", _method,
-        "SenseNova SDXL Chimera's first training release supports only stage-aware full fine-tuning; adapter and ControlNet save/load contracts are not implemented")
-
 # Full FT dispatches to the native dual-DiT adapter, which rejects quantized trained branches.
 _add_training_unsupported(
     "ideogram4", "relora",
@@ -1374,12 +1336,6 @@ for _a in ["sd15", "sdxl"]:
         _a, "fused_optimizer_groups",
         "fused optimizer groups are only set up when blocks_to_swap > 0 (base_trainer.setup_optimizer), and this architecture has no training block-swap path")
 _add_training_feature_unsupported(
-    "sensenova_sdxl_chimera", "block_swap",
-    "Chimera uses an SDXL-shaped U-Net and has no training block-swap conductor")
-_add_training_feature_unsupported(
-    "sensenova_sdxl_chimera", "fused_optimizer_groups",
-    "fused optimizer groups are only set up with training block swap, which Chimera does not implement")
-_add_training_feature_unsupported(
     "yue2", "fused_optimizer_groups",
     "fused optimizer groups are only set up with training block swap, which YuE2 does not implement")
 _add_training_feature_unsupported(
@@ -1393,10 +1349,6 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01
     _add_training_feature_unsupported(
         _a, "reference_images",
         "reference-image conditioning during training is implemented for FLUX.2, SenseNova, Ming native sidecars, and SD1.5/SDXL with a selected SigLIP2 vision encoder")
-
-_add_training_feature_unsupported(
-    "sensenova_sdxl_chimera", "text_encoder_training",
-    "Chimera keeps the SenseNova understanding tower frozen; bridge_align and joint train the separate conditioning bridge")
 
 _add_training_feature_advisory('moss_image','reference_images','experimental',
     'Native Qwen image references support LoRA/Full/FP32 ReLoRA/Control with live onthefly_gpu encoding or frozen-Qwen pre_encoded_cache/swap_onthefly/cpu_prefetch and static paired datasets. Full, LoRA, FP32 ReLoRA and Control may independently update native Qwen vision with train_image_encoder/image_encoder_lr and live references. Visual adapters own native Linear layers through the shared adapter factory and declare reversible decoded-base execution; patch convolution, position embeddings and norms remain frozen. Visual ReLoRA uses ordinary FP32 factors/computation/merge targets and exact merged-base companions; frozen packed language remains supported when unowned. Optional language training remains available. CFG null removes caption and image references together. Processor identity and decoded RGB contents bind exact continuation. Online collection records owned media/geometry/captions in epoch journals; collected items remain unpaired for native Qwen, while static explicit references stay bound. Dataset rebase remains restricted to collection-disabled runs. Dataset-selection rebase_remaining is supported from a checkpoint saved in that mode; retained/reselected datasets preserve ordered reference paths and decoded RGB identities through the shared batch ledger. Swap buffers bind exact occurrences; bounded CPU prefetch shares Qwen with serialized previews and propagates worker failures. Content-bound atomic reference caches preserve ordered images, caption/null labels and frozen conditioner identity. Tiny CPU training/continuation is verified; official GPU quality is pending.')
@@ -1571,7 +1523,7 @@ _add_training_feature_advisory(
     "sensenova", "vae_swap", "experimental",
     "SenseNova defaults to paired_spatial on the target-native grid, retaining the decoder, understanding tower and reference path. Full fine-tuning requires generation fm_modules enabled, including the learned bridges. Token width is checkpoint patch size times VAE scale. Official full-weight paired training, step-2 resume with 567 optimizer states and none fresh, bundled restoration, U-net coexistence and API generation are verified. Dense patched generation retains coarse objects with blur; U-net initial quality remains degraded. This does not establish quality recovery or sustained throughput. Legacy zero remains explicit; evidence is recorded in VAE_SWAP_MIGRATION_DESIGN.md.",
     methods=["full_finetune"])
-for _a in ("sd15", "sdxl", "zimage", "krea2", "anima", "flux2", "lens", "minit2i", "sensenova", "ming_image_01", "qwen_image_21", "ideogram4", "sensenova_sdxl_chimera", "ltx2", "acestep", "minimax_h3", "moss_image"):
+for _a in ("sd15", "sdxl", "zimage", "krea2", "anima", "flux2", "lens", "minit2i", "sensenova", "ming_image_01", "qwen_image_21", "ideogram4", "ltx2", "acestep", "minimax_h3", "moss_image"):
     _add_training_feature_unsupported(
         _a, "vae_swap",
         "a VAE swap resizes the backbone's latent input/output layers; LoRA trains neither and its save path persists neither, so the trained pieces would be lost (core/training/vae_swap.check_swap_method)",
@@ -1627,12 +1579,6 @@ _add_training_feature_unsupported(
 _add_training_feature_unsupported(
     "yue2", "vae_swap",
     "YuE2 ABC-planner training never enters the acoustic latent path, so replacing the audio VAE has no defined training effect")
-_add_training_feature_advisory(
-    "sensenova_sdxl_chimera", "vae_swap",
-    "experimental",
-    "Chimera uses paired_spatial on the target codec grid and bundles its RGB or RGBA codec, bridges and separate source/target flow statistics. RGB images enter RGBA codecs with opaque alpha. Full fine-tuning in the unet or joint stage is required. Polar v4 retains both coordinate tangent and time drift. Small native models verify calibration, generation, restoration and optimizer continuation. An official-source V4 warm-start verifies two GPU Full updates, optimizer restoration and API generation with a Qwen 2.1 codec. Conditioning remains unaligned; its initial output is noise-like, and quality recovery is unverified.",
-    methods=["full_finetune"])
-
 # --- Layer-wise LR decay ----------------------------------------------------
 # `lr_layer_decay` scales a param group by the depth of the block its
 # parameters sit in, and depth comes from ArchHandler.depth_blocks -- the same
@@ -1640,7 +1586,7 @@ _add_training_feature_advisory(
 # U-Net architectures return None there: their encoder blocks feed decoder
 # blocks through skip connections, so "how deep is this block" has no single
 # answer and any number assigned to it would be a choice, not a fact.
-for _a in ("sd15", "sdxl", "sensenova_sdxl_chimera"):
+for _a in ("sd15", "sdxl"):
     _add_training_feature_unsupported(
         _a, "lr_layer_decay",
         "layer-wise LR decay needs the blocks in one forward order to measure depth on; a U-Net's down blocks, mid block and up blocks are joined by skip connections, so its blocks have no total order by depth (arch/sd15.py and arch/sdxl.py leave ArchHandler.depth_blocks at its None default)")
@@ -1685,7 +1631,7 @@ for _a, _marker in _REPA_REFUSAL_MARKERS.items():
 
 for _a in sorted(TRAINING_DECLARED_ARCHS
                  - {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-                    "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b", "moss_image"}):
+                    "sd15", "sdxl", "iris_3b", "moss_image"}):
     _add_training_feature_unsupported(
         _a, "repa",
         _REPA_UNSUPPORTED_REASONS.get(_a) or
@@ -1735,7 +1681,6 @@ _CFG_NULL_STAGES: Dict[str, str] = {
     # to be built while encoding the item
     # (core/models/sensenova/sensenova_pipeline_ops.py::encode_prompt).
     "sensenova": "encode",
-    "sensenova_sdxl_chimera": "caption",
 }
 CFG_NULL_STAGE_BY_ARCH: Dict[str, Optional[str]] = {
     arch: _CFG_NULL_STAGES.get(arch) for arch in sorted(TRAINING_DECLARED_ARCHS)
@@ -1752,7 +1697,7 @@ for _a, _stage in CFG_NULL_STAGE_BY_ARCH.items():
                                           _CFG_NULL_ABSENT_REASON)
 
 GUIDANCE_LOSS_ARCHS = frozenset({"iris_3b", "moss_image", "qwen_image_21", "ming_image_01", "anima", "zimage", "krea2", "flux2",
-                                 "sensenova_sdxl_chimera", "ltx2", "lens", "minit2i",
+                                 "ltx2", "lens", "minit2i",
                                  "sd15", "sdxl", "ideogram4", "sensenova"})
 _GUIDANCE_LOSS_REFUSALS = {
     "minimax_h3": "guidance-distilled: inference has no CFG uncond branch to extrapolate from",

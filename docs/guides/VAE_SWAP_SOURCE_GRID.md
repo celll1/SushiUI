@@ -65,7 +65,7 @@ Codec calibration does not establish original-VAE zero-shot equivalence.
 | MOSS-Image | C-outer packed 2x2 native target latents, calibrated flow boundaries, parent image grid with image-first RoPE and variable text-prefix transport; tiny Full export/reload/resume and adapter inheritance verified on CPU/CUDA; official-weight swap quality remains unaccepted |
 | MiniT2I | Migrated native patch convolution, parent coordinates inside image/text RoPE, native output patches |
 | SenseNova | Generation decoder hidden lift; immutable understanding KV copied per parent phase; understanding execution remains native |
-| SD1.5, SDXL, Chimera | Fine outer convolutional features, phase-wise convolution, native coarse middle and native output grid |
+| SD1.5, SDXL | Fine outer convolutional features, phase-wise convolution, native coarse middle and native output grid |
 | LTX-2, MiniMax-H3 | Frame-local spatial hidden lift; codec's temporal clock stays native; auxiliary audio retains its native clock |
 | ACE-Step | Native replacement hop, one-dimensional hidden parent grid, source-hop positions and native audio output length |
 
@@ -86,8 +86,7 @@ regions and operators; see [the hybrid option](HYBRID_UNET_SSDIT.md#native-codec
 Training and generation predictions depend only on `(x_t,t,c)`. New Gaussian
 corrections use v2 estimated input/output noise from the calibrated `RadialNoisePrior`.
 Every velocity/epsilon/v output receives the current native x_t and actual path
-coefficients. x0 output uses the affine clean boundary. Chimera retains its linear,
-endpoint-residual and polar prediction contracts.
+coefficients. x0 output uses the affine clean boundary.
 
 Pixel-base MiniT2I/SenseNova patch corrections use `patch_noise_estimate`, including
 their actual scaled-noise coefficient. The prior is captured in the bounded paired

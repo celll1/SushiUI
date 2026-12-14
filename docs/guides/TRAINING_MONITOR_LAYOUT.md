@@ -32,7 +32,7 @@ is sent by changing a tab, viewing a structure or changing preview resolution.
 | Temporal alignment | Shared temporalRewiringGrid | Retains the architecture's frame/token/padding contract |
 | Run/checkpoint selection and preview grid | Individual trainingMonitorArchitecture helper | Training snapshot, resume source and saved base resolutions differ from generation geometry |
 | Native transformer layout | Individual compact SVG from inspected streams | Shows verified block counts without inventing U-Net regions or cross-stream connectivity |
-| Native SD/SDXL/Chimera U-Net and VAE | Individual conceptual stage SVG | These are not DiT token-region plans; do not invent detailed block counts |
+| Native SD/SDXL U-Net and VAE | Individual conceptual stage SVG | These are not DiT token-region plans; do not invent detailed block counts |
 | YuE2 | Individual Phase-A planner schematic | Training is planner LoRA; acoustic topology would describe the wrong trained component |
 
 Full training resuming `latest` inspects the highest numeric-step primary full

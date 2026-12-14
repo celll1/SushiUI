@@ -476,7 +476,7 @@ def arch_keys(tmp_path_factory):
 
 def test_every_training_architecture_has_a_signature():
     """Every LoRA architecture with a unique key signature has a builder."""
-    metadata_only_or_full_only = {"qwen_image_21", "sensenova_sdxl_chimera"}
+    metadata_only_or_full_only = {"qwen_image_21"}
     assert set(BUILDERS) == set(ARCH_REGISTRY) - metadata_only_or_full_only
 
 

@@ -44,7 +44,6 @@ optimizer grouping, and a generation round trip.
 | LTX-2.3 | Separate `LTX2TextConnectors` bridge Gemma-3 to the denoiser, but both encoder and connectors are currently frozen and not checkpointed by training. |
 | Ideogram 4 | The conditional DiT consumes packed multi-layer Qwen3-VL features; a separable text bridge is not established by the current LoRA target inventory. |
 | SDXL with custom text encoder | `te_adapters` is already a separately trained dimension bridge with TE LR fallback; it can adopt the common LR after legacy precedence is specified. Ordinary SDXL CLIP has no such external bridge. |
-| SenseNova SDXL Chimera | `condition_bridge` has an existing stage-dependent `chimera_bridge_lr`; stage alignment semantics prohibit an independent on/off switch without revisiting the training plan. |
 | SenseNova U1.5 VAE swap | **Not a conditioning adapter.** It rebuilds latent patch input/output layers and requires full fine-tuning of `fm_modules`; `train_adapter` must not stand in for that safety gate. |
 
 SD1.5/ordinary SDXL use their existing cross-attention input projections,

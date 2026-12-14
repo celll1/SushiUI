@@ -1,14 +1,14 @@
 # AGENTS.md
 
 SushiUI is a Stable-Diffusion-style web UI: a FastAPI backend (`backend/`)
-driving 20 generation architectures — 15 image (SD1.5, SDXL, Z-Image, Flux2,
-Anima, Lens, Krea2, Qwen-Image 2.1, Ideogram4, MiniT2I, SenseNova U1.5, SenseNova SDXL Chimera, Ming-Image 0.1, Iris-3B, MOSS-Image), 2 video (LTX-2.3,
+driving 19 generation architectures — 14 image (SD1.5, SDXL, Z-Image, Flux2,
+Anima, Lens, Krea2, Qwen-Image 2.1, Ideogram4, MiniT2I, SenseNova U1.5, Ming-Image 0.1, Iris-3B, MOSS-Image), 2 video (LTX-2.3,
 MiniMax-H3, both of which also generate audio jointly) and 3 audio (ACE-Step
 1.5, MiniMax Music 3, YuE2) — plus LoRA / full-parameter / tagger / VAE-decoder
 training, and a Next.js frontend (`frontend/`). The authoritative *generation*
 list is `ModelType` in `backend/core/model_loader.py`; the authoritative
 *training-capable* list is `ARCH_REGISTRY` in
-`backend/core/training/arch/__init__.py` (19 entries — MiniMax Music 3 is
+`backend/core/training/arch/__init__.py` (18 entries — MiniMax Music 3 is
 generation-only; YuE2 trains Phase-A ABC-planner LoRA and conditional dense-BF16 Full). SenseNova U1.5 trains LoRA and either
 MoT half by full parameter, refuses `relora` and `controlnet`, and carries a
 per-run contract enforced before the model loads — the contract itself lives in
@@ -39,7 +39,7 @@ checkpoint restoration and batch-boundary continuation are verified;
 source/wiring parity is audited; owner UI/build and official-weight GPU acceptance
 remain pending. See `docs/audits/MING_IMAGE_01_PARITY_AUDIT.md` and
 `docs/guides/MING_IMAGE_01_DESIGN.md`. Layer's frame axis denotes ordered
-RGBA image layers, not video; the training registry has 19 handlers.
+RGBA image layers, not video; the training registry has 18 handlers.
 
 ## Non-negotiable rules
 
@@ -192,7 +192,6 @@ RGBA image layers, not video; the training registry has 19 handlers.
 | Add a new model architecture (incl. the extra surface a video arch needs) | `docs/guides/ADD_A_MODEL_ARCHITECTURE.md` |
 | Per-architecture facts (CFG convention, VAE, attention, weight formats, measured performance) | `docs/guides/MODEL_FACTS.md` |
 | SenseNova img2txt inference or caption/tag/mixed-objective training | `docs/decisions/SENSENOVA_TEXT_OUTPUT_DESIGN.md`, then `docs/guides/SENSENOVA_TRAINING_DESIGN.md` for the shipped boundary |
-| SenseNova SDXL Chimera generation or training | `docs/reference/architectures/sensenova_sdxl_chimera.md`, then `docs/guides/SENSENOVA_SDXL_CHIMERA_DESIGN.md` for acceptance gates |
 | Qwen-Image 2.1 generation or training | `docs/reference/architectures/qwen_image_21.md`, then `docs/guides/QWEN_IMAGE_21_DESIGN.md` for artifact and acceptance details |
 | MiniMax Music 3 integration (vendoring rationale, capability refusals, frame-code state contract, weight formats) | `docs/guides/MINIMAX_MUSIC3_DESIGN.md` |
 | Call the API directly (scripts, smoke tests) | `docs/guides/API_TESTING.md`, `examples/api/` |

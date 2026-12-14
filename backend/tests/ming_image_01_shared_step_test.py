@@ -27,7 +27,7 @@ from ming_image_01_training_batch_test import components, trainer
 def shared_owner(value, accumulation=1):
     owner = trainer(value)
     owner.is_ming_image_01 = True
-    owner.is_qwen_image_21 = owner.is_sensenova = owner.is_sensenova_sdxl_chimera = False
+    owner.is_qwen_image_21 = owner.is_sensenova = False
     owner.use_grad_scaler = False
     owner._grad_accum_steps = accumulation
     owner._concept_sample_loss_chunks = []

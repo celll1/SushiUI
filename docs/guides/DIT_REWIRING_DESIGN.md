@@ -28,8 +28,8 @@ pool/restore adds no parameters; Anima's optional parent-token lift adds saved t
 It does not turn arbitrary foreign checkpoint formats
 into supported models. A native execution/artifact adapter validates each
 architecture's masks, positions, stream layout and checkpoint identity. Existing
-model/training/adapter capability boundaries remain authoritative. SD1.5, SDXL
-and SenseNova SDXL Chimera already use U-Nets and are outside DiT rewiring.
+model/training/adapter capability boundaries remain authoritative. SD1.5 and
+SDXL already use U-Nets and are outside DiT rewiring.
 
 ## Default topology
 

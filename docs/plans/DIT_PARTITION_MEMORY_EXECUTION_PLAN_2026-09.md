@@ -409,7 +409,7 @@ candidates, not compatibility claims:
 | Krea2 and Ideogram4 | Candidate | Proprietary tensor layout represented by local implementation, conditioning flow, output-token selection |
 | MiniT2I | Candidate | Target grid mapping, attention topology, benefit at its typical sequence lengths |
 | SenseNova U1.5 | High-risk candidate | MoT routing, branch ownership, mixed objectives, cross-region global semantics |
-| SD1.5, SDXL, Chimera U-Net stage | Not this facility | Convolutional U-Net tiling requires a separate halo/receptive-field design |
+| SD1.5, SDXL U-Net stage | Not this facility | Convolutional U-Net tiling requires a separate halo/receptive-field design |
 | Video/audio transformers | Deferred | Temporal coverage, causal/audio coupling, and optimizer-step semantics need a separate design |
 
 An architecture is enabled only after it passes a small block-diagonal oracle,

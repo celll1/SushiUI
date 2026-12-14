@@ -280,7 +280,7 @@ def test_only_the_delivered_architectures_declare_a_stage():
     assert declared == {
         **{arch: "caption" for arch in (
             "sd15", "sdxl", "zimage", "anima", "flux2", "krea2",
-            "qwen_image_21", "ltx2", "sensenova_sdxl_chimera", "iris_3b", "moss_image",
+            "qwen_image_21", "ltx2", "iris_3b", "moss_image",
         )},
         "minit2i": "collated",
         "ming_image_01": "collated",
@@ -311,8 +311,7 @@ def test_the_base_handler_hooks_reject():
         if handler_cls.cfg_null_stage != "collated":
             with pytest.raises(NotImplementedError):
                 handler.apply_cfg_null_collated(None, None, None, None)
-        if (handler_cls.cfg_null_stage != "encode"
-                and arch != "sensenova_sdxl_chimera"):
+        if handler_cls.cfg_null_stage != "encode":
             with pytest.raises(NotImplementedError):
                 handler.encode_prompt_cfg_null(None, "a prompt")
 
@@ -375,7 +374,6 @@ def test_defaults_are_the_single_source_of_truth():
         **{arch: 0.0 for arch in (
             "sd15", "sdxl", "zimage", "anima", "flux2", "krea2",
             "qwen_image_21", "ltx2", "lens", "sensenova", "ming_image_01",
-            "sensenova_sdxl_chimera",
         )},
         "minit2i": 0.1,
     }

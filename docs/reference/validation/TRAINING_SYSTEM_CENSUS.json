@@ -21,7 +21,7 @@
           "source": "backend/core/training/arch/acestep.py"
         },
         "repa_tap": {
-          "line": 657,
+          "line": 656,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -56,7 +56,7 @@
           "source": "backend/core/training/arch/acestep.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -276,7 +276,7 @@
           "source": "backend/core/training/arch/anima.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -450,6 +450,8 @@
         "sample_cfg_initial_update_enabled",
         "sample_cfg_initial_update_max_rms",
         "sample_cfg_initial_update_sigma_min",
+        "sample_cfg_guidance_interval_enabled",
+        "sample_cfg_guidance_interval_sigma_max",
         "sample_cfg_rescale_snr_alpha",
         "sample_dynamic_threshold_percentile",
         "sample_dynamic_threshold_mimic_scale"
@@ -477,7 +479,7 @@
           "source": "backend/core/training/arch/flux2.py"
         },
         "repa_tap": {
-          "line": 657,
+          "line": 656,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -512,7 +514,7 @@
           "source": "backend/core/training/arch/flux2.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -732,7 +734,7 @@
           "source": "backend/core/training/arch/ideogram4.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -979,7 +981,7 @@
           "source": "backend/core/training/arch/iris_3b.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -1260,7 +1262,7 @@
           "source": "backend/core/training/arch/krea2.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -1480,7 +1482,7 @@
           "source": "backend/core/training/arch/lens.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -1665,7 +1667,7 @@
           "source": "backend/core/training/arch/ltx2.py"
         },
         "repa_tap": {
-          "line": 657,
+          "line": 656,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -1700,7 +1702,7 @@
           "source": "backend/core/training/arch/ltx2.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -1885,7 +1887,7 @@
           "source": "backend/core/training/arch/ming_image_01.py"
         },
         "repa_tap": {
-          "line": 657,
+          "line": 656,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -1920,7 +1922,7 @@
           "source": "backend/core/training/arch/ming_image_01.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -2100,7 +2102,7 @@
           "source": "backend/core/training/arch/minimax_h3.py"
         },
         "repa_tap": {
-          "line": 657,
+          "line": 656,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -2135,7 +2137,7 @@
           "source": "backend/core/training/arch/minimax_h3.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -2355,7 +2357,7 @@
           "source": "backend/core/training/arch/minit2i.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -2525,57 +2527,57 @@
       "handler": "MossImageArchHandler",
       "hooks": {
         "depth_blocks": {
-          "line": 343,
+          "line": 345,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "encode_prompt": {
-          "line": 351,
+          "line": 353,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "load_components": {
-          "line": 316,
+          "line": 318,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "repa_tap": {
-          "line": 330,
+          "line": 332,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "resolve_wiring": {
-          "line": 282,
+          "line": 284,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "sample": {
-          "line": 374,
+          "line": 376,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "setup_attention_backend": {
-          "line": 324,
+          "line": 326,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "setup_block_swap": {
-          "line": 320,
+          "line": 322,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "train_step": {
-          "line": 363,
+          "line": 365,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "vae_encode": {
-          "line": 355,
+          "line": 357,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         },
         "validate_runtime_latent": {
-          "line": 307,
+          "line": 309,
           "native_override": true,
           "source": "backend/core/training/arch/moss_image.py"
         }
@@ -2888,7 +2890,7 @@
           "source": "backend/core/training/arch/qwen_image_21.py"
         },
         "repa_tap": {
-          "line": 657,
+          "line": 656,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -2923,7 +2925,7 @@
           "source": "backend/core/training/arch/qwen_image_21.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -3088,7 +3090,7 @@
       "handler": "SD15ArchHandler",
       "hooks": {
         "depth_blocks": {
-          "line": 740,
+          "line": 739,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -3138,7 +3140,7 @@
           "source": "backend/core/training/arch/sd15.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -3319,7 +3321,7 @@
       "handler": "SDXLArchHandler",
       "hooks": {
         "depth_blocks": {
-          "line": 740,
+          "line": 739,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -3369,7 +3371,7 @@
           "source": "backend/core/training/arch/sdxl.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -3600,7 +3602,7 @@
           "source": "backend/core/training/arch/sensenova.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -3903,233 +3905,6 @@
       ],
       "source": "backend/core/training/arch/sensenova.py"
     },
-    "sensenova_sdxl_chimera": {
-      "cfg_null_stage": "caption",
-      "execution_loop": "core.training.base_trainer.BaseTrainer.train",
-      "handler": "SenseNovaSDXLChimeraArchHandler",
-      "hooks": {
-        "depth_blocks": {
-          "line": 740,
-          "native_override": false,
-          "source": "backend/core/training/arch/base_arch.py"
-        },
-        "encode_prompt": {
-          "line": 80,
-          "native_override": true,
-          "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-        },
-        "load_components": {
-          "line": 61,
-          "native_override": true,
-          "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-        },
-        "repa_tap": {
-          "line": 75,
-          "native_override": true,
-          "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-        },
-        "resolve_wiring": {
-          "line": 36,
-          "native_override": true,
-          "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-        },
-        "sample": {
-          "line": 119,
-          "native_override": true,
-          "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-        },
-        "setup_attention_backend": {
-          "line": 70,
-          "native_override": true,
-          "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-        },
-        "setup_block_swap": {
-          "line": 66,
-          "native_override": true,
-          "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-        },
-        "train_step": {
-          "line": 114,
-          "native_override": true,
-          "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-        },
-        "vae_encode": {
-          "line": 93,
-          "native_override": true,
-          "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-        },
-        "validate_runtime_latent": {
-          "line": 506,
-          "native_override": false,
-          "source": "backend/core/training/arch/base_arch.py"
-        }
-      },
-      "methods": {
-        "controlnet": {
-          "advisories": {},
-          "features": {
-            "block_swap": "Chimera uses an SDXL-shaped U-Net and has no training block-swap conductor",
-            "cfg_uncond_drop": null,
-            "concept_batch_order": null,
-            "dit_blockskip": "This architecture has no training block-loop consumer for this feature",
-            "folded_blockskip": "This architecture does not consume folded BlockSkip settings",
-            "fused_optimizer_groups": "fused optimizer groups are only set up with training block swap, which Chimera does not implement",
-            "guidance_loss": null,
-            "hf_checkpoint_upload": null,
-            "latent_refiner": "the common refiner's prediction/feature port is not integrated for this architecture",
-            "lr_layer_decay": "layer-wise LR decay needs the blocks in one forward order to measure depth on; a U-Net's down blocks, mid block and up blocks are joined by skip connections, so its blocks have no total order by depth (arch/sd15.py and arch/sdxl.py leave ArchHandler.depth_blocks at its None default)",
-            "reference_images": "reference-image conditioning during training is implemented for FLUX.2, SenseNova, Ming native sidecars, and SD1.5/SDXL with a selected SigLIP2 vision encoder",
-            "repa": null,
-            "sensenova_latent_refiner": "the latent-grid refiner is a SenseNova generation-head component",
-            "sensenova_mot_eviction": "per-phase MoT weight-half CPU eviction is specific to SenseNova's two-half decoder; this architecture has no idle weight half to evict and its training VRAM mechanism is block swap",
-            "sensenova_mot_overlap_transfer": "overlapping a swap's two directions on separate CUDA streams is a sub-option of SenseNova's per-phase MoT weight-half CPU eviction, which this architecture has no equivalent of",
-            "sensenova_mot_pageable_staging": "pageable-vs-pinned host staging is a sub-option of SenseNova's per-phase MoT weight-half CPU eviction, which this architecture has no equivalent of",
-            "sensenova_sample_kv_streaming": "2-slot flash-KV prefix streaming for a training-time sample is specific to SenseNova's sample generation path (ops/sensenova_ops.py::_maybe_install_sample_kv_streaming); this architecture's training-time sampling has no equivalent mechanism",
-            "sensenova_train_fm_modules": "transformer.fm_modules is SenseNova's flow-matching container; this architecture has no separately scoped equivalent and its full fine-tune already trains the whole model",
-            "sensenova_train_generation_norms": "the _mot_gen decoder RMSNorms are specific to SenseNova's MoT generation half; this architecture has no equivalent separately scoped parameter set",
-            "stochastic_depth": "This architecture has no training block-loop consumer for this feature",
-            "text_encoder_training": "Chimera keeps the SenseNova understanding tower frozen; bridge_align and joint train the separate conditioning bridge",
-            "token_routing": "This architecture has no training block-loop consumer for this feature",
-            "training_samples": null,
-            "vae": null,
-            "vae_swap": "a VAE swap resizes the backbone's latent input/output layers; LoRA trains neither and its save path persists neither, so the trained pieces would be lost (core/training/vae_swap.check_swap_method)"
-          },
-          "refusal": "ControlNet training implements SD1.5 and SDXL adapters only (controlnet_trainer._create_adapter selects ControlNetSDXLAdapter or ControlNetSD15Adapter and has no branch for this architecture)",
-          "required_values": {
-            "moss_optimizer_warmstart_path": {
-              "reason": "Named plain-codec optimizer warmstart is available only for MOSS Full training",
-              "value": ""
-            }
-          }
-        },
-        "full_finetune": {
-          "advisories": {
-            "vae_swap": {
-              "level": "experimental",
-              "reason": "Chimera uses paired_spatial on the target codec grid and bundles its RGB or RGBA codec, bridges and separate source/target flow statistics. RGB images enter RGBA codecs with opaque alpha. Full fine-tuning in the unet or joint stage is required. Polar v4 retains both coordinate tangent and time drift. Small native models verify calibration, generation, restoration and optimizer continuation. An official-source V4 warm-start verifies two GPU Full updates, optimizer restoration and API generation with a Qwen 2.1 codec. Conditioning remains unaligned; its initial output is noise-like, and quality recovery is unverified."
-            }
-          },
-          "features": {
-            "block_swap": "Chimera uses an SDXL-shaped U-Net and has no training block-swap conductor",
-            "cfg_uncond_drop": null,
-            "concept_batch_order": null,
-            "dit_blockskip": "This architecture has no training block-loop consumer for this feature",
-            "folded_blockskip": "This architecture does not consume folded BlockSkip settings",
-            "fused_optimizer_groups": "fused optimizer groups are only set up with training block swap, which Chimera does not implement",
-            "guidance_loss": null,
-            "hf_checkpoint_upload": null,
-            "latent_refiner": "the common refiner's prediction/feature port is not integrated for this architecture",
-            "lr_layer_decay": "layer-wise LR decay needs the blocks in one forward order to measure depth on; a U-Net's down blocks, mid block and up blocks are joined by skip connections, so its blocks have no total order by depth (arch/sd15.py and arch/sdxl.py leave ArchHandler.depth_blocks at its None default)",
-            "reference_images": "reference-image conditioning during training is implemented for FLUX.2, SenseNova, Ming native sidecars, and SD1.5/SDXL with a selected SigLIP2 vision encoder",
-            "repa": null,
-            "sensenova_latent_refiner": "the latent-grid refiner is a SenseNova generation-head component",
-            "sensenova_mot_eviction": "per-phase MoT weight-half CPU eviction is specific to SenseNova's two-half decoder; this architecture has no idle weight half to evict and its training VRAM mechanism is block swap",
-            "sensenova_mot_overlap_transfer": "overlapping a swap's two directions on separate CUDA streams is a sub-option of SenseNova's per-phase MoT weight-half CPU eviction, which this architecture has no equivalent of",
-            "sensenova_mot_pageable_staging": "pageable-vs-pinned host staging is a sub-option of SenseNova's per-phase MoT weight-half CPU eviction, which this architecture has no equivalent of",
-            "sensenova_sample_kv_streaming": "2-slot flash-KV prefix streaming for a training-time sample is specific to SenseNova's sample generation path (ops/sensenova_ops.py::_maybe_install_sample_kv_streaming); this architecture's training-time sampling has no equivalent mechanism",
-            "sensenova_train_fm_modules": "transformer.fm_modules is SenseNova's flow-matching container; this architecture has no separately scoped equivalent and its full fine-tune already trains the whole model",
-            "sensenova_train_generation_norms": "the _mot_gen decoder RMSNorms are specific to SenseNova's MoT generation half; this architecture has no equivalent separately scoped parameter set",
-            "stochastic_depth": "This architecture has no training block-loop consumer for this feature",
-            "text_encoder_training": "Chimera keeps the SenseNova understanding tower frozen; bridge_align and joint train the separate conditioning bridge",
-            "token_routing": "This architecture has no training block-loop consumer for this feature",
-            "training_samples": null,
-            "vae": null,
-            "vae_swap": null
-          },
-          "refusal": null,
-          "required_values": {
-            "moss_optimizer_warmstart_path": {
-              "reason": "Named plain-codec optimizer warmstart is available only for MOSS Full training",
-              "value": ""
-            }
-          }
-        },
-        "lora": {
-          "advisories": {},
-          "features": {
-            "block_swap": "Chimera uses an SDXL-shaped U-Net and has no training block-swap conductor",
-            "cfg_uncond_drop": null,
-            "concept_batch_order": null,
-            "dit_blockskip": "This architecture has no training block-loop consumer for this feature",
-            "folded_blockskip": "This architecture does not consume folded BlockSkip settings",
-            "fused_optimizer_groups": "fused optimizer groups are only set up with training block swap, which Chimera does not implement",
-            "guidance_loss": null,
-            "hf_checkpoint_upload": null,
-            "latent_refiner": "the common refiner's prediction/feature port is not integrated for this architecture",
-            "lr_layer_decay": "layer-wise LR decay needs the blocks in one forward order to measure depth on; a U-Net's down blocks, mid block and up blocks are joined by skip connections, so its blocks have no total order by depth (arch/sd15.py and arch/sdxl.py leave ArchHandler.depth_blocks at its None default)",
-            "reference_images": "reference-image conditioning during training is implemented for FLUX.2, SenseNova, Ming native sidecars, and SD1.5/SDXL with a selected SigLIP2 vision encoder",
-            "repa": null,
-            "sensenova_latent_refiner": "the latent-grid refiner is a SenseNova generation-head component",
-            "sensenova_mot_eviction": "per-phase MoT weight-half CPU eviction is specific to SenseNova's two-half decoder; this architecture has no idle weight half to evict and its training VRAM mechanism is block swap",
-            "sensenova_mot_overlap_transfer": "overlapping a swap's two directions on separate CUDA streams is a sub-option of SenseNova's per-phase MoT weight-half CPU eviction, which this architecture has no equivalent of",
-            "sensenova_mot_pageable_staging": "pageable-vs-pinned host staging is a sub-option of SenseNova's per-phase MoT weight-half CPU eviction, which this architecture has no equivalent of",
-            "sensenova_sample_kv_streaming": "2-slot flash-KV prefix streaming for a training-time sample is specific to SenseNova's sample generation path (ops/sensenova_ops.py::_maybe_install_sample_kv_streaming); this architecture's training-time sampling has no equivalent mechanism",
-            "sensenova_train_fm_modules": "transformer.fm_modules is SenseNova's flow-matching container; this architecture has no separately scoped equivalent and its full fine-tune already trains the whole model",
-            "sensenova_train_generation_norms": "the _mot_gen decoder RMSNorms are specific to SenseNova's MoT generation half; this architecture has no equivalent separately scoped parameter set",
-            "stochastic_depth": "This architecture has no training block-loop consumer for this feature",
-            "text_encoder_training": "Chimera keeps the SenseNova understanding tower frozen; bridge_align and joint train the separate conditioning bridge",
-            "token_routing": "This architecture has no training block-loop consumer for this feature",
-            "training_samples": null,
-            "vae": null,
-            "vae_swap": "a VAE swap resizes the backbone's latent input/output layers; LoRA trains neither and its save path persists neither, so the trained pieces would be lost (core/training/vae_swap.check_swap_method)"
-          },
-          "refusal": "SenseNova SDXL Chimera's first training release supports only stage-aware full fine-tuning; adapter and ControlNet save/load contracts are not implemented",
-          "required_values": {
-            "moss_optimizer_warmstart_path": {
-              "reason": "Named plain-codec optimizer warmstart is available only for MOSS Full training",
-              "value": ""
-            }
-          }
-        },
-        "relora": {
-          "advisories": {},
-          "features": {
-            "block_swap": "Chimera uses an SDXL-shaped U-Net and has no training block-swap conductor",
-            "cfg_uncond_drop": null,
-            "concept_batch_order": null,
-            "dit_blockskip": "This architecture has no training block-loop consumer for this feature",
-            "folded_blockskip": "This architecture does not consume folded BlockSkip settings",
-            "fused_optimizer_groups": "fused optimizer groups are only set up with training block swap, which Chimera does not implement",
-            "guidance_loss": null,
-            "hf_checkpoint_upload": null,
-            "latent_refiner": "the common refiner's prediction/feature port is not integrated for this architecture",
-            "lr_layer_decay": "layer-wise LR decay needs the blocks in one forward order to measure depth on; a U-Net's down blocks, mid block and up blocks are joined by skip connections, so its blocks have no total order by depth (arch/sd15.py and arch/sdxl.py leave ArchHandler.depth_blocks at its None default)",
-            "reference_images": "reference-image conditioning during training is implemented for FLUX.2, SenseNova, Ming native sidecars, and SD1.5/SDXL with a selected SigLIP2 vision encoder",
-            "repa": null,
-            "sensenova_latent_refiner": "the latent-grid refiner is a SenseNova generation-head component",
-            "sensenova_mot_eviction": "per-phase MoT weight-half CPU eviction is specific to SenseNova's two-half decoder; this architecture has no idle weight half to evict and its training VRAM mechanism is block swap",
-            "sensenova_mot_overlap_transfer": "overlapping a swap's two directions on separate CUDA streams is a sub-option of SenseNova's per-phase MoT weight-half CPU eviction, which this architecture has no equivalent of",
-            "sensenova_mot_pageable_staging": "pageable-vs-pinned host staging is a sub-option of SenseNova's per-phase MoT weight-half CPU eviction, which this architecture has no equivalent of",
-            "sensenova_sample_kv_streaming": "2-slot flash-KV prefix streaming for a training-time sample is specific to SenseNova's sample generation path (ops/sensenova_ops.py::_maybe_install_sample_kv_streaming); this architecture's training-time sampling has no equivalent mechanism",
-            "sensenova_train_fm_modules": "transformer.fm_modules is SenseNova's flow-matching container; this architecture has no separately scoped equivalent and its full fine-tune already trains the whole model",
-            "sensenova_train_generation_norms": "the _mot_gen decoder RMSNorms are specific to SenseNova's MoT generation half; this architecture has no equivalent separately scoped parameter set",
-            "stochastic_depth": "This architecture has no training block-loop consumer for this feature",
-            "text_encoder_training": "Chimera keeps the SenseNova understanding tower frozen; bridge_align and joint train the separate conditioning bridge",
-            "token_routing": "This architecture has no training block-loop consumer for this feature",
-            "training_samples": null,
-            "vae": null,
-            "vae_swap": "a VAE swap resizes the backbone's latent input/output layers; LoRA trains neither and its save path persists neither, so the trained pieces would be lost (core/training/vae_swap.check_swap_method)"
-          },
-          "refusal": "SenseNova SDXL Chimera's first training release supports only stage-aware full fine-tuning; adapter and ControlNet save/load contracts are not implemented",
-          "required_values": {
-            "moss_optimizer_warmstart_path": {
-              "reason": "Named plain-codec optimizer warmstart is available only for MOSS Full training",
-              "value": ""
-            }
-          }
-        }
-      },
-      "sample_note": null,
-      "sample_optional_params": [
-        "sample_cfg_schedule_type",
-        "sample_cfg_schedule_min",
-        "sample_cfg_schedule_max",
-        "sample_cfg_schedule_power",
-        "sensenova_sample_timestep_shift",
-        "sensenova_sample_cfg_norm"
-      ],
-      "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
-    },
     "yue2": {
       "cfg_null_stage": null,
       "execution_loop": "core.training.ops.yue2_ops.train_abc_ar_loop",
@@ -4151,12 +3926,12 @@
           "source": "backend/core/training/arch/yue2.py"
         },
         "repa_tap": {
-          "line": 657,
+          "line": 656,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
         "resolve_wiring": {
-          "line": 641,
+          "line": 640,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -4186,7 +3961,7 @@
           "source": "backend/core/training/arch/yue2.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -4366,7 +4141,7 @@
           "source": "backend/core/training/arch/zimage.py"
         },
         "repa_tap": {
-          "line": 657,
+          "line": 656,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -4401,7 +4176,7 @@
           "source": "backend/core/training/arch/zimage.py"
         },
         "validate_runtime_latent": {
-          "line": 506,
+          "line": 505,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -4586,6 +4361,7 @@
       "default": false,
       "static_reference_candidates": [
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/training/activation_dispatch_config.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/train_runner.py",
@@ -4602,6 +4378,7 @@
       "static_reference_candidates": [
         "backend/api/routes.py",
         "backend/core/training/activation_dispatch_config.py",
+        "backend/core/training/anima_experiments.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
@@ -4762,6 +4539,317 @@
         "frontend/src/utils/api.ts"
       ]
     },
+    "anima_cfg_pair_probability": {
+      "declared_feature_groups": [],
+      "default": 0.25,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_enabled": {
+      "declared_feature_groups": [],
+      "default": false,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "backend/core/training/base_trainer.py",
+        "backend/core/training/ops/anima_ops.py",
+        "backend/core/training/train_runner.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_gap_cap": {
+      "declared_feature_groups": [],
+      "default": 0.12,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_gap_cap_terminal": {
+      "declared_feature_groups": [],
+      "default": 0.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_hinge": {
+      "declared_feature_groups": [],
+      "default": "squared",
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_huber_delta": {
+      "declared_feature_groups": [],
+      "default": 1.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_max_rms": {
+      "declared_feature_groups": [],
+      "default": 0.025,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_mode": {
+      "declared_feature_groups": [],
+      "default": "displacement",
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_pool": {
+      "declared_feature_groups": [],
+      "default": 8,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_sigma_min": {
+      "declared_feature_groups": [],
+      "default": 0.9,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_penalty_weight": {
+      "declared_feature_groups": [],
+      "default": 0.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_reference_scale": {
+      "declared_feature_groups": [],
+      "default": 7.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_cfg_reference_step": {
+      "declared_feature_groups": [],
+      "default": 0.05,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_experiment_reference_path": {
+      "declared_feature_groups": [],
+      "default": "",
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_experiment_seed": {
+      "declared_feature_groups": [],
+      "default": 0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_fuse_pointwise": {
+      "declared_feature_groups": [],
+      "default": false,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/generation_optimization.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/models/anima/training_optimization.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/animaFusionSettings.ts",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_fusion_mode": {
+      "declared_feature_groups": [],
+      "default": "native_norm",
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/models/anima/training_optimization.py",
+        "backend/core/models/anima/training_pointwise.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/animaFusionSettings.ts",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_global_kv_hold_steps": {
+      "declared_feature_groups": [],
+      "default": 0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_global_kv.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_global_kv_lr_decay_steps": {
+      "declared_feature_groups": [],
+      "default": 4000,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_global_kv.py",
+        "backend/core/training/adapters/anima_adapter.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_global_kv_lr_factor": {
+      "declared_feature_groups": [],
+      "default": 100.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_global_kv.py",
+        "backend/core/training/adapters/anima_adapter.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_global_kv_max_tokens": {
+      "declared_feature_groups": [],
+      "default": 2304,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_global_kv.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_global_kv_rank": {
+      "declared_feature_groups": [],
+      "default": 64,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_global_kv.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_input_jitter_mode": {
+      "declared_feature_groups": [],
+      "default": "off",
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "backend/core/training/ops/anima_ops.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_input_jitter_strength": {
+      "declared_feature_groups": [],
+      "default": 0.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "backend/core/training/ops/anima_ops.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
     "anima_llm_adapter_lr_factor": {
       "declared_feature_groups": [],
       "default": 1.0,
@@ -4786,6 +4874,42 @@
         "frontend/src/utils/api.ts"
       ]
     },
+    "anima_mlp_constraint_enabled": {
+      "declared_feature_groups": [],
+      "default": false,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_mlp_constraint_radius": {
+      "declared_feature_groups": [],
+      "default": 0.01,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_mlp_constraint_scope": {
+      "declared_feature_groups": [],
+      "default": "middle",
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
     "anima_mod_lr_factor": {
       "declared_feature_groups": [],
       "default": 1.0,
@@ -4794,6 +4918,152 @@
         "backend/core/training/adapters/anima_adapter.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_null_prior_enabled": {
+      "declared_feature_groups": [],
+      "default": false,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_null_prior_grid": {
+      "declared_feature_groups": [],
+      "default": 16,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_null_prior_horizon": {
+      "declared_feature_groups": [],
+      "default": 128.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_null_prior_reference_rows": {
+      "declared_feature_groups": [],
+      "default": 64.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_null_prior_sigma_min": {
+      "declared_feature_groups": [],
+      "default": 0.95,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_partition_execution": {
+      "declared_feature_groups": [],
+      "default": "local",
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_global_kv.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/models/anima/stagewise_config.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_partition_full_frame_mix_max_tokens": {
+      "declared_feature_groups": [],
+      "default": null,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_partition_full_frame_mix_probability": {
+      "declared_feature_groups": [],
+      "default": 0.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/training/base_trainer.py",
+        "backend/core/training/train_runner.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_partition_max_regions": {
+      "declared_feature_groups": [],
+      "default": 16,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_partition_position_enabled": {
+      "declared_feature_groups": [],
+      "default": false,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_global.py",
+        "backend/core/models/anima/partition_global_kv.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/models/anima/stagewise_config.py",
+        "backend/core/training/train_runner.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_partition_tile_budgets": {
+      "declared_feature_groups": [],
+      "default": null,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
         "frontend/src/components/training/trainingParams.ts",
         "frontend/src/utils/api.ts"
       ]
@@ -4809,6 +5079,67 @@
         "backend/core/training/ops/anima_ops.py",
         "backend/core/training/train_runner.py",
         "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_stagewise_position_scale": {
+      "declared_feature_groups": [],
+      "default": 0.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/models/anima/stagewise_config.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_terminal_mean_enabled": {
+      "declared_feature_groups": [],
+      "default": false,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_terminal_mean_grid": {
+      "declared_feature_groups": [],
+      "default": 16,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_terminal_mean_horizon": {
+      "declared_feature_groups": [],
+      "default": 256.0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "anima_terminal_mean_sigma_min": {
+      "declared_feature_groups": [],
+      "default": 0.95,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
         "frontend/src/components/training/trainingParams.ts",
         "frontend/src/utils/api.ts"
       ]
@@ -4840,7 +5171,6 @@
         "backend/core/models/iris_3b/training_contract.py",
         "backend/core/models/moss_image/attention.py",
         "backend/core/models/moss_image/training_options.py",
-        "backend/core/models/sensenova_sdxl_chimera/pipeline_ops.py",
         "backend/core/models/yue2/vendor/sampling.py",
         "backend/core/training/adapters/iris_3b_control_adapter.py",
         "backend/core/training/arch/acestep.py",
@@ -4856,7 +5186,6 @@
         "backend/core/training/arch/sd15.py",
         "backend/core/training/arch/sdxl.py",
         "backend/core/training/arch/sensenova.py",
-        "backend/core/training/arch/sensenova_sdxl_chimera.py",
         "backend/core/training/arch/yue2.py",
         "backend/core/training/arch/zimage.py",
         "backend/core/training/base_trainer.py",
@@ -4874,7 +5203,6 @@
         "backend/core/training/ops/qwen_image_21_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/ops/zimage_ops.py",
         "backend/core/training/probes/sensenova_cfg_null_parity.py",
         "backend/core/training/probes/sensenova_full_finetune.py",
@@ -4956,7 +5284,6 @@
         "backend/core/training/arch/sd15.py",
         "backend/core/training/arch/sdxl.py",
         "backend/core/training/arch/sensenova.py",
-        "backend/core/training/arch/sensenova_sdxl_chimera.py",
         "backend/core/training/arch/zimage.py",
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
@@ -4996,6 +5323,7 @@
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/cropAugmentationSettings.ts",
+        "frontend/src/components/training/ExposureResolutionControls.tsx",
         "frontend/src/components/training/TrainingConfig.tsx",
         "frontend/src/components/training/trainingConfigDefinitions.tsx",
         "frontend/src/components/training/trainingParams.ts",
@@ -5011,6 +5339,7 @@
         "backend/core/captioner/trainer.py",
         "backend/core/models/acestep/residual_unet.py",
         "backend/core/models/acestep/vendor/modeling_acestep_v15_turbo.py",
+        "backend/core/models/anima/partition_timing.py",
         "backend/core/models/anima/partition_training.py",
         "backend/core/models/batched_zimage_wrapper.py",
         "backend/core/models/components/vae_wrapper.py",
@@ -5062,7 +5391,6 @@
         "backend/core/models/sensenova/sensenova_pipeline_ops.py",
         "backend/core/models/sensenova/vendor/modeling_neo_chat.py",
         "backend/core/models/sensenova/vendor/modeling_qwen3.py",
-        "backend/core/models/sensenova_sdxl_chimera/attention_processor.py",
         "backend/core/models/yue2/vendor/modeling_yue2.py",
         "backend/core/models/yue2/vendor/sampling.py",
         "backend/core/models/zimage_vae_alignment.py",
@@ -5095,8 +5423,11 @@
         "backend/core/training/adaptive_timestep.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/bucketing.py",
+        "backend/core/training/concept_append.py",
         "backend/core/training/concept_batch_order.py",
+        "backend/core/training/concept_injection.py",
         "backend/core/training/concept_plan_cache.py",
+        "backend/core/training/concept_refresh.py",
         "backend/core/training/concept_tail_packing.py",
         "backend/core/training/crop_planner.py",
         "backend/core/training/lllite_module.py",
@@ -5110,7 +5441,6 @@
         "backend/core/training/ops/qwen_image_21_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/ops/yue2_ops.py",
         "backend/core/training/ops/zimage_ops.py",
         "backend/core/training/priority_training.py",
@@ -5190,6 +5520,7 @@
         "backend/core/models/iris_3b/training_contract.py",
         "backend/core/models/moss_image/partition_offload.py",
         "backend/core/models/moss_image/training_depth.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/iris_3b_control_trainer.py",
         "backend/core/training/partition/execution.py",
@@ -5311,8 +5642,8 @@
         "backend/core/models/moss_image/training_options.py",
         "backend/core/training/adapters/base_adapter.py",
         "backend/core/training/adapters/iris_3b_control_adapter.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/arch/moss_image.py",
-        "backend/core/training/arch/sensenova_sdxl_chimera.py",
         "backend/core/training/arch/yue2.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/iris_3b_control_trainer.py",
@@ -5388,6 +5719,7 @@
         "backend/core/models/moss_image/partition_offload.py",
         "backend/core/models/moss_image/training_depth.py",
         "backend/core/models/moss_image/training_options.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/iris_3b_control_trainer.py",
         "backend/core/training/ops/iris_3b_ops.py",
@@ -5425,6 +5757,7 @@
       "static_reference_candidates": [
         "backend/api/arch_capabilities.py",
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/models/ming_image_01/dataset.py",
         "backend/core/models/moss_image/concept_resolution.py",
         "backend/core/models/moss_image/disk_latents.py",
@@ -5527,231 +5860,6 @@
         "frontend/src/utils/api.ts"
       ]
     },
-    "chimera_allow_unaligned_scratch": {
-      "declared_feature_groups": [],
-      "default": false,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_bridge_align_steps": {
-      "declared_feature_groups": [],
-      "default": 0,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_bridge_lr": {
-      "declared_feature_groups": [],
-      "default": null,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/adapters/sensenova_sdxl_chimera_adapter.py",
-        "backend/core/training/base_trainer.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_clip_hidden_weight": {
-      "declared_feature_groups": [],
-      "default": null,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_clip_pooled_weight": {
-      "declared_feature_groups": [],
-      "default": null,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_conditioning_cache": {
-      "declared_feature_groups": [],
-      "default": true,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_context_dropout": {
-      "declared_feature_groups": [],
-      "default": 0.1,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_flow_version": {
-      "declared_feature_groups": [],
-      "default": "auto",
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/base_trainer.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_prefix_prefetch": {
-      "declared_feature_groups": [],
-      "default": true,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/base_trainer.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_prefix_prefetch_depth": {
-      "declared_feature_groups": [],
-      "default": 1,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/base_trainer.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_prefix_prefetch_device": {
-      "declared_feature_groups": [],
-      "default": "auto",
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/base_trainer.py",
-        "backend/core/training/chimera_prefix_prefetch.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_training_stage": {
-      "declared_feature_groups": [],
-      "default": "unet",
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "backend/core/training/vae_swap.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_v2_calibration": {
-      "declared_feature_groups": [],
-      "default": null,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_v2_latent_centered_second_moment": {
-      "declared_feature_groups": [],
-      "default": null,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/base_trainer.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_v2_latent_mean": {
-      "declared_feature_groups": [],
-      "default": null,
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
-    "chimera_v2_parameterization": {
-      "declared_feature_groups": [],
-      "default": "auto",
-      "static_reference_candidates": [
-        "backend/api/routes.py",
-        "backend/core/training/base_trainer.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
-        "backend/core/training/train_runner.py",
-        "backend/core/training/training_config.py",
-        "frontend/src/components/training/TrainingConfig.tsx",
-        "frontend/src/components/training/trainingConfigDefinitions.tsx",
-        "frontend/src/components/training/trainingParams.ts",
-        "frontend/src/utils/api.ts"
-      ]
-    },
     "concept_batch_order": {
       "declared_feature_groups": [
         "concept_batch_order"
@@ -5770,11 +5878,22 @@
         "enabled": false,
         "exclude": [],
         "exposure_priority": "off",
+        "exposure_priority_share": 1.0,
+        "exposure_resolution_bias": "near_reference",
+        "exposure_resolution_extra_resolutions": [],
+        "exposure_resolution_mode": "off",
+        "exposure_resolution_scale_max": 1.4,
+        "exposure_resolution_scale_min": 0.6,
         "focus_batches": 8,
         "include": [],
         "local_swap_window": 2,
         "match_natural_language": false,
         "min_items_per_concept": 8,
+        "refresh_gap_batches": 50000,
+        "refresh_max_share": 0.01,
+        "refresh_mode": "off",
+        "refresh_samples": 1,
+        "refresh_window_batches": 64,
         "replay_interval": 0,
         "tail_packing_max_focus_boundaries": 4,
         "tail_packing_mode": "off",
@@ -5791,13 +5910,68 @@
         "backend/core/models/moss_image/online_resolution.py",
         "backend/core/models/moss_image/training_options.py",
         "backend/core/training/base_trainer.py",
+        "backend/core/training/concept_append.py",
         "backend/core/training/concept_batch_order.py",
+        "backend/core/training/concept_exposure.py",
+        "backend/core/training/concept_injection.py",
         "backend/core/training/concept_plan_cache.py",
         "backend/core/training/concept_priority.py",
+        "backend/core/training/concept_supplement.py",
         "backend/core/training/concept_support.py",
+        "backend/core/training/exposure_resolution.py",
+        "backend/core/training/implied_tag_dropout.py",
         "backend/core/training/ops/yue2_ops.py",
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
+        "frontend/src/components/training/ImpliedTagDropoutControls.tsx",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "concept_supplement": {
+      "declared_feature_groups": [],
+      "default": {
+        "api_interval": 2.0,
+        "build_during_training": true,
+        "caption_processing": {},
+        "dl_speed_kbps": 500,
+        "enabled": false,
+        "exclude_concepts": [],
+        "exclude_tags": [],
+        "insert_horizon_batches": 512,
+        "manual_concepts": [],
+        "max_cache_gb": 50.0,
+        "max_concepts": 0,
+        "max_pages_per_concept": 10,
+        "min_dataset_count": 1,
+        "min_source_posts": 100,
+        "pending_limit": 1500,
+        "quality_tag_attach_negative": false,
+        "quality_tag_mode": "off",
+        "quality_tag_thresholds": "",
+        "ratings": [
+          "g",
+          "s",
+          "q",
+          "e"
+        ],
+        "refresh_download_share": 0.2,
+        "refresh_posts_per_concept": 10,
+        "sources": [
+          "danbooru"
+        ],
+        "stream_share": 0.25,
+        "target_count": 300
+      },
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/base_trainer.py",
+        "backend/core/training/concept_injection.py",
+        "backend/core/training/concept_supplement.py",
+        "backend/core/training/train_runner.py",
+        "backend/core/training/training_config.py",
+        "backend/core/training/training_process.py",
         "frontend/src/components/training/TrainingConfig.tsx",
         "frontend/src/components/training/trainingParams.ts",
         "frontend/src/utils/api.ts"
@@ -5991,6 +6165,7 @@
       "default": false,
       "static_reference_candidates": [
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/models/moss_image/crop_augmentation.py",
         "backend/core/models/moss_image/disk_latents.py",
         "backend/core/models/moss_image/dynamic_crop.py",
@@ -6012,10 +6187,12 @@
       "default": false,
       "static_reference_candidates": [
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/models/iris_3b/partition_training.py",
         "backend/core/models/iris_3b/training_contract.py",
         "backend/core/models/moss_image/execution_memory.py",
         "backend/core/models/moss_image/training_options.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/ops/crop_decode_loss.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
@@ -6256,6 +6433,7 @@
       "static_reference_candidates": [
         "backend/api/routes.py",
         "backend/core/models/moss_image/online_collection.py",
+        "backend/core/models/moss_image/online_crop.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/DanbooruAugmentationSection.tsx",
@@ -6354,6 +6532,7 @@
       "static_reference_candidates": [
         "backend/api/routes.py",
         "backend/core/models/moss_image/online_collection.py",
+        "backend/core/models/moss_image/online_crop.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/DanbooruAugmentationSection.tsx",
@@ -6367,6 +6546,7 @@
       "default": false,
       "static_reference_candidates": [
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/models/iris_3b/training_contract.py",
         "backend/core/models/moss_image/concept_resolution.py",
         "backend/core/models/moss_image/curriculum_crop.py",
@@ -6392,6 +6572,7 @@
         "backend/api/routes.py",
         "backend/core/models/moss_image/online_caption.py",
         "backend/core/training/base_trainer.py",
+        "backend/core/training/danbooru_image_augment.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/DanbooruAugmentationSection.tsx",
         "frontend/src/components/training/trainingConfigDefinitions.tsx",
@@ -6450,6 +6631,7 @@
         "backend/api/routes.py",
         "backend/core/models/moss_image/online_caption.py",
         "backend/core/training/base_trainer.py",
+        "backend/core/training/danbooru_image_augment.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/DanbooruAugmentationSection.tsx",
         "frontend/src/components/training/trainingConfigDefinitions.tsx",
@@ -6583,6 +6765,20 @@
         "frontend/src/utils/api.ts"
       ]
     },
+    "danbooru_cache_dir": {
+      "declared_feature_groups": [],
+      "default": "",
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/concept_supplement.py",
+        "backend/core/training/danbooru_image_augment.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/DanbooruAugmentationSection.tsx",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
     "danbooru_quality_tag_attach_negative": {
       "declared_feature_groups": [],
       "default": false,
@@ -6591,6 +6787,7 @@
         "backend/core/models/moss_image/online_caption.py",
         "backend/core/tagger/tagger_trainer.py",
         "backend/core/training/base_trainer.py",
+        "backend/core/training/danbooru_image_augment.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/DanbooruAugmentationSection.tsx",
         "frontend/src/components/training/tagger/TaggerTrainingConfig.tsx",
@@ -6608,6 +6805,7 @@
         "backend/core/models/moss_image/online_caption.py",
         "backend/core/tagger/tagger_trainer.py",
         "backend/core/training/base_trainer.py",
+        "backend/core/training/danbooru_image_augment.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/DanbooruAugmentationSection.tsx",
         "frontend/src/components/training/tagger/TaggerTrainingConfig.tsx",
@@ -6624,6 +6822,7 @@
         "backend/api/routes.py",
         "backend/core/tagger/tagger_trainer.py",
         "backend/core/training/base_trainer.py",
+        "backend/core/training/danbooru_image_augment.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/DanbooruAugmentationSection.tsx",
         "frontend/src/components/training/tagger/TaggerTrainingConfig.tsx",
@@ -6759,7 +6958,6 @@
         "backend/core/training/ops/qwen_image_21_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/ops/zimage_ops.py",
         "backend/core/training/probes/qwen_uncond_drift.py",
         "backend/core/training/timestep_sampler.py",
@@ -6780,6 +6978,19 @@
         "backend/core/models/moss_image/training_options.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/train_runner.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingConfigDefinitions.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "debug_latents_keep_recent_steps": {
+      "declared_feature_groups": [],
+      "default": 0,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/base_trainer.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
         "frontend/src/components/training/trainingConfigDefinitions.tsx",
@@ -6928,6 +7139,7 @@
       "static_reference_candidates": [
         "backend/api/routes.py",
         "backend/core/training/probes/qwen_uncond_drift.py",
+        "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
         "frontend/src/components/training/trainingConfigDefinitions.tsx",
@@ -7139,6 +7351,7 @@
       "static_reference_candidates": [
         "backend/api/arch_capabilities.py",
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/models/moss_image/crop_augmentation.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/ops/sensenova_ops.py",
@@ -7424,6 +7637,7 @@
         "backend/core/training/arch/sensenova.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/checkpoint_runtime.py",
+        "backend/core/training/concept_injection.py",
         "backend/core/training/concept_tail_packing.py",
         "backend/core/training/local_refiner.py",
         "backend/core/training/lr_schedules.py",
@@ -7434,6 +7648,7 @@
         "backend/core/training/probes/sensenova_real_checkpoint.py",
         "backend/core/training/probes/text_encode_vs_step.py",
         "backend/core/training/probes/yue2_real_checkpoint.py",
+        "backend/core/training/resume_state.py",
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
         "backend/core/training/vae/vae_config.py",
@@ -7529,7 +7744,6 @@
         "backend/core/training/ops/qwen_image_21_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/ops/yue2_ops.py",
         "backend/core/training/ops/zimage_ops.py",
         "backend/core/training/probes/distill_repa_latent_stem.py",
@@ -7589,6 +7803,7 @@
       "static_reference_candidates": [
         "backend/api/routes.py",
         "backend/core/models/iris_3b/training_guidance.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingObjective.tsx",
         "frontend/src/components/training/trainingParams.ts",
@@ -7665,6 +7880,7 @@
         "backend/api/arch_capabilities.py",
         "backend/api/routes.py",
         "backend/core/models/iris_3b/training_guidance.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/guidance_loss.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
@@ -7682,6 +7898,7 @@
         "backend/api/arch_capabilities.py",
         "backend/api/routes.py",
         "backend/core/models/iris_3b/training_guidance.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
         "frontend/src/components/training/TrainingObjective.tsx",
@@ -7878,6 +8095,43 @@
         "frontend/src/utils/api.ts"
       ]
     },
+    "implied_tag_dropout": {
+      "declared_feature_groups": [],
+      "default": {
+        "anchor_categories": [
+          "Character",
+          "Copyright"
+        ],
+        "anchor_protection": "off",
+        "confidence_z": 1.96,
+        "enabled": false,
+        "evidence_unit": "artist",
+        "exclude_tags": [],
+        "general_anchor_max_share": 0.0,
+        "max_probability": 0.8,
+        "min_conditional": 0.6,
+        "min_lift": 3.0,
+        "min_support": 10,
+        "share_cap": 0.0,
+        "strength": 0.5,
+        "target_categories": [
+          "Copyright",
+          "General"
+        ]
+      },
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/base_trainer.py",
+        "backend/core/training/caption_processor.py",
+        "backend/core/training/concept_append.py",
+        "backend/core/training/implied_tag_dropout.py",
+        "backend/core/training/train_runner.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
     "iris_reference_max_tokens": {
       "declared_feature_groups": [],
       "default": null,
@@ -7944,6 +8198,7 @@
         "backend/core/models/moss_image/training_options.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/checkpoint_runtime.py",
+        "backend/core/training/concept_injection.py",
         "backend/core/training/controlnet_trainer.py",
         "backend/core/training/probes/sensenova_real_checkpoint.py",
         "backend/core/training/probes/text_encode_vs_step.py",
@@ -8121,6 +8376,7 @@
         "backend/core/training/adapters/base_adapter.py",
         "backend/core/training/adapters/sensenova_adapter.py",
         "backend/core/training/base_trainer.py",
+        "backend/core/training/edge_sr.py",
         "backend/core/training/grad_spike_log.py",
         "backend/core/training/iris_3b_control_trainer.py",
         "backend/core/training/lr_triggers.py",
@@ -8159,6 +8415,7 @@
         "frontend/src/components/training/TrainingMetricsContext.tsx",
         "frontend/src/components/training/TrainingMonitor.tsx",
         "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/components/training/UpscalerTraining.tsx",
         "frontend/src/components/training/vae/VaeTrainingConfig.tsx",
         "frontend/src/utils/api.ts"
       ]
@@ -8826,6 +9083,7 @@
         "backend/api/arch_capabilities.py",
         "backend/api/routes.py",
         "backend/core/models/anima/partition_training.py",
+        "backend/core/models/anima/stagewise_training.py",
         "backend/core/models/iris_3b/partition_training.py",
         "backend/core/models/iris_3b/training_guidance.py",
         "backend/core/models/iris_3b/vendor/config.py",
@@ -8859,6 +9117,7 @@
         "backend/core/tagger/foveatag/supervised_training.py",
         "backend/core/tagger/siglip2_inference_manager.py",
         "backend/core/tagger/tagger_trainer.py",
+        "backend/core/training/anima_experiments.py",
         "backend/core/training/arch/moss_image.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/ops/acestep_ops.py",
@@ -8976,6 +9235,7 @@
         "backend/core/training/probes/sensenova_und_lora.py",
         "backend/core/training/probes/text_encode_vs_step.py",
         "backend/core/training/relora_trainer.py",
+        "backend/core/training/resume_state.py",
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
@@ -8990,6 +9250,7 @@
       "default": "max",
       "static_reference_candidates": [
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/models/moss_image/concept_resolution.py",
         "backend/core/models/moss_image/crop_augmentation.py",
         "backend/core/models/moss_image/curriculum_crop.py",
@@ -9073,7 +9334,6 @@
         "backend/core/training/ops/lens_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/ops/x0_recovery.py",
         "backend/core/training/ops/zimage_ops.py",
         "backend/core/training/probes/sensenova_real_checkpoint.py",
@@ -9096,6 +9356,7 @@
       "static_reference_candidates": [
         "backend/api/arch_capabilities.py",
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_global_kv.py",
         "backend/core/models/iris_3b/partition_memory.py",
         "backend/core/models/iris_3b/training_memory.py",
         "backend/core/models/moss_image/block_offload.py",
@@ -9104,6 +9365,7 @@
         "backend/core/models/moss_image/partition.py",
         "backend/core/models/moss_image/partition_offload.py",
         "backend/core/models/moss_image/training_options.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/iris_3b_control_trainer.py",
         "backend/core/training/multiscale_optimizer.py",
@@ -9130,6 +9392,8 @@
         "backend/core/models/acestep/vae_boundary.py",
         "backend/core/models/anima/local_refiner.py",
         "backend/core/models/anima/native_io_conversion.py",
+        "backend/core/models/anima/partition_global_kv.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/models/anima/passthrough_conversion.py",
         "backend/core/models/common/gguf_q8_0_linear.py",
         "backend/core/models/common/int8_embedding.py",
@@ -9229,6 +9493,8 @@
         "backend/core/training/adapters/sdxl_adapter.py",
         "backend/core/training/adapters/sensenova_adapter.py",
         "backend/core/training/adapters/zimage_adapter.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
         "backend/core/training/arch/base_arch.py",
         "backend/core/training/arch/moss_image.py",
         "backend/core/training/base_trainer.py",
@@ -9294,6 +9560,7 @@
         "backend/core/training/relora_trainer.py",
         "backend/core/training/relora_utils.py",
         "backend/core/training/repa.py",
+        "backend/core/training/resume_state.py",
         "backend/core/training/sensenova_four_phase.py",
         "backend/core/training/sensenova_phase_eviction.py",
         "backend/core/training/temp_pipeline.py",
@@ -9306,6 +9573,7 @@
         "backend/core/training/vae/vae_config.py",
         "backend/core/training/vae/vae_trainer.py",
         "backend/core/training/vae_swap.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
         "frontend/src/components/training/DiTRewiringEditor.tsx",
         "frontend/src/components/training/LrScheduleRetargetPanel.tsx",
         "frontend/src/components/training/LrScheduleTriggerPanel.tsx",
@@ -9437,6 +9705,7 @@
         "backend/core/models/moss_image/optimizer_warmstart.py",
         "backend/core/models/moss_image/schedule_free.py",
         "backend/core/models/moss_image/training_options.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/arch/moss_image.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/probes/ringbuffer_host_state.py",
@@ -9518,6 +9787,7 @@
         "backend/core/models/moss_image/optimizer_options.py",
         "backend/core/models/moss_image/schedule_free.py",
         "backend/core/training/adapters/yue2_adapter.py",
+        "backend/core/training/anima_experiments.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/ops/sensenova_ops.py",
         "backend/core/training/probes/ringbuffer_host_state.py",
@@ -9766,11 +10036,11 @@
       "default": "fp32",
       "static_reference_candidates": [
         "backend/api/routes.py",
+        "backend/core/models/anima/training_pointwise.py",
         "backend/core/models/common/quantized_frozen_training.py",
         "backend/core/models/common/w4a8_linear.py",
         "backend/core/models/components/global_summary_attention.py",
         "backend/core/models/iris_3b/full_vision_training.py",
-        "backend/core/models/sensenova_sdxl_chimera/flow.py",
         "backend/core/training/adapters/iris_3b_adapter.py",
         "backend/core/training/adapters/moss_image_adapter.py",
         "backend/core/training/base_trainer.py",
@@ -9853,7 +10123,6 @@
         "backend/core/training/ops/lens_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/ops/x0_recovery.py",
         "backend/core/training/ops/zimage_ops.py",
         "backend/core/training/probes/sensenova_real_checkpoint.py",
@@ -9876,6 +10145,7 @@
         "backend/core/models/moss_image/priority_crop.py",
         "backend/core/models/moss_image/training_options.py",
         "backend/core/training/base_trainer.py",
+        "backend/core/training/concept_injection.py",
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
@@ -10201,6 +10471,7 @@
         "backend/core/models/iris_3b/partition_training.py",
         "backend/core/models/ming_image_01/partition_training.py",
         "backend/core/models/moss_image/training_debug.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/ops/acestep_ops.py",
         "backend/core/training/ops/anima_ops.py",
@@ -10301,7 +10572,6 @@
         "backend/core/training/ops/lens_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/repa.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
@@ -10326,6 +10596,7 @@
         "backend/core/models/moss_image/local_refiner.py",
         "backend/core/models/moss_image/repa.py",
         "backend/core/models/moss_image/training_depth.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/arch/base_arch.py",
         "backend/core/training/arch/moss_image.py",
         "backend/core/training/base_trainer.py",
@@ -10339,7 +10610,6 @@
         "backend/core/training/ops/moss_image_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/repa.py",
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
@@ -10473,7 +10743,6 @@
         "backend/core/models/moss_image/repa.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/repa.py",
-        "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
         "frontend/src/components/training/trainingParams.ts",
@@ -10503,6 +10772,7 @@
       "default": false,
       "static_reference_candidates": [
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/models/moss_image/curriculum_crop.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/training_config.py",
@@ -10685,6 +10955,36 @@
         "frontend/src/components/training/TrainingMonitor.tsx",
         "frontend/src/components/training/trainingParams.ts",
         "frontend/src/components/training/vae/VaeTrainingConfig.tsx",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "sample_cfg_guidance_interval_enabled": {
+      "declared_feature_groups": [],
+      "default": false,
+      "static_reference_candidates": [
+        "backend/api/arch_capabilities.py",
+        "backend/api/routes.py",
+        "backend/core/training/arch/base_arch.py",
+        "backend/core/training/base_trainer.py",
+        "backend/core/training/ops/anima_ops.py",
+        "backend/core/training/train_runner.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "sample_cfg_guidance_interval_sigma_max": {
+      "declared_feature_groups": [],
+      "default": 0.95,
+      "static_reference_candidates": [
+        "backend/api/arch_capabilities.py",
+        "backend/api/routes.py",
+        "backend/core/training/arch/base_arch.py",
+        "backend/core/training/base_trainer.py",
+        "backend/core/training/ops/anima_ops.py",
+        "backend/core/training/train_runner.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
         "frontend/src/utils/api.ts"
       ]
     },
@@ -11379,9 +11679,6 @@
         "backend/core/models/sensenova/sensenova_pipeline_ops.py",
         "backend/core/models/sensenova/smoke.py",
         "backend/core/models/sensenova/vendor/modeling_neo_chat.py",
-        "backend/core/models/sensenova_sdxl_chimera/builder.py",
-        "backend/core/models/sensenova_sdxl_chimera/pipeline_ops.py",
-        "backend/core/models/sensenova_sdxl_chimera/unet.py",
         "backend/core/models/yue2/artifacts.py",
         "backend/core/models/yue2/pipeline.py",
         "backend/core/models/yue2/vendor/nar.py",
@@ -11429,6 +11726,8 @@
         "backend/core/tagger/tag_metrics_accumulator.py",
         "backend/core/tagger/tagger_offload.py",
         "backend/core/tagger/tagger_trainer.py",
+        "backend/core/training/anima_experiment_config.py",
+        "backend/core/training/anima_experiments.py",
         "backend/core/training/arch/acestep.py",
         "backend/core/training/arch/anima.py",
         "backend/core/training/arch/base_arch.py",
@@ -11442,15 +11741,19 @@
         "backend/core/training/arch/sd15.py",
         "backend/core/training/arch/sdxl.py",
         "backend/core/training/arch/sensenova.py",
-        "backend/core/training/arch/sensenova_sdxl_chimera.py",
         "backend/core/training/arch/zimage.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/caption_processor.py",
         "backend/core/training/checkpoint_runtime.py",
+        "backend/core/training/concept_append.py",
         "backend/core/training/concept_batch_order.py",
+        "backend/core/training/concept_injection.py",
         "backend/core/training/concept_plan_cache.py",
+        "backend/core/training/concept_refresh.py",
         "backend/core/training/controlnet_trainer.py",
         "backend/core/training/crop_planner.py",
+        "backend/core/training/edge_sr.py",
+        "backend/core/training/exposure_resolution.py",
         "backend/core/training/iris_3b_control_trainer.py",
         "backend/core/training/local_refiner.py",
         "backend/core/training/lr_schedules.py",
@@ -11471,6 +11774,7 @@
         "backend/core/training/optimizers/adamw8bit_ringbuffer.py",
         "backend/core/training/optimizers/lion8bit_ringbuffer.py",
         "backend/core/training/partition/core.py",
+        "backend/core/training/partition/tile_budget.py",
         "backend/core/training/probes/distill_repa_latent_stem.py",
         "backend/core/training/probes/grad_timestep_cosine.py",
         "backend/core/training/probes/minimax_h3_activation_dispatch.py",
@@ -11488,6 +11792,7 @@
         "backend/core/training/probes/sensenova_und_lora.py",
         "backend/core/training/probes/sensenova_und_prefix.py",
         "backend/core/training/probes/text_encode_vs_step.py",
+        "backend/core/training/resume_state.py",
         "backend/core/training/sample_occurrence.py",
         "backend/core/training/sensenova_tasks.py",
         "backend/core/training/timestep_sampler.py",
@@ -11498,6 +11803,7 @@
         "backend/core/training/vae/vae_config.py",
         "backend/core/training/vae/vae_dataset.py",
         "backend/core/training/vae/vae_trainer.py",
+        "frontend/src/components/training/AnimaExperiments.tsx",
         "frontend/src/components/training/DiTRewiringEditor.tsx",
         "frontend/src/components/training/LiveSampleSettings.tsx",
         "frontend/src/components/training/MossNativeIOControls.tsx",
@@ -11506,6 +11812,7 @@
         "frontend/src/components/training/tagger/TaggerTrainingMonitor.tsx",
         "frontend/src/components/training/TrainingConfig.tsx",
         "frontend/src/components/training/TrainingMonitor.tsx",
+        "frontend/src/components/training/UpscalerTraining.tsx",
         "frontend/src/components/training/vae/VaeTrainingConfig.tsx",
         "frontend/src/utils/api.ts"
       ]
@@ -12086,6 +12393,7 @@
         "backend/core/models/moss_image/vision_training.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/checkpoint_runtime.py",
+        "backend/core/training/concept_injection.py",
         "backend/core/training/concept_support.py",
         "backend/core/training/cpu_te_prefetch.py",
         "backend/core/training/ops/yue2_ops.py",
@@ -12180,6 +12488,8 @@
       "static_reference_candidates": [
         "backend/api/routes.py",
         "backend/core/models/anima/local_refiner.py",
+        "backend/core/models/anima/stagewise_config.py",
+        "backend/core/models/anima/training_optimization.py",
         "backend/core/models/iris_3b/training_contract.py",
         "backend/core/models/moss_image/training_compile.py",
         "backend/core/training/base_trainer.py",
@@ -12223,7 +12533,6 @@
         "backend/core/models/minimax_music3/pipeline.py",
         "backend/core/models/moss_image/lora.py",
         "backend/core/models/moss_image/optimizer_groups.py",
-        "backend/core/models/sensenova_sdxl_chimera/pipeline_ops.py",
         "backend/core/style_encoder/style_trainer.py",
         "backend/core/tagger/foveatag/control_run.py",
         "backend/core/tagger/foveatag/direct_joint.py",
@@ -12331,6 +12640,7 @@
         "backend/core/models/moss_image/training_options.py",
         "backend/core/models/moss_image/vision_training.py",
         "backend/core/training/adapters/minimax_h3_adapter.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/controlnet_trainer.py",
         "backend/core/training/full_parameter_trainer.py",
         "backend/core/training/iris_3b_control_trainer.py",
@@ -12364,6 +12674,7 @@
       "static_reference_candidates": [
         "backend/api/arch_capabilities.py",
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_global_kv.py",
         "backend/core/models/iris_3b/control_artifacts.py",
         "backend/core/models/iris_3b/control_bundle.py",
         "backend/core/models/iris_3b/full_vision_training.py",
@@ -12403,6 +12714,7 @@
         "backend/core/training/adapters/sdxl_adapter.py",
         "backend/core/training/adapters/sensenova_adapter.py",
         "backend/core/training/adapters/zimage_adapter.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/arch/moss_image.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/controlnet_trainer.py",
@@ -12435,7 +12747,9 @@
         "backend/api/routes.py",
         "backend/core/models/acestep/vae_training.py",
         "backend/core/models/anima/local_refiner.py",
+        "backend/core/models/anima/partition_global_kv.py",
         "backend/core/models/anima/partition_training.py",
+        "backend/core/models/anima/stagewise_config.py",
         "backend/core/models/iris_3b/partition_global.py",
         "backend/core/models/iris_3b/partition_training.py",
         "backend/core/models/ming_image_01/partition_global.py",
@@ -12534,6 +12848,7 @@
         "backend/api/routes.py",
         "backend/core/models/anima/fresh_clean_io.py",
         "backend/core/models/anima/partition_training.py",
+        "backend/core/models/anima/stagewise_training.py",
         "backend/core/models/iris_3b/partition_training.py",
         "backend/core/models/iris_3b/training_guidance.py",
         "backend/core/models/ming_image_01/convrot_training.py",
@@ -12543,6 +12858,7 @@
         "backend/core/models/moss_image/control_text.py",
         "backend/core/models/moss_image/convrot_training.py",
         "backend/core/models/moss_image/execution_memory.py",
+        "backend/core/models/moss_image/fresh_clean_io.py",
         "backend/core/models/moss_image/full_text.py",
         "backend/core/models/moss_image/lora_frozen_text.py",
         "backend/core/models/moss_image/reference_training.py",
@@ -12551,6 +12867,7 @@
         "backend/core/models/moss_image/training_options.py",
         "backend/core/models/moss_image/training_sampling.py",
         "backend/core/models/moss_image/vision_training.py",
+        "backend/core/training/anima_experiments.py",
         "backend/core/training/arch/base_arch.py",
         "backend/core/training/arch/moss_image.py",
         "backend/core/training/base_trainer.py",
@@ -12572,7 +12889,6 @@
         "backend/core/training/ops/qwen_image_21_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/ops/yue2_ops.py",
         "backend/core/training/ops/zimage_ops.py",
         "backend/core/training/probes/minimax_h3_activation_dispatch.py",
@@ -12734,6 +13050,7 @@
         "backend/core/models/moss_image/partition_offload.py",
         "backend/core/models/moss_image/training_depth.py",
         "backend/core/models/moss_image/training_options.py",
+        "backend/core/training/anima_experiment_config.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/iris_3b_control_trainer.py",
         "backend/core/training/ops/iris_3b_ops.py",
@@ -12804,7 +13121,6 @@
         "backend/core/training/adapters/sd15_adapter.py",
         "backend/core/training/adapters/sdxl_adapter.py",
         "backend/core/training/adapters/sensenova_adapter.py",
-        "backend/core/training/adapters/sensenova_sdxl_chimera_adapter.py",
         "backend/core/training/adapters/yue2_adapter.py",
         "backend/core/training/adapters/zimage_adapter.py",
         "backend/core/training/base_trainer.py",
@@ -12983,8 +13299,6 @@
         "backend/core/models/minit2i/minit2i_loader.py",
         "backend/core/models/moss_image/vendor/pipeline_moss_image.py",
         "backend/core/models/qwen_image_21/vae_alignment.py",
-        "backend/core/models/sensenova_sdxl_chimera/loader.py",
-        "backend/core/models/sensenova_sdxl_chimera/pipeline_ops.py",
         "backend/core/training/arch/base_arch.py",
         "backend/core/training/arch/sensenova.py",
         "backend/core/training/base_trainer.py",
@@ -13002,7 +13316,6 @@
         "backend/core/training/ops/moss_image_ops.py",
         "backend/core/training/ops/qwen_image_21_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/ops/zimage_ops.py",
         "backend/core/training/probes/distill_repa_latent_stem.py",
         "backend/core/training/probes/sensenova_full_finetune.py",
@@ -13097,7 +13410,6 @@
       "static_reference_candidates": [
         "backend/api/routes.py",
         "backend/core/models/ideogram4/vae_alignment.py",
-        "backend/core/training/arch/sensenova_sdxl_chimera.py",
         "backend/core/training/training_config.py",
         "backend/core/training/vae_swap.py",
         "frontend/src/components/training/TrainingConfig.tsx",
@@ -13113,6 +13425,7 @@
       "static_reference_candidates": [
         "backend/api/arch_capabilities.py",
         "backend/api/routes.py",
+        "backend/core/models/anima/partition_training.py",
         "backend/core/models/minimax_h3/full_training_contract.py",
         "backend/core/training/arch/sensenova.py",
         "backend/core/training/base_trainer.py",
@@ -13290,7 +13603,6 @@
         "backend/core/training/ops/moss_image_ops.py",
         "backend/core/training/ops/qwen_image_21_ops.py",
         "backend/core/training/ops/sensenova_ops.py",
-        "backend/core/training/ops/sensenova_sdxl_chimera_ops.py",
         "backend/core/training/ops/yue2_ops.py",
         "backend/core/training/ops/zimage_ops.py",
         "backend/core/training/probes/sensenova_full_finetune.py",
@@ -13485,12 +13797,12 @@
   "schema_version": 1,
   "source_sha256": {
     "backend/api/__init__.py": "8e6fc12868172f4bd95ce23fb766a0bab62b7711a05169c5a22854ed66fb20a6",
-    "backend/api/arch_capabilities.py": "41ed1e76108c6c045fc22c58aebe57513e7411f3ca618ca7c4645273be0c9a85",
-    "backend/api/param_defaults.py": "4ba083111df57edb17b492e9a4156b9b4a4de83ebdad03a360843b2c28b880c3",
-    "backend/api/routes.py": "63e1445bfc4f3a656cd87a9ad6a78a01910eee4d74f6eef72194761d72cea8d7",
+    "backend/api/arch_capabilities.py": "3862149e8451d218b5f6dff0ca9cd7704007ec891cce628dd332979e2363ee8c",
+    "backend/api/param_defaults.py": "4801258c418deff647be38e0999d271e97e0f5c4ae1d2eac5b47a77aae6ed6f1",
+    "backend/api/routes.py": "0eb18289f10e6dfb075177a0ef7b7bfc770b71adf2a746d71d2e53c76b4f3e85",
     "backend/core/adapters/__init__.py": "9282bb0532f8028d71b713f54c7f13d090675c3b11f5b881421b429e0497b557",
     "backend/core/adapters/base_identity.py": "b940bdc801173ae3ea027fc07fe9e03c05997dcd2ede05d981a51ca58e95780a",
-    "backend/core/adapters/capability.py": "728b2232c895bf9c6f270b003e0d97460797247b6219434e957104db7a9b380c",
+    "backend/core/adapters/capability.py": "04f2706c24bef520c64c9c2fe3734959cccb304ff899d864ab04024982f8aa1f",
     "backend/core/adapters/codec.py": "6b48cb8d226d6bc0f3faae2489cfff7c40542ba19911b822d0e971502bd813ac",
     "backend/core/adapters/composite.py": "794d5f1798d0af290a029616c474166a5f9b5290868dcdc60055c74c5418de76",
     "backend/core/adapters/contract.py": "dacd9c97defea6d0156b82e5d427d637f7ceba889763765f5f0199251829e862",
@@ -13504,7 +13816,7 @@
     "backend/core/adapters/layers.py": "08fc9a73ae49fbd281fff1757fd4ce35893d2a045e96b422b2baf70de924d426",
     "backend/core/adapters/reference.py": "00bb407b38a533854aa14cac0cb71337d6f5e9ddc837325f490008623f7cf33f",
     "backend/core/adapters/session.py": "d6abbf7a9da26fe6ccbe7416a4c084896f0b6dcd0363676a0bd84bfac75cef1e",
-    "backend/core/adapters/spec.py": "46374bf66bdf5253a34935325321d405ece4c9cfc5afabf6206d6cc2a906481f",
+    "backend/core/adapters/spec.py": "2650358aa939c44706b1bcf7cb96f736c966b45ef95d8e4343c7b12516b15d0a",
     "backend/core/adapters/targets.py": "94b71cf5185bdb513223a703554ac5a43283775f6576fedb05cc0431f558610d",
     "backend/core/captioner/__init__.py": "9400911acd6953200c7a273400ce5f369fcb9d35fb7fd26dc907bd86bc4c0c9b",
     "backend/core/captioner/artifact.py": "b1cb8c19b7af11dd375cbbb6e8ec89d85df4d4564a0cba010a5fc5b18392928e",
@@ -13533,33 +13845,42 @@
     "backend/core/models/acestep/vendor/modeling_acestep_v15_turbo.py": "cef99d63c0a29aee26b3262518b8afb28a38d061b45b9c10f6a3c6ce1befe5df",
     "backend/core/models/anima/__init__.py": "7305a96a5e806f6a9fd5599660e60b8f543b6966218b7454f2a1b59581a9925e",
     "backend/core/models/anima/anima_attention.py": "86c29ae1d5db15ec6aedf259cee4d0c52bb5003efea77a56f4add90589589712",
-    "backend/core/models/anima/anima_loader.py": "49cfdd6e10808fbc23e9ecacf3548829353d33a13c88342bbc4e8b32fb1cd479",
+    "backend/core/models/anima/anima_loader.py": "9ce7e7ab67d5d1bc6607f28cf5817ecb1c97d54775ccc0a4cec28ec58dba2b96",
     "backend/core/models/anima/anima_lora.py": "5f1b9dd56667f891ab6ec2203aad04ea8150924e3d66d482621bf5dcf304e024",
-    "backend/core/models/anima/anima_models.py": "2fcaed48e4521800f66d58accf4d7708bacc74ae23ec95bfc4cd46781edaabac",
-    "backend/core/models/anima/anima_pipeline_ops.py": "153f97272f985d37c1124c1d44c6b44e520d2cfac0714e79a2b6a7db58e4112a",
-    "backend/core/models/anima/anima_scheduler.py": "e1ea4de5da513619055a2352eef5cfee946e5c4d9b82cad678a6e67025e41e31",
+    "backend/core/models/anima/anima_models.py": "d67ee031269b400efbfb531b561300604983a57175d13c96912963f33aa3f011",
+    "backend/core/models/anima/anima_pipeline_ops.py": "fb2cb941bd45ac09da0ef117dd5d664a69d243d702a386d8a6311192eff5bbaf",
+    "backend/core/models/anima/anima_scheduler.py": "b0420d8ec21f2019f07a8690ad140e1a9f37d216899b4150544f4f093fd674d3",
     "backend/core/models/anima/checkpointing.py": "4575e3022022650b8534f4a47ba7ea4ad8af658a4d97e6c3a91c274bf449c05a",
     "backend/core/models/anima/clean_io_conversion.py": "d0664d8c7a71aa72d77042e3d6d6581293a3a6d38db8437b0a972dd2a1edbf1f",
     "backend/core/models/anima/config.py": "bae1395f25d635eabf100a136edaf42ef7075b8a246947292cec0aa4d3cd6a0a",
+    "backend/core/models/anima/control_lllite.py": "02db937dc30b62eddd3973eb1112a214d7735f4585eab6169b17455b708f3a5a",
     "backend/core/models/anima/discovery.py": "919a653aff98bd9471deb6a3ba5cdafce50768925ac7c73d6690a4f74ee6ee18",
-    "backend/core/models/anima/fresh_clean_io.py": "9f02ea0e474a054c4ff73a617eaf3bf651f43a8bebc84efa7394c9c559e868c7",
-    "backend/core/models/anima/generation_optimization.py": "ce11f6b76f7940d7fad8f2c6791bb2f03620fceda546ed1c6a2be4fab3431027",
+    "backend/core/models/anima/fresh_clean_io.py": "76238dc1600d500771f63d00eeed77bb8d9fbba64a21ff8cec77ed659f093013",
+    "backend/core/models/anima/generation_optimization.py": "7947364e668da8e9e81d713004cdd787f1b379ceb5c61f2a5555a7ccb250aac5",
+    "backend/core/models/anima/lllite_encoder.py": "0ced1ed2fb89e9761ac1d742df682e9563a1f6e65be1f250e7056a4f4a135fb8",
     "backend/core/models/anima/local_refiner.py": "449f174eef185e3ff2f0fe1f0a87442fc776ba0c9a19bb782ddce6508e7934a6",
-    "backend/core/models/anima/native_io_conversion.py": "4b7386e2f058bc2f784912e888bcdced410fcffb6a395bf380df1d6083b60782",
+    "backend/core/models/anima/native_io_conversion.py": "62783f1db6ad2523ef806cd58ce6430ffc900139efd0025d78d684bada2adb0e",
     "backend/core/models/anima/partition.py": "e97e36edb841cc64bc631ffc49a77bd9495da78749990ea3ab858a0e207a685c",
-    "backend/core/models/anima/partition_generation.py": "b8b4eb245f0d69ed1100a87e98e25284699043657954ccb36b03c3d579729637",
-    "backend/core/models/anima/partition_global.py": "8c9fec683d2861aae5d617ae399eb73a895d7a4b3c2a5c92a5a9ac3dbb033278",
-    "backend/core/models/anima/partition_timing.py": "45086b049676ba46c30c96e01b36bc2ca180fef11a1ee1b55b25fe9c226ee644",
-    "backend/core/models/anima/partition_training.py": "86157c3770634931ffc7ffee30d426e5e58728e82c2073accf06bd1c27dc274a",
+    "backend/core/models/anima/partition_generation.py": "61490afbc9afddc70f933212fa0b560dfc9fc0d6f5552ea1077914ce2b34cbeb",
+    "backend/core/models/anima/partition_global.py": "126ba0d8d25cf2046663acbb20542e3581442e65454f8201946d3ce150e7f36e",
+    "backend/core/models/anima/partition_global_kv.py": "599b3c97f4b150abe0c232f74fc655b2d7aab967b11f5b57d218bb76b09241ab",
+    "backend/core/models/anima/partition_timing.py": "02c0f8bd1019ac14227e5113731e7c4ee6af6e97c4859ffeec86596f972a23ef",
+    "backend/core/models/anima/partition_training.py": "3dc63c16e4624badb70798408da3d83e08eb7fd8687802bb9fa8e053e898c902",
     "backend/core/models/anima/passthrough_conversion.py": "c3e2024876b663e643d73ab108adc0f1b1e3e0e3b4c5a038806e656ce3d4434b",
-    "backend/core/models/anima/reference_guide.py": "9473b95453e9121043b7522a5daaecc581b050af9a7810c3620a899964b4e75e",
-    "backend/core/models/anima/residual_unet.py": "9aaebf590ab57240c48ce1da4b1c1a08846002f228f3b060f5e89b0594f3021c",
+    "backend/core/models/anima/reference_guide.py": "a496b902b0db9ec1243dd144e8aae9d9a8bb5b1f99f1beda46831934ab7ec659",
+    "backend/core/models/anima/residual_unet.py": "960edf2170ae594ca2f83b159683d6296fa231047b4de3632f025807ab5609d6",
     "backend/core/models/anima/sampling_precision.py": "de6666db150fe46c0649970f76a0b9e28b902407eee7c4e7db0a035c4f5c5e44",
-    "backend/core/models/anima/target_channel_io.py": "16a486aa9b1dd0fbe277327eaf58f37e0f5d72bac52e09f5b192fcf8cd626c4e",
+    "backend/core/models/anima/stagewise.py": "52410e6ba3fb264ac8e353a4c1f0bea596e92297552cb64c180cbd9a431eba91",
+    "backend/core/models/anima/stagewise_config.py": "aca8d36e3c7cc8a4320d4c166638fad447202c803a9a2817ed4014aaa772c55c",
+    "backend/core/models/anima/stagewise_overlap.py": "8c9fa14bde3fa759a5220d7181c2713e04ec9c8f25318ae40d7dc2773774c48f",
+    "backend/core/models/anima/stagewise_training.py": "a370f0dc5b6ce60951eda3887697c46c30d80eb1c001363bf8936bdc71b23848",
+    "backend/core/models/anima/target_channel_io.py": "9c2cf981f2741ebd732bbbda7fa6efb65750e2ab9ab89e066de91bbdfdbff91f",
     "backend/core/models/anima/te_source.py": "f4d118bfd14f4d31309cdef5008894a654c6c4e68610eed9117bd99f5dc6d69c",
     "backend/core/models/anima/token_lift.py": "8062c074f78ae7f83c97622d46a9402e8a153e8bd05f189a4d16e0685d361ef6",
     "backend/core/models/anima/training_debug.py": "e3316984451213d9110fe9fccdad1e4a220d9772d8bc56fa44f2f452232438ce",
-    "backend/core/models/anima/vae_alignment.py": "d2280e72a76a0d0659ef8327526f3e7ba28bae75e6945c32084fa0204a55448c",
+    "backend/core/models/anima/training_optimization.py": "11b76a548517b2a4e7e06d13d7262ad09e0994504bdd98243b74c4f828017bc4",
+    "backend/core/models/anima/training_pointwise.py": "257318c3c2f869d145eea1fa036c25730d310a9d9e8b32b577ed2da389f50dc4",
+    "backend/core/models/anima/vae_alignment.py": "dd630ed4d116910a2e9c1cb4c6713afb161e905f5b74c7c664777ddebdce02ef",
     "backend/core/models/batched_zimage_wrapper.py": "1d59501c5c0dd5b80bf67d05fbd97caccf77d6d316f65c89621dd4622d90669e",
     "backend/core/models/common/__init__.py": "1c629fdab4ff9fa666033c3cbb1c858eccf96b43462bfb273d13169379a3d032",
     "backend/core/models/common/component_identity.py": "e964278e30f4eae55f13c67aa9daf18842306d63f3d8d7a4b311c803ed7e7c69",
@@ -13575,12 +13896,12 @@
     "backend/core/models/common/module_identity.py": "25f71614e5244f3ba8ace1694a697a1f9f195d1e49413d40e09cb5315144e925",
     "backend/core/models/common/nvfp4_linear.py": "11fce119e0ffb480267f8697e7f219edd65df1fa9314ca766212db78fa78abd5",
     "backend/core/models/common/qkv_fusion.py": "ed1e8b968d1cceee4131dbb824aaffaca9b97314a55558ba9f4c8feafe2d9286",
-    "backend/core/models/common/quantization_catalog.py": "958dc8579376062db507ddb28d85c8700c2d3fc8c6611b67c5c6a8fd3d212ab7",
+    "backend/core/models/common/quantization_catalog.py": "a30db6874068d87680b245f527e8f21a18428e637354ef194fcb848effb4bedf",
     "backend/core/models/common/quantized_checkpoint_guard.py": "e7da68114dc9de25f232efc3f5bd2e932ded9f188fe1128102b78e0dcccfb923",
     "backend/core/models/common/quantized_export.py": "a749d02ecedac203c057cfdfa72885ceafb95a826479d22d1d82e84eff91977b",
     "backend/core/models/common/quantized_frozen_training.py": "7bdc231360f160ea2eee2b1f73350e605bd776fe1d10416edb1715eb799a5f17",
-    "backend/core/models/common/single_file_format.py": "6ecc4ba0f355e430c6b2152435cdf360c6e1b4c4492ffd744f126c344f086e70",
-    "backend/core/models/common/streaming_safetensors.py": "d05ff83a5e5b09670b71b460c3058c8e1574a32afee98193dc8659298618fef4",
+    "backend/core/models/common/single_file_format.py": "a4fdc5fb4eb96c21e330f0a5c42514062137be4cc142ee7910985eb14d71b131",
+    "backend/core/models/common/streaming_safetensors.py": "fab2014d56c8064b0fc61ade566e09dfae477c1e00f3642b140f1ebdc5df3724",
     "backend/core/models/common/te_public_assets.py": "0741298fe046aee209595b9d49fc040a9630f7e78494b96feeb0a1d4d4f16010",
     "backend/core/models/common/te_store.py": "6625f6fb149bd08b00159875e0530eccebdd4e03674d28a2edc5781798c8354c",
     "backend/core/models/common/unmapped_safetensors.py": "24ca968ded61be4927a0dd83163c097066abcd2d49931bbd4ad06dafa6f31ea9",
@@ -13588,12 +13909,13 @@
     "backend/core/models/common/vae_store.py": "7ba883e6fe4507b3c41214cc3951077a7d435994d5135210d310e7044840c123",
     "backend/core/models/common/vision_processor_artifact.py": "42e43b3bce2cb0336930abb15ea0545064d8c9edeb4ec678beb48463e77b995a",
     "backend/core/models/common/w4a8_linear.py": "3c7b97d9cfdd11fdf2a8639096ff92415b90fe40aba55c4d60cb91b9ca154e77",
-    "backend/core/models/component_registry.py": "cf696182f80074afaf7fb4d8215fc4721d799313da658059d3508f96475ca22f",
+    "backend/core/models/component_registry.py": "579aed16511ead709b6fc657ef4c6b72b9c0dcf9d93cf5902a82a17e7d52ed22",
     "backend/core/models/components/__init__.py": "cd0e7a9fa6a71613d8bf69b93aa561ef0719be65ac0ba5d079c9ff4d33142f95",
     "backend/core/models/components/audio_latent_adapter.py": "20c95002ef793a0e87a319ca9a6ec744080daf3d6d767499c17a9610b716b612",
     "backend/core/models/components/bridge_adapter.py": "17e8f4b14f63a5e0064822ac93e1f1be39eabb4e27557a7b50893cd54e8e9865",
     "backend/core/models/components/component_catalog.py": "f76ab3033744091d6e179e22b076830a86b869a296e8a6f093a290ccbdb0c7b8",
     "backend/core/models/components/component_switcher.py": "eff7b17f9d24098cb7dbe198942762cb8d10bdc733ef33828b62553da60eb189",
+    "backend/core/models/components/fresh_clean_io.py": "bee4fa5033be16917c895c8ca1acfae8deb9229f35fce1e2ebf11c2e713d33fc",
     "backend/core/models/components/gaussian_alignment.py": "a8b6bb75ba8f8bcb57e960723efb07846b6dd1c4ccb28769952efe43b3228b82",
     "backend/core/models/components/global_summary_attention.py": "ff79a0017ee4eeff9ffbbda38c3011da610e65900f98653e509c5776d6164bec",
     "backend/core/models/components/grid_transport.py": "6498ba46a609a29be1e0427189e0e73b192c3f88b1bb9fc92910f24f5ead551d",
@@ -13612,13 +13934,13 @@
     "backend/core/models/components/sd_vae_alignment.py": "002efd374952e976894590126fbcecc8ae6a06b38aabbb589061b6cc4d024344",
     "backend/core/models/components/spatial_swap.py": "57c9a2cc9cbaf3343defac1f306a6496996a3e60c61080bcdeb9b8d258d46023",
     "backend/core/models/components/split_linear.py": "48bfe208e30261a7141ca01077ff63c13de94ce3468498af9f3dac43ab875907",
-    "backend/core/models/components/target_channel_io.py": "c2a6ce0b551148a1288ada29c4326ec51b145e0e254a2676f79a1084ee2d1df9",
+    "backend/core/models/components/target_channel_io.py": "d6d4b32437a2fe8939cf2247ae6e85a8ee9918005f9a0bd4caa33bb9c4027e78",
     "backend/core/models/components/te_registry.py": "a9a5f73c167e0601bf861d6aa7fc93ff32ec7b8f827d6a0d3fb99e92b855d63d",
     "backend/core/models/components/vae_alignment.py": "cf42b432c15ce9dbe8812873ddfd13ed5a8a22b5d5a4c83645a59f2a0c34c5d1",
     "backend/core/models/components/vae_registry.py": "69c0d692d110697cd027b1c935eff03252a5122864106cd022aaf734fa4f695a",
     "backend/core/models/components/vae_wrapper.py": "bd5182944308f56f56059e0cd70d67f23f0cb871296b1a03830ea00805888073",
     "backend/core/models/components/video_latent_adapter.py": "076f3bfbe3927c5417bd3572c678a9bf8dee87b9f7f8a1d741b8d70ebec55fb7",
-    "backend/core/models/components/wiring.py": "32bcb85e15befa11532b182e7a2e27011cfebcdcdecc5de4ba14b5cfe764df46",
+    "backend/core/models/components/wiring.py": "dff700361d0e3255377cdd3a870fe3fc86ba383a9a89c2edcc7715789d3ed449",
     "backend/core/models/flux2/__init__.py": "ee4e71fc70859f2246d80ed1b031c4dabfff4aadac51419bb335e87521fe69c7",
     "backend/core/models/flux2/residual_unet.py": "9f66789bd2ef1424d2860d395ab952e06ca8dee086b6e944fe1310daf8f6805c",
     "backend/core/models/flux2/sampling_schedule.py": "6b619c0f2573e78c23bf1ef1285624a1a44aab9211a59ed0c1563a3d837954dd",
@@ -13630,8 +13952,9 @@
     "backend/core/models/ideogram4/full_conversion.py": "1cc9598e574610c66503ca1bfe62488e220767d82a7e7c0370cb8d0d4d690f29",
     "backend/core/models/ideogram4/ideogram4_loader.py": "4180dad20c1c0b995151846bb2f700626a8fd5ae9c32ac9a33c2e8c842f08b37",
     "backend/core/models/ideogram4/ideogram4_lora.py": "dee4b5f2a39fc9ffd174538882969fd022107fc04b99b5195cc3d365fe676a30",
-    "backend/core/models/ideogram4/ideogram4_pipeline_ops.py": "1400bef87c58bddda3083c6b6dc99245dd685b52f89c584501d75194b3aebda7",
+    "backend/core/models/ideogram4/ideogram4_pipeline_ops.py": "c3cdcc0b2f6c180358208b5f004efa66041dc6b3c9b9c4c6c6223d04a1b997ec",
     "backend/core/models/ideogram4/ideogram4_resolution.py": "13c26fa4980c4bb0df6d638d61da2c7f32caa17b845205958f3938d276d8c040",
+    "backend/core/models/ideogram4/negative_attention.py": "03ce5f8249bc76de46b40e954f7883b59c1268116cc72827ca1c7439008adcff",
     "backend/core/models/ideogram4/residual_unet.py": "c357fe6eea05bb727bcd78b7658baa97176ed81c2d8ec97f0bd3ab3f0c2ae0f0",
     "backend/core/models/ideogram4/style_ideogram4.py": "f06243dff1f8dd28473cdbae175594a2464108e02e9bc9da6ca8c9c6ee22d9ef",
     "backend/core/models/ideogram4/vae_alignment.py": "1af249f343d305395b6556c390a8dd34043e68183be000dfe2f94799b855e535",
@@ -13643,17 +13966,17 @@
     "backend/core/models/ideogram4/vendor/text_encoder.py": "92b56778d2b5c0e63ee06aa500918bbd1edf5856ea5080724e313defc0babcc6",
     "backend/core/models/ideogram4/vendor/transformer.py": "6036d09527962eab6fde71f29d4f565add24fcf4cea2023190ca7e684b1c85f9",
     "backend/core/models/iris_3b/__init__.py": "725734dc5db89eebf815c76c7370966d7f7924c2b5f398db9f27d66d4c09d3fd",
-    "backend/core/models/iris_3b/attention.py": "2b5b931b9af6a5772d03d5177ed89c13ac0746be4378d2e261a75264b7ca9576",
+    "backend/core/models/iris_3b/attention.py": "ab917b8aba672faa4e9fe9d37065c9e5f529578f6aa8301b1fbcd17c1d1b71ae",
     "backend/core/models/iris_3b/blockskip.py": "8d7e73c6e566738179e4dea9db860abbdb5c70609396f95a761a26ec679750a9",
     "backend/core/models/iris_3b/checkpointing.py": "38d7f7dd0c8ba2802cdd551df69e6ee507dafc212c658dbc3c9af80bab771eca",
     "backend/core/models/iris_3b/condition_cache.py": "68dda942678e1bc965d9e7cbe0047e9d4c41c5b36dcc829e2d10a4597cc0e3b2",
     "backend/core/models/iris_3b/condition_geometry.py": "53b98abdc9dcfd8b35b8a6ce32b1d59641c5f6197673d0a7078af22419898104",
-    "backend/core/models/iris_3b/conditioning.py": "ac62b3b92ce1033a130feab771fc0ba6f25289d0035f8d03a09ff42b32de31cb",
+    "backend/core/models/iris_3b/conditioning.py": "03cebde7fe1e1726afe5f3a94515a2e83ee181b65c728ab8b203650613305e7d",
     "backend/core/models/iris_3b/conditioning_contract.py": "e4a1370c462c1aff1bbc2c0c7c09ff768626c0436196c44939cad09d624b539e",
     "backend/core/models/iris_3b/control_artifacts.py": "568726f90a4fafd163196223e9c9b7ac88a4df3726ab2de26e488cd15e3a0066",
     "backend/core/models/iris_3b/control_bundle.py": "14bf6a71bca459a9c22c98c4004a52aeb069fd6f20c84e1085cf76b06c785c10",
     "backend/core/models/iris_3b/control_conditioning.py": "1e0ceb270fb450497823e02bf3d4b33cbac0dead5bef05b3d9386029d8044696",
-    "backend/core/models/iris_3b/control_generation.py": "f7662c3bb4b0a01bbf839f27d6f229045bbca204ae2c16f2967a31cc5d1f6b2f",
+    "backend/core/models/iris_3b/control_generation.py": "eb349c7d2e669387a726b283353084bfddb961d39c9120bbf4b3090f25d82d60",
     "backend/core/models/iris_3b/control_network.py": "969e4c596e63fe9e1f1b340820daaecdfe28d981dd73effa826348627c3ad936",
     "backend/core/models/iris_3b/control_projector_artifacts.py": "28356a6efb161e664fc2db9feb5f34dc5ae2a3eddc9665897a329286e4b05da2",
     "backend/core/models/iris_3b/control_sampling.py": "45488b351a8b1b206e32629c13e18e6f4a5cc83bc882371e48b3c35c8447241d",
@@ -13671,13 +13994,14 @@
     "backend/core/models/iris_3b/loop_pixels.py": "9007620254e35335331a83cee647d34f3d585d5a4cf4925809c2c964e01278f2",
     "backend/core/models/iris_3b/lora.py": "426ffdc85bad26ed5720ec09e77f32d6a36c36c3f76c457931afe00c2b6f4273",
     "backend/core/models/iris_3b/nag.py": "77b16144ac917590068ec7f7774c6bdf7a930f06d4c92cd233a2b969ce077fb6",
+    "backend/core/models/iris_3b/negative_attention.py": "415fd3b7e07bc2f12fb3e631c772ae8011217a1e0304c66ed0db34f0eedd76ac",
     "backend/core/models/iris_3b/online_crops.py": "235a9173d8f3086e213673f2affca9b9b632c5f27862682bad1e679877ab31d0",
     "backend/core/models/iris_3b/partition.py": "2d83f3928a48e15ad384576836dec3050454977500e66c8d1563fc3df1193353",
     "backend/core/models/iris_3b/partition_global.py": "8df45f2368cd77c91615313ed9505ec1c185175e56757946833b431026db6f53",
     "backend/core/models/iris_3b/partition_memory.py": "20443ca2db3f85409e1d292b6788d70ac9784e336bcfdd78f2d5e1e0099c68b8",
     "backend/core/models/iris_3b/partition_repa.py": "c9a946c493273af906509b44af6a470928517bf5dfc5c95304bab4e3891983e1",
     "backend/core/models/iris_3b/partition_seam.py": "53a88751bd9d4d9d30dc5b3b4129631640b01633f263d540c13e53e6c2bf01e1",
-    "backend/core/models/iris_3b/partition_training.py": "b02186742c11fabe980f5b111dd135c96591dd0e0adc56a2702c777f5c8752a0",
+    "backend/core/models/iris_3b/partition_training.py": "26559c57e298fa3ae71e0696639214f0530d57930c2bcef7d56d7230135b7f0d",
     "backend/core/models/iris_3b/quantization.py": "c64753f6f83c23c80537746cf640ec3eb60a0fece24388f1280a4c6af9b7d2d6",
     "backend/core/models/iris_3b/quantized_export.py": "a35ad428e8e32ed28e222c0c5b74c530bd817c592ffbfc2780e8026ed866b7e1",
     "backend/core/models/iris_3b/reference_adapters.py": "2c1aad5a8b9906cf2ff242b7d47535722c1d76c5669ca321f127f5bad0c6155a",
@@ -13691,7 +14015,7 @@
     "backend/core/models/iris_3b/relora_bundle.py": "ac405d720abb5435e63ce56ac4ce0e5b58b599460ee03c05e1e249833b9cda77",
     "backend/core/models/iris_3b/relora_ema.py": "3575407bbab85ace28760a4f21e4dc0cd17c6c1116c052c15a002cd1ff49589f",
     "backend/core/models/iris_3b/residual_unet.py": "727d5d91ce3c51242f728f7284cbb726af2288719e7e3e49d46d08eb19dc070f",
-    "backend/core/models/iris_3b/runtime.py": "c2c943e267fe3ae229f5f6eeecb53e33b66d58fc2cda84598320d4af7f5cd770",
+    "backend/core/models/iris_3b/runtime.py": "941c8c631e7242d392723835ec07659dd0ddb986e205311bbf12cb29e8155948",
     "backend/core/models/iris_3b/sampling_schedule.py": "077502106242a80f0d973ca4b194251c2bea9a82c45e035101261953737e09dd",
     "backend/core/models/iris_3b/spectrum.py": "e37646c2ae333e83569c30d7f5c5ca4174c66367a2e2cb89efc52e0dbd8773b1",
     "backend/core/models/iris_3b/standard_control.py": "6af48664f86d936bc3c8292053638646dddb773b1878b338390d5d896b5f3951",
@@ -13721,7 +14045,7 @@
     "backend/core/models/iris_3b/vendor/models/blocks/mmdit.py": "70dbd486f30a4284947d6b43cfde6559382a7b0758a8ad1c780740149c092f81",
     "backend/core/models/iris_3b/vendor/models/blocks/pit.py": "fb76b625a11e97100f5ea4c89c458f5a3f4a7735975806eb5c34c6e3984cd0d0",
     "backend/core/models/iris_3b/vendor/models/blocks/single_stream.py": "75cd83e015ecb0e724702b86d8e98facf0b1b5b89f11dea1d80b1791765146e5",
-    "backend/core/models/iris_3b/vendor/models/dit.py": "40561b0b33710f033cd28825ccf779b6561fb6074c65808a3e81c5bf7f048dea",
+    "backend/core/models/iris_3b/vendor/models/dit.py": "7179d0c957d2779ca945a99f66a3af59fbbe22f7e208ef1b2ba0dc00269c19b0",
     "backend/core/models/iris_3b/vendor/models/presets.py": "7a526e3a33bf7d23dc09ab4953ab18b6084f599eb9d520983c6204c3567a9aba",
     "backend/core/models/iris_3b/vendor/nn/__init__.py": "04b058182e76f85700b7f12bf9d11c6c84244abffa5174079039708f0ec9eb8e",
     "backend/core/models/iris_3b/vendor/nn/attention.py": "b6525c20c75341b91d0c9581df7e42c93cf860574998822f02decaa021e9d51e",
@@ -13740,17 +14064,19 @@
     "backend/core/models/krea2/__init__.py": "9f137ee05cee4373c4d96fdfe78d19265e498c0699bb0575bb21d8d651be7555",
     "backend/core/models/krea2/krea2_loader.py": "c702cd313eff16c9e469c06bd58b879d8fac638b210a56f8eb54bee4b29fbae2",
     "backend/core/models/krea2/krea2_lora.py": "3ab0357b1924d2ab123433dbdb2ce4f76bcc919e8764a0860b0b0e3a7caad33d",
-    "backend/core/models/krea2/krea2_pipeline_ops.py": "894271a8117577cd7a72080704e74de4c27d9d1b93755d297d3a8335633a72bc",
+    "backend/core/models/krea2/krea2_pipeline_ops.py": "2e5937da7804195f28f21f0db88ccddafcac2b2d4f6cabf6d95847f2824f85e7",
+    "backend/core/models/krea2/negative_attention.py": "29f4f55f4f4b62b752b2e3eca32f51a0186746f675f88680bffc971ab635e2d3",
     "backend/core/models/krea2/residual_unet.py": "5b654246949971a45d81f0cd6e5a8dfd624606171de349f86e00dda296cef3b7",
     "backend/core/models/krea2/vae_alignment.py": "44528508840b7fea8958846c888c2ba81d0e5b6db1e691226d924d2dc45ae5c4",
     "backend/core/models/krea2/vendor/__init__.py": "3e52844a1df30ad73ccb4f93a6e286962fc8bb2c3c1d622aa4fb38718c220ad6",
     "backend/core/models/krea2/vendor/single_file.py": "cbf4826f6de6bd337464f1fe05b659573f762612e8ce99ef47c7d03c7546138f",
-    "backend/core/models/krea2/vendor/transformer.py": "f1a6f63ef6d248ed0fbc80c4e9e80b899ac5146e7a571afb417a13435e43d038",
+    "backend/core/models/krea2/vendor/transformer.py": "a4d8efa2ecd7f6c45f0bb712104577f9a1b530d70933ecdabf576d29d012511f",
     "backend/core/models/lens/__init__.py": "ba7b4c96066309edc76f5bb762e506a075ca44a20d9bdf63a6e2b59ea5c07ccf",
     "backend/core/models/lens/lens_loader.py": "b30c46f8247f44124fd86c1b423d81c14c67dcb01f23c199f3e0f6cccebd125b",
     "backend/core/models/lens/lens_lora.py": "dce286bbe9adcf02be66dd22339c711042f0de20cff12fc5e646fd44b58a6225",
-    "backend/core/models/lens/lens_pipeline_ops.py": "561be3f75dbe680929f3019a9018dc435f9cbc7812999f7850eeffe6936a3b5c",
+    "backend/core/models/lens/lens_pipeline_ops.py": "68cc98b82a5d7359930330bbc3f4515375237ee87cb419e89e614fe3df7ba2d0",
     "backend/core/models/lens/lens_resolution.py": "c040f2bb8e19d088a16e1360e630f7fca06a93a89ab6e673cc490c59c54dfa35",
+    "backend/core/models/lens/negative_attention.py": "12c76ef3bb683316334e69c5b2da13fba4848ce6c58cc4be0ff5af93b74db54a",
     "backend/core/models/lens/residual_unet.py": "f74364f85db5155d6e4f5696c866d8f28838517479db84b6100a009508d94608",
     "backend/core/models/lens/vae_alignment.py": "d764317f9dc1795188b874ac08ec39ea22a07b77bc3a0821313c9aaee868d4fd",
     "backend/core/models/lens/vendor/__init__.py": "7d7aaac57fd4694a0f77d28d0aa5e225d9ab138bf689c85060c97ec5d2a69a1f",
@@ -13758,7 +14084,7 @@
     "backend/core/models/lens/vendor/reasoner.py": "b615d3a0b1d67210225cd9a9f27919a00cfd574cafa6d3d088cdc5fe6b94957f",
     "backend/core/models/lens/vendor/resolution.py": "c7875a1f3e5786f25b30dec369474ebea83108737c0ba41a1ab9725a271e7972",
     "backend/core/models/lens/vendor/text_encoder.py": "b5bf246c46a6ddb9cea2b7f2ee9830c3c927de1efe246e94f17dfac1fbdd4a02",
-    "backend/core/models/lens/vendor/transformer.py": "751f9935a7d2dbfd165086bf563c2a2a38184039e21c7972af1c756f7b82c0f7",
+    "backend/core/models/lens/vendor/transformer.py": "fbee71ecea92128ca9c3353743a10ae30feacd68b01578c0da631d56bb8f01c5",
     "backend/core/models/ltx2/__init__.py": "e92e5c34833ed46629630d3dcc4dc523ee5ebf660f8d87b000ec6908fafa395f",
     "backend/core/models/ltx2/codec_pipelines/__init__.py": "af9278eec95e527eb66735c3ffea24ae92459765e2f073dbe23bf510b2377e97",
     "backend/core/models/ltx2/codec_pipelines/geometry.py": "746c635e8829dcc5599ab874180d161d3cb7ab499855aad5d80605b355e895ae",
@@ -13778,7 +14104,7 @@
     "backend/core/models/ltx2_block_loop_wrapper.py": "5319d13dd1bfb924264184632d516b1620f00273959a2a6481c54f94e6592f0b",
     "backend/core/models/ming_image_01/__init__.py": "16b497a67d69d910cc70f260f2e3a72e2f31f9e9ffef3bd117ee751407785581",
     "backend/core/models/ming_image_01/artifact.py": "03d305ac035f2dc58cbb1aeb3c56b73555c743184cab334dd65d7b1ef36ff2c7",
-    "backend/core/models/ming_image_01/attention.py": "3b557d09b0b27ce3c7307f5af29b21e93c036b95cd6b6e04c906a5303cdf37c0",
+    "backend/core/models/ming_image_01/attention.py": "5dec3ba968b25efafd3da08e6a9cbf64cf90851ad646fdad15d1891a47517858",
     "backend/core/models/ming_image_01/block_offload.py": "033c54cd6616fec9655b3688f896a9fd9a82d8a9d32be556baeaa8317182ab57",
     "backend/core/models/ming_image_01/cache.py": "f54f654de7742db93fa5ad5528db008e190b3c7c126f7b84a352665492b18b74",
     "backend/core/models/ming_image_01/checkpoint.py": "bf81c74c2f9600e953abb192d79353624db762995b2f725c9aa288df73fc8aa3",
@@ -13791,7 +14117,7 @@
     "backend/core/models/ming_image_01/dataset.py": "21f3db7d093f2a67dc04b6909a57bea4303040bf17984337d5c8e93b5ecfebec",
     "backend/core/models/ming_image_01/discovery.py": "0f13f03145afb79764f5ed5f67df3315e46f7afe8d2846cee9edcf699c549b87",
     "backend/core/models/ming_image_01/flow.py": "dc0c598f775b24ea65016d073d58c4b5e8ff47fe2d8515b2312ad676cb84d1dd",
-    "backend/core/models/ming_image_01/generation.py": "c4c788b283ddc377de4c23287387dc5965555e8199736f4b5e09ae4e80488cc8",
+    "backend/core/models/ming_image_01/generation.py": "6bdd1628fbafcc60831598908e78765a25ddb4fbc03f66f8ea42c5741f1638f2",
     "backend/core/models/ming_image_01/generation_adapters.py": "f2ece65b84dca7bfc01affd6036c564a8950499737b4357b441e17fe21511f15",
     "backend/core/models/ming_image_01/generation_preview.py": "f4639bf42a6a1cee212404d3d87da701a64997e3a03b8c5eb92ada22836f340a",
     "backend/core/models/ming_image_01/guidance.py": "310a8146c57ba1def97dc0c1b49fe7a518371a2e564a06a36ae90404685facb8",
@@ -13799,20 +14125,21 @@
     "backend/core/models/ming_image_01/loader.py": "f7db11cd795053a92b1ade3f308f96ea43a3eeac2246a39077c0308af452dacf",
     "backend/core/models/ming_image_01/lora.py": "8bdb900b3a9f21085644ebd9aabcd26da54504403bce70f8b778c9bc72755576",
     "backend/core/models/ming_image_01/model_definition.py": "a96419d80df87feb7d4ee03b9a3e6d29b07ec278887339766380f90f82942575",
+    "backend/core/models/ming_image_01/negative_attention.py": "e4e61156649636014cc502e127446a9d0220acc6b26799afc0fe00730eaf1dd0",
     "backend/core/models/ming_image_01/partition.py": "5be08c2dc319fb4c2c9a838c73de0e006679ef5761c62e3369c7fb03fe8e6a29",
-    "backend/core/models/ming_image_01/partition_generation.py": "20a92ec7ff5f8bdf87e64c6883bc65c4fa457b00c57fedec94752da040024b3a",
+    "backend/core/models/ming_image_01/partition_generation.py": "7671802cb0386e8a2c0942d34a1afa43d1588471b07c59cb5dddb1ae36c9eeb0",
     "backend/core/models/ming_image_01/partition_global.py": "a401260fb2b61756954f5cc5de9cb18aaeab69653d6b1ee1dcf1ad336ab438b5",
     "backend/core/models/ming_image_01/partition_timing.py": "de09a78853f444dac7c125b0a429da2f9fe2aa64bbfc02b244aa5c211131db54",
-    "backend/core/models/ming_image_01/partition_training.py": "0793147a7dcc0e528d765b0f4a0d06a9de89e9d6bf4fc6610b4a173a10d3fdaa",
+    "backend/core/models/ming_image_01/partition_training.py": "da120b174b3e854767ffd8f8b42333851775f87cde9614f0d8e89a5658a7ffb5",
     "backend/core/models/ming_image_01/pixel_prefetch.py": "c72d9e4d725b6eda6259498e559462ffea64c8b2406b8f136ce09edbb954cf6b",
     "backend/core/models/ming_image_01/postprocessing.py": "f6aecce9ed99dde3585eaaba5a4f259c3cc46a2cdc9fbed974fcf8acea5cece6",
     "backend/core/models/ming_image_01/prompting.py": "fdb2fd989faba20273815970ca52c69cdb7b1a4a8c5a0855b5a8e5422d8a6c9f",
     "backend/core/models/ming_image_01/quantization.py": "f7ee06f92ac0c15c11741408e86aa9c1ea35f4547c836b5af214a994673ccbbe",
-    "backend/core/models/ming_image_01/reference_guide.py": "133d485b89695cedf59663ebd75b80e11da7d39b0048635ecd4694061e9e9a1d",
+    "backend/core/models/ming_image_01/reference_guide.py": "8f3f82bdd411a81536984e98722f3a0de1defcbea7c98b6b0515a7ccc13487b1",
     "backend/core/models/ming_image_01/residency.py": "d4210aa1f58dc9c102a85d53cb6be4f6f76a273f83e1cf1686a6682a06676653",
     "backend/core/models/ming_image_01/residual_unet.py": "4e3c457dbea25990014e49d74618dfa6ec4f19b29b4577c75b4e6311784746e4",
     "backend/core/models/ming_image_01/results.py": "f6878644345a6c06056a270f94848e7e4e43514aef9f27f5d5cbb59ead69c556",
-    "backend/core/models/ming_image_01/sampling.py": "5ed7fa1b36220ae4d534ffde9b65120b3e51e9cabc3043234f10cb5105e2630a",
+    "backend/core/models/ming_image_01/sampling.py": "d8279c8356a3e2c25c3572a34c7513696d1b7dc1bfb6dbb76c1b35373bb2a89e",
     "backend/core/models/ming_image_01/style_generation.py": "bc53282b84e997ae1205f721dcb07e2c804d0b5957df982560ef5f612ef633ee",
     "backend/core/models/ming_image_01/style_transfer.py": "ee64786b955b947253770a3254b71d655fbe0ddde4589ca514e563b61a37896b",
     "backend/core/models/ming_image_01/training.py": "0a407a25d1466a207c4cf15d4b1cedab3d0404fc376e6a003ca6df295fbb570c",
@@ -13833,8 +14160,8 @@
     "backend/core/models/ming_image_01/vendor/diffusion/autoencoder_kl_qwenimage.py": "4013c3e09e3684d2ca8bbf1f98144a8ebab2a9408641831b1661d89b4a0aa106",
     "backend/core/models/ming_image_01/vendor/diffusion/generator.py": "8cb66bd0d1ac477ec46ae596a0814000ec59956509fc5b5871aa26660a22dd8a",
     "backend/core/models/ming_image_01/vendor/diffusion/padding.py": "511f76e9292f82076200b4c493a481782df9a8d3eea38ecc5c453b75d3faebe0",
-    "backend/core/models/ming_image_01/vendor/diffusion/pipeline.py": "ee0f486e2dfdcf095821b5930749c1e7dc985e568557b9ecf123c62482fe39f8",
-    "backend/core/models/ming_image_01/vendor/diffusion/transformer.py": "1c193b774237d895a475e0fb529bd4aeca8416d71a0fd768eeb1da4efcefc8d6",
+    "backend/core/models/ming_image_01/vendor/diffusion/pipeline.py": "71f095a232fba2730a14e5cf9de3ab22cb7c29197d50d2e0e48df3cccf6c272a",
+    "backend/core/models/ming_image_01/vendor/diffusion/transformer.py": "2571c73c114c8bfed3dd5d8c84ffa91c1ceb5edbbebc4924d9259e3721434186",
     "backend/core/models/ming_image_01/vendor/image_processing_bailingmm2.py": "6cc7edbc3df396e8af19557f8af42357c06ccfe4566c2ad7829ea6bdc15892df",
     "backend/core/models/ming_image_01/vendor/inference_profile.py": "84f407d5e323c7261792492ed400bb23e3a189cb3edfa017e6c854263a8ee490",
     "backend/core/models/ming_image_01/vendor/mllm_device_map.py": "02bae9078a230d2414861368894eee027403f324a94b95b07272d79a75a0bf88",
@@ -13900,12 +14227,13 @@
     "backend/core/models/minit2i/__init__.py": "663747b10ad4bb5e14489d05638c0ac70f411c0adfccc05be53be445d0d10c29",
     "backend/core/models/minit2i/minit2i_loader.py": "9101c8c5c7f0fe4b37be622e90172e9a4a884c0809715cf3b5bc2ad76335aa74",
     "backend/core/models/minit2i/minit2i_lora.py": "ed109e6a40b842d835ac8aa35ef90dbf14f6d58aa0c170fe8f3de01bc6216bfa",
-    "backend/core/models/minit2i/minit2i_pipeline_ops.py": "20a86f954ffe1b301994c7c33aa66177744fff685586a6d624b000b12a7decb8",
+    "backend/core/models/minit2i/minit2i_pipeline_ops.py": "5595fd6cd04f1a119d42f784b8d60670464b113ad016508a632df2185bfe52d2",
     "backend/core/models/minit2i/minit2i_vae.py": "8e24be9369a4ff2056f5dd8578f7db1e6166f1b95e1e99abbb473fb35cc546ba",
+    "backend/core/models/minit2i/negative_attention.py": "1d382a20b7906a6269d7a2a49d05a19d9bd955b2addcc5960aa29d54667d74a8",
     "backend/core/models/minit2i/residual_unet.py": "069d683d8cfc3f5dd8af513844a8114e4f38b6603a759dd661ea72f555cb4ecb",
     "backend/core/models/minit2i/vae_alignment.py": "77cbebaa53a0654d132e02928cdfc9c623694a801f0d84188cc160a7e53f0b72",
     "backend/core/models/minit2i/vendor/__init__.py": "563e8e60259088e0ce66af4d990e71957205ecd28101255bf208163023b68ed0",
-    "backend/core/models/minit2i/vendor/mmjit.py": "fa71348b462993f84be6754dd5fc27a2e0f4b2360364a2e8222d6528fc7b2031",
+    "backend/core/models/minit2i/vendor/mmjit.py": "3b2f28102bf8899c7e11dc0b8128f7447b98d79a7acbba2a0c7cabbba514fa4f",
     "backend/core/models/minit2i/vendor/single_file.py": "8cd4cb15561124c1cc9b8316bf7ad3b274bae8d5be7549fff2b3654e580504dc",
     "backend/core/models/minit2i/vendor/transformer.py": "f9f6b9ddfc84a979d28f125d3f32b81cb7d7a416a9b4dbf1ef3911681f25831f",
     "backend/core/models/moss_image/__init__.py": "52b20936ac82a4aff1faebc524f74c46eb90fa9d06dcefe11560694bfd02ea4a",
@@ -13965,6 +14293,7 @@
     "backend/core/models/moss_image/fp8_control.py": "879c0b8828fc6394006c906db633247e8e4fe6c6be20ef16965e8a84dc735e02",
     "backend/core/models/moss_image/fp8_full.py": "53c4f79894491c033c4bc9470a84d7d633bc5b4121c85767088d4f7128b363ea",
     "backend/core/models/moss_image/fp8_ownership.py": "fb6ce2b0121cd3296297dd18346842e17dc9b04ce2982ca55d3f58f89280220c",
+    "backend/core/models/moss_image/fresh_clean_io.py": "44d9724ed06d9684325a7791bc89c7a8e4c44fe4f39060ed57c4fd6a2e546efe",
     "backend/core/models/moss_image/frozen_refiner.py": "7fc43f8f2abfd0ff9da24f8cd23f82898ac62f1c64887ef47258226284086444",
     "backend/core/models/moss_image/full_text.py": "ac7ad5034bf68c1d17c94eb5148d8d6ec9891406c7988cf35635f171408f8e12",
     "backend/core/models/moss_image/generation_compile.py": "6e9e421b35efdfccf2194f84d56f63fd538304fb1a36030818779cffc2b5f5b1",
@@ -13996,13 +14325,14 @@
     "backend/core/models/moss_image/native_io_storage.py": "84a98eee29c0e3ad732f015d7d8681e3cbe809b7f9cab749878d4e1a8d80cbde",
     "backend/core/models/moss_image/native_io_structure.py": "d7ea8453f5e6f11479318d6f88d651c7f5a0c8f640898bb99da7d648fe43c860",
     "backend/core/models/moss_image/native_io_target.py": "6baecf1b6dc579af1d37959f866e184225dbb9d8e22a27f102ffd84fc92f1a89",
+    "backend/core/models/moss_image/negative_attention.py": "3731251755eb86bd57629ccf75993fc4b77ad5f8e00e187f29636cc5d5e504cb",
     "backend/core/models/moss_image/online_caption.py": "cd2938d267b878b7a321e39a90139587238ef0abae13407bbed2ceaa6cedefe8",
     "backend/core/models/moss_image/online_collection.py": "a73d6eaece9f28786558e8ae50fe2641bb53bd805ddf35c551ef9e874315aa71",
     "backend/core/models/moss_image/online_concept.py": "ac11ef40287105769a8c8e9847283f65703f39480364b70474f29c927df11216",
-    "backend/core/models/moss_image/online_crop.py": "002a19063e24bb57fb2fc5e44daa304543fbe2d57ffdfac8bacaed695bc83c84",
+    "backend/core/models/moss_image/online_crop.py": "271fc4d90e6bb957497bc787718d2e13a4284c23ded5b274310aa4c271025158",
     "backend/core/models/moss_image/online_curriculum.py": "e85e60f606905b2a711ca0a1efeeb5d360329d5b015de8fabf78064e2c0d9542",
-    "backend/core/models/moss_image/online_reference.py": "ac9afd28e58463cf036f0b43377a02bcf1ce8d430a75e69a6e38c4e28ea4b994",
-    "backend/core/models/moss_image/online_resolution.py": "47f433fa1d198bc08139b5ffca0cf83d2ec59d0399add9e0066b4d79db10b377",
+    "backend/core/models/moss_image/online_reference.py": "e829d5864f8a3dac2bd07675b8e96ba7ba77fb5a73b78ef980c1d103d7d493ca",
+    "backend/core/models/moss_image/online_resolution.py": "ab5bc184f804970c1ffd24f8585f9f9763715e85359b58391754f9079a618219",
     "backend/core/models/moss_image/operator_calibration.py": "a115d8258f0691507fe5d0b91d99bc6164f09653d13ae0061c7b2e29e88376a7",
     "backend/core/models/moss_image/optimizer_groups.py": "7c3709188ad784fafc56379bebc55d9e3cfb41c5db3f3941b79f92655b8bb00e",
     "backend/core/models/moss_image/optimizer_options.py": "5622dfaf1c12c20300fbb2783890505b516b9911632926036a05f08df72c2e2e",
@@ -14015,7 +14345,7 @@
     "backend/core/models/moss_image/owned_weights.py": "c981d4d59cc55b0bfbb05d466a8e66c7b6b94d2f0be9abce9c37f1a69c524148",
     "backend/core/models/moss_image/parameter_tracking.py": "3b11444f6862842f7313eb3f55a6bfa06b1d74e12c460cd32accf288bed7f556",
     "backend/core/models/moss_image/parent_spatial_input.py": "04305c333625ae6b880a700fa1399a249e2dcc26098b95e6e5e5f95f94736fff",
-    "backend/core/models/moss_image/partition.py": "e944eb24775462ec448c5a9e5cd27a67802bf1a8344cb1571c5798650b951603",
+    "backend/core/models/moss_image/partition.py": "633a8c6b4bad0d82377be2ec26538485f499ea5871974bd09ebcdd5584a7a70a",
     "backend/core/models/moss_image/partition_global.py": "aad8bdcf0d532b1d99a133056cf134b1c8a4e102e33dccc2e26a34b7a8be3695",
     "backend/core/models/moss_image/partition_offload.py": "aee5e8b43f6915208a1703de5e5edc353e392e20f1b5fa84d9d17aed2d27ae77",
     "backend/core/models/moss_image/performance.py": "03805a2215ebbc342db1673126ec3bcf9717674fd6b89765f154194d6a81e9bd",
@@ -14027,7 +14357,7 @@
     "backend/core/models/moss_image/reference_contract.py": "c21c19ff49b762ca45c65b209a0ffd978abe9908c1b24a88bd982d6e06dc0243",
     "backend/core/models/moss_image/reference_guide.py": "7158fbd5d66b9d89962a8a020d66995dc84452fc1c06c2dc01ed56629c194041",
     "backend/core/models/moss_image/reference_processor.py": "ee3bcdc6df6ff3549da427ceeabfb2809386f580f8cf79aa642b799d1cbaed43",
-    "backend/core/models/moss_image/reference_training.py": "d8e3b91e3acfc0930ed920b77bf28ec70c39e0417e380ec6aeffa1e6a918ee61",
+    "backend/core/models/moss_image/reference_training.py": "ffadba88f2c53951a0da6cf1259c168b6216df0cffcc1b95c0935070bacf0362",
     "backend/core/models/moss_image/regional_attention.py": "ea762265af44d77194d92b0994370ea07242bf33687f7ca0cc3b07fd5262f305",
     "backend/core/models/moss_image/regional_prompt.py": "bd4e5d61d0326240eb104499243344b62a12fe7a835c58de32653f4f892d301f",
     "backend/core/models/moss_image/regularization.py": "53bfd34423c92567ddd8e571de9b5e315da2d3a00dcd47391ca61af86630e3b7",
@@ -14038,7 +14368,7 @@
     "backend/core/models/moss_image/relora_structural.py": "e5b1f1f7cdc3f6b448de5ee451dc26cad16419fc5604841713fb8d3f92bf9dff",
     "backend/core/models/moss_image/repa.py": "9bae273ab13237239faab3e1b6b8e07e56099760683394e4bf6844181b31c6fc",
     "backend/core/models/moss_image/residual_unet.py": "935bda5ade284becf29b738f16a2e844846bee8025d18f6f195b8aae21d4d88c",
-    "backend/core/models/moss_image/runtime.py": "4b1ae5c8bd9ee3bcba483325b1a35177b0c111e428308134bd051ce61f881423",
+    "backend/core/models/moss_image/runtime.py": "16856e83c5cdc028f46d9e2e3b3d9ab5c92a393cabd9f4402d1fa6b9d08be41b",
     "backend/core/models/moss_image/runtime_quantization.py": "7c842b6c4d8942a907aa6c6edebf88b077064e2302bcfe5dd5d0f82d3ef41ac3",
     "backend/core/models/moss_image/sampling.py": "95ffbd346e8651a32dd023a011312509f6d8de75e336c057815b3b42370703b0",
     "backend/core/models/moss_image/schedule_free.py": "bd53d72c9a234ca63e995cad32de7fbdc4e8bda04606d123b07effc35ac295d8",
@@ -14048,7 +14378,7 @@
     "backend/core/models/moss_image/structure_transition.py": "70069fc7d35091910e9fb2d82c68ecb198c5790e4af8aff47e28d0e506d39d41",
     "backend/core/models/moss_image/style_generation.py": "5bdb5c113da92a373509a3374dce2e09740797f6a1b77ff0ea474d76e2c09928",
     "backend/core/models/moss_image/style_transfer.py": "62578b4d36f239797f1f06de8580156a1e86c59223f70f2e063229907d8e1392",
-    "backend/core/models/moss_image/target_channel_io.py": "86afd0d0c9147421af98d305b05d7ea06d4d6011ea07bd8e66726989817e9b91",
+    "backend/core/models/moss_image/target_channel_io.py": "9e05f2ac4feb7ac5dc946273fea4cb033931e1af21ea87731e93feae0e0c4fb8",
     "backend/core/models/moss_image/text.py": "187efebdc61840b8df1cda3300e24bd47e5fcc81c4f59d93f62518af036e6912",
     "backend/core/models/moss_image/text_adapters.py": "389698bcba7644dc5fcc9b15bb5da6b69320cc3193320f02e6cf4d737e36f379",
     "backend/core/models/moss_image/text_override.py": "b50fa549e1031d6eb22890e2995e37fe0435b4f3bba9d7b33a6a4a7c98cd8add",
@@ -14058,11 +14388,11 @@
     "backend/core/models/moss_image/training_depth.py": "bd2117c29eaa22688164ac8c8d2c3e70592df2c8c15d91d82b5e94947e35c9f9",
     "backend/core/models/moss_image/training_options.py": "b1a8a0ecf2a23b06fe38592803630a7dcd9aae058becd6a27b9f737eff1d1166",
     "backend/core/models/moss_image/training_sampling.py": "8b8507a0928881871d010b25769acb05f14538736170fdd073fba2613da776cf",
-    "backend/core/models/moss_image/vae_alignment.py": "fca4def73878f03007d2b62b3d7536355a196b81edab595a31e3fe7e86028bd7",
+    "backend/core/models/moss_image/vae_alignment.py": "f5685d8217957e37f67e41c779408030c1509448443a289187226ddb25fdb4f6",
     "backend/core/models/moss_image/vae_override.py": "bd4a2347756530024c1f262f7cf10ef3048ceb6c34dd1e8d84391e81bcbb941a",
     "backend/core/models/moss_image/vae_training.py": "b86a14917b481e97b8ee4fdb2e3c0d606893c269611c876b30ff90207a58faab",
     "backend/core/models/moss_image/vendor/__init__.py": "4299e93f87e3e8601128f6a13c3715e070818daaca54c6ce57ecf09eb8422e55",
-    "backend/core/models/moss_image/vendor/pipeline_moss_image.py": "a3ae0c13b93e4c6758ddd0e14a436393b1f1bf5b8e27b71af3399c473bcd4cb5",
+    "backend/core/models/moss_image/vendor/pipeline_moss_image.py": "ab5192e730e28ab629db11ea3c24ed6a0a63e088bab93c98c57b91fd2b04ce58",
     "backend/core/models/moss_image/vision_adapters.py": "1cb3feaf03e8c8c1456b814af677167f64961ac86b11d5a31e3b94f3d4bf6aa5",
     "backend/core/models/moss_image/vision_conditioning.py": "c01602a9dd9e01ef11ad5d10c23dcdcd80d564943a015ee884940bc78a1a1ffd",
     "backend/core/models/moss_image/vision_training.py": "d5978faadd5592c0f447dfc95c9c7a63ce53e6d84274cde3cc74291075cb638a",
@@ -14090,8 +14420,8 @@
     "backend/core/models/qwen_image_21/vae_alignment.py": "b317d37301dd08f47f0edd30b6bd272f11747e4ed4f1a6682240c7032d420fac",
     "backend/core/models/qwen_image_21/vendor/__init__.py": "8b4b15c9bfcb1d8928d75ebbfc15538faa88c0d3aa9b98a4dfaaeec27baf86bf",
     "backend/core/models/qwen_image_21/vendor/autoencoder.py": "cc74a377e1aba45ddd58a1df8bc62205df898343d76d492cabf25896d6e807a8",
-    "backend/core/models/qwen_image_21/vendor/pipeline.py": "6a4a0d68106f4bd19c4f6b4e1c83c53e6bf494436d2491c56d25aa817a7e108b",
-    "backend/core/models/qwen_image_21/vendor/transformer.py": "bb32354e379d51d486778abe4990cbebf1a7b503af90470eaf9cd890ce42e5dc",
+    "backend/core/models/qwen_image_21/vendor/pipeline.py": "d221449145163be1d3985d5cbcbe310cff6b9dd8b6d4a789ab7591bf0b0f9f90",
+    "backend/core/models/qwen_image_21/vendor/transformer.py": "b214afbaa02e6be1fa592a88fd8e03fb4e4160427c99757ebc17caea8e26287c",
     "backend/core/models/rope_improved.py": "4717423a09d8ebe062d2302e2e8f8958a72683df2869b044931108d443c79186",
     "backend/core/models/sdxl_custom_arch.py": "86fcb99ffbab0ebad119057fc399e2492fea4f848fe6187006dca7b69bf6f576",
     "backend/core/models/sdxl_te_adapter.py": "4c63a50d5bf11a1d7666194e2c9407c739b0b610c2a06885754784044e4dbb05",
@@ -14105,9 +14435,10 @@
     "backend/core/models/sensenova/mot_cpu_staging.py": "8431c58b31210664b174a80ce48d1b0de45e10c750d3524ec4d26947e3c9142c",
     "backend/core/models/sensenova/mot_phase_eviction.py": "10e59ad5c88ffab7c5506fbad4deb6f89e166f00767cb2d78a05fcc000fe9aa0",
     "backend/core/models/sensenova/mot_weight_selector.py": "9ff92c2c1e30d20c28175dda965e69a2df2d473a685afc8771130db37a8e184c",
+    "backend/core/models/sensenova/negative_attention.py": "8680c4e9f05930157e0bd6d9967bd09ac3d246b5f3c1bfc6f69aaf033d198946",
     "backend/core/models/sensenova/residual_unet.py": "82708076ca933b2622b56edc920efe2827ec51a224fd882fe434caed33231dac",
     "backend/core/models/sensenova/sensenova_lora.py": "d30d8ceeab4ee72b34df0c48bea9fefe9d974f6402712d2c6432aa78c06a5760",
-    "backend/core/models/sensenova/sensenova_pipeline_ops.py": "a2726668190fac6ad425071b2380ea99b2210e8d46c0df26ef18aa13d9b3f7d0",
+    "backend/core/models/sensenova/sensenova_pipeline_ops.py": "b4603dfd5efedd72b41e723498639c4387edd0ab579970b5288f0b30b5be9f96",
     "backend/core/models/sensenova/smoke.py": "014f543d2fed9171627db4f963a9ee3e28fb902d4b1686b145ed1b5f96c783db",
     "backend/core/models/sensenova/text_output.py": "5d15f3b5685313f0e98ff69abcdfb4f9f18fd0da2d64440e46a85191710d1b20",
     "backend/core/models/sensenova/vae_alignment.py": "c7906a44d6ce3b47afbb50761d5eaf073a4df492257059f6649c854f4fd72e9b",
@@ -14118,26 +14449,10 @@
     "backend/core/models/sensenova/vendor/modeling_fm_modules.py": "9c6202ca7505ae0c4297cb1473a5412dd01059795882e53f7b2234c593524a5e",
     "backend/core/models/sensenova/vendor/modeling_neo_chat.py": "13a37975b694ad1a3bd47044c9d88f698b30a6f3eefb9c0687fc92cb2eafad96",
     "backend/core/models/sensenova/vendor/modeling_neo_vit.py": "c7daa79bd0dc8f6cb8c8e5bec498c92c12d92cf072f182287a01cd0399062d99",
-    "backend/core/models/sensenova/vendor/modeling_qwen3.py": "32116071ecf70158258e2ffaa840f40e1dd7322f6f98280cb209b2bfefdc54bd",
+    "backend/core/models/sensenova/vendor/modeling_qwen3.py": "32fe9b17fdd069536b4ea0d16ebc37dcfdf6879f47ddae5dd4b0bae9694d9a3c",
     "backend/core/models/sensenova/vendor/modeling_qwen3_moe.py": "0579d2ebdf73873c31da9af239142545195a3048ca730462c99a40e63f999e5a",
     "backend/core/models/sensenova/vendor/transformers_compat.py": "f8f50fae63f74bc366a77722b1193f0bbb8b1058b9f9e1ee130986c58ce570ca",
     "backend/core/models/sensenova/vendor/utils.py": "5b3f9b9db921f9d36f6a0da5cf4e3be52210ef42277728db54b8003a54834a70",
-    "backend/core/models/sensenova_sdxl_chimera/__init__.py": "670f1a9fa7ecf74f1c029431cab68b01fd71e53cd05c88451850d4bf8b5345c0",
-    "backend/core/models/sensenova_sdxl_chimera/artifact.py": "40efdd4b923f82d2a60c1573d4f312e4a6cbf4db2a1a578d08015b451af75905",
-    "backend/core/models/sensenova_sdxl_chimera/attention_processor.py": "bd215ee0e2e6f7ad56ea18a499df7c46273b820c0ad706532828f2d064e4752b",
-    "backend/core/models/sensenova_sdxl_chimera/builder.py": "9a4d6dcebe59e1afc167c952f70f4e298b433bd744721b96ba4afe35d66ad821",
-    "backend/core/models/sensenova_sdxl_chimera/conditioning_bridge.py": "ebb254d627029a59ac1215cafcf9a65c106df8e41fc7e0ce5207fbc37d3af90d",
-    "backend/core/models/sensenova_sdxl_chimera/flow.py": "c67653e8ade0399f0897fa2cfe18fd527d3c191761a50f338cd9481d2b7c7097",
-    "backend/core/models/sensenova_sdxl_chimera/loader.py": "db315719d29e3ba6f93f9faf079f3c20219f5930b81b3106f70204827c3134f9",
-    "backend/core/models/sensenova_sdxl_chimera/pipeline_ops.py": "06eaba7a490e092441239dd66e15fef99bd36c9894a2dfa7a7d75b49635ec24a",
-    "backend/core/models/sensenova_sdxl_chimera/polar_vae_alignment.py": "8f7641f3c7858e82debdda1267f77f6653bf21fa20941a6e207e098243f04258",
-    "backend/core/models/sensenova_sdxl_chimera/positional.py": "0dcadd9c0e3d4c42c932054edf3c26bc33c369f5ba698be6c9ec3ed099eaecd7",
-    "backend/core/models/sensenova_sdxl_chimera/prefix.py": "5213629cf8354895d41933405758f3d27fd3d7c2c74b8eaa6aaa5e572655c8da",
-    "backend/core/models/sensenova_sdxl_chimera/source.py": "95dbb8763a231e670d42dad5ce2cb59b7582f8461882f370886dc0c690282689",
-    "backend/core/models/sensenova_sdxl_chimera/understanding.py": "a2f197614d7a04101377d1691d40d61ff0161c49a107e00e9f44a3d686a3012e",
-    "backend/core/models/sensenova_sdxl_chimera/unet.py": "1f27f797ace59dc9233dddb553070bd37fe75e040b610edc2a5a98919c4b5f6d",
-    "backend/core/models/sensenova_sdxl_chimera/vae_alignment.py": "db75491798712bfebae517ac403a578db744010ba24082be1dd3af3fc3a8231c",
-    "backend/core/models/sensenova_sdxl_chimera/vae_artifact.py": "0c2f763330de153034fa3a34cab1d36a8443170ef55b6259bc503b8c89d82cfd",
     "backend/core/models/yue2/__init__.py": "b550c6557ce6918a646023062e0faecd2f1a2630abaa7f8be0e70728e0195161",
     "backend/core/models/yue2/artifacts.py": "0e90f266d4af205f0971b509cb329354b38809dd0123ddbfa681fa006006a52d",
     "backend/core/models/yue2/components.py": "4842bfa03f5b943ed8aba6cf64d7513456ce56207de37bf7f3531ab2a4b068ba",
@@ -14155,10 +14470,11 @@
     "backend/core/models/yue2/yue2_lora.py": "b1e9fac011cff4bfab4b673bb34005094241738a6821aab3c2c2c47cc37331ad",
     "backend/core/models/zimage_autoencoder.py": "3d1646955553ee55f8b4eddc60b98454000b44f7b0e68cbddb86b28cf52a7bbe",
     "backend/core/models/zimage_directory.py": "1b71ab0122053ef394f1cf7b2a38d38449a69e8ce57764ade083d6885e7aa240",
+    "backend/core/models/zimage_negative_attention.py": "c1d3054453bfc7ce78caf0117460f3164def986bc7ddec6ee7f0994f4759e3c8",
     "backend/core/models/zimage_residual_unet.py": "ea247b6df32366a4d4f3c13f4709fc39376d9e670b8e56bb200cb343918d6649",
     "backend/core/models/zimage_sampling.py": "161e87a866c9ad379dbfc91833d95afed92ae43f156eb33dccc4cd48b464aa1e",
     "backend/core/models/zimage_scheduler.py": "35153ec6ff114f602d3a3584aa7049118c05944fc947c39b1e3d23b58158c5c8",
-    "backend/core/models/zimage_transformer.py": "aaf0ebd91c2a36d119462e45e29bc577594c5277d5e81b08eb6af6f2adbb03bb",
+    "backend/core/models/zimage_transformer.py": "ec839ff0b854172af73e0ed9333e265005989a97dfc063edef3530a3d9e7b495",
     "backend/core/models/zimage_vae_alignment.py": "8f408f549fbf2452486194e0cb3d13622ee53e0e991e210de7afc11ca56d82de",
     "backend/core/style_encoder/__init__.py": "e35633dbde0e9a6628760b2a90be20a3c1660c331341e91703b6110d812bebf7",
     "backend/core/style_encoder/sdxl_ip_adapter.py": "fdc63feabee7beb76023f625307100e1bcf94688459bb242b26cfb37c1263a1f",
@@ -14290,10 +14606,10 @@
     "backend/core/tagger/vocab_lineage.py": "1debe27c8f4bcf699d8d9843a4c9747c3deee7b02275987ea18a6b2dc610f442",
     "backend/core/training/__init__.py": "46abd59e95b6ba6b25f2f18c12518a43bdfdadb1ea41638ad8ed626a4f76f78c",
     "backend/core/training/activation_dispatch_config.py": "87daafae946355dfe32d93d62c37fc24725e7ad7ad39ce3131430ee61169f0d6",
-    "backend/core/training/activation_workload.py": "a09f34ead90b9e8af1af6d602e913724e2245fe61c18ecc5a2444af7e20a4765",
-    "backend/core/training/adapters/__init__.py": "b99b00816e4cd27a4189acd34fe7fb5598018838447a4ed63169327b672291fe",
+    "backend/core/training/activation_workload.py": "e527aa91fdea031b89af695f9c02d7218c53f40b352e55b6ccda68f86bda6247",
+    "backend/core/training/adapters/__init__.py": "133a34de264aad99a8dd7c703a3651df5dedf9beecf2bb4ece54ccc530180b14",
     "backend/core/training/adapters/acestep_adapter.py": "32e18867e8140ac195618230b182d6bf074714f24bd8406e56baddf5d67b99a1",
-    "backend/core/training/adapters/anima_adapter.py": "f6aac418d8ffe10bc81faab9df1a0cd26abb4907eee4a95d1510df7da1ae5592",
+    "backend/core/training/adapters/anima_adapter.py": "b5c884c6aa154bbd58ffe9182f2a65878162a1a3052e0e41c3c209e45b1b801c",
     "backend/core/training/adapters/base_adapter.py": "4dfb2b4d952c634fda780669bc6f82546de9eb4b324d61a1ca42406f2392634c",
     "backend/core/training/adapters/base_controlnet_adapter.py": "07d881863e8cd90cc5804894a6d563a932457a35183b536bfa735d8ee697e957",
     "backend/core/training/adapters/controlnet_sd15_adapter.py": "240adbc93f172e359b56464330c43f1ee199422ce3314876955c801b7b306a66",
@@ -14311,18 +14627,19 @@
     "backend/core/training/adapters/moss_image_adapter.py": "26e549d23dbcc09d0e18286bf235437818bb30316b7c288454ed3a13e4f23117",
     "backend/core/training/adapters/moss_image_control_adapter.py": "fca94e7bdd4da435d316e1fae35f8b3c4a4e96b84f6da1956d09311999d7a80c",
     "backend/core/training/adapters/qwen_image_21_adapter.py": "e17aff0f8c4acef76bb113d0bfe547c1d79d47887a53f890e0d540abc00f5503",
-    "backend/core/training/adapters/sd15_adapter.py": "5ef55102fcc5d3423a6e1569994f8ea620fe386e75b09c9c50c42c01f1f13f47",
-    "backend/core/training/adapters/sdxl_adapter.py": "4c39deb7bb2916cc1e54f26077220a353d2125925ba0740f04e6d7f470a6ad80",
+    "backend/core/training/adapters/sd15_adapter.py": "f68b380c59fe8d94f82a46e5400188eb4909d86af2150c07d825113e21b77c31",
+    "backend/core/training/adapters/sdxl_adapter.py": "98118bfb39cda93519a578bc281319f99eda8874ea37318afac0358ceee4f7ec",
     "backend/core/training/adapters/sensenova_adapter.py": "f8c6cb5b9f8872065dd6862b24b37abaacdcc81ce95770c607a9455242ea1884",
-    "backend/core/training/adapters/sensenova_sdxl_chimera_adapter.py": "e0eada78702e0b9ac34c39e73d77867a4a4c6418d505b4bd6288c1bcccf1f7ae",
     "backend/core/training/adapters/state_dict_converter.py": "648ae877f90233e162cf34f3ce38f7b7d06d511f99dfdf0861ab48467147e702",
     "backend/core/training/adapters/yue2_adapter.py": "d6d55ad76a1b7042ef0e31eb1ae15dbc063f1333edcdab906e600ecd09a5a963",
     "backend/core/training/adapters/zimage_adapter.py": "a6ff11d70a92368bf6e596028eaaa1c3a8db161d7c3af4f1f50ff605856d2139",
-    "backend/core/training/adaptive_timestep.py": "1363360bb91ba31a9d3ae4de54c927a642fd61db9dee1aa7f107854d0765084e",
-    "backend/core/training/arch/__init__.py": "278c1c7e7e7b13c57de8f4e676486beeb1f9e4f2d4ad11711d0ac4edab100032",
+    "backend/core/training/adaptive_timestep.py": "c8d3f5b9823744bc10f3ed3794203e49f25bcd930918baa69f115965e3c28c73",
+    "backend/core/training/anima_experiment_config.py": "a1bf0917acc2c047e2ac4d9896bb1d23c4f5e14824f00a64127fefa2e6c38232",
+    "backend/core/training/anima_experiments.py": "cd174965d63901268ed3893334312d9920d5626a5cc66c1fa55f26fe5ca991e4",
+    "backend/core/training/arch/__init__.py": "e5e2898d51eee7ed62d81555ffc2ef0593c793826d8b43fec0bd24b1c63e1e2c",
     "backend/core/training/arch/acestep.py": "e64a0ff7eb6fbabe10c8d13c4939ce655fcc1936c7bfe8dc70edbd428fc823fc",
-    "backend/core/training/arch/anima.py": "5d59a06b58750eaed486c60a2119fb8b5a88a35968e539644783dc0ef35729f0",
-    "backend/core/training/arch/base_arch.py": "4d6300f1b04cf3d16456105782f7f0201167d7066a9d4f25957d850deb3780a6",
+    "backend/core/training/arch/anima.py": "46d8d19a70f7b1d583a1b378224fb8645451cfd3dce5b05b1b8d0127895e4829",
+    "backend/core/training/arch/base_arch.py": "398bc7fafbb053f96945bc92eec198b1b48881b6147f8ecab4c24b5b52ff1601",
     "backend/core/training/arch/flux2.py": "75a468f4d8d9cdf9b59bd277ded96f1bce896fd3b705e4a78b6ab7a146df0fdc",
     "backend/core/training/arch/ideogram4.py": "3ad91cb72c367f89bca0f4868b9f5e93e4e14f0d1ab90691bf64f4c1c05f490d",
     "backend/core/training/arch/iris_3b.py": "ae0b89367f39741b786526ac167abf06d8015de2215e728e192409a7c5f06b9f",
@@ -14332,68 +14649,78 @@
     "backend/core/training/arch/ming_image_01.py": "5e8731508b1e6fef3b0ca614c4e33ea1de92479ee8b708fb5664b9dd9c015282",
     "backend/core/training/arch/minimax_h3.py": "fa312815e88bf0c9ba9c62be1ecc51db1a3c4a662fea4a4069ff81e538ee611e",
     "backend/core/training/arch/minit2i.py": "af2b704af464811cbdf6a05c0ff18c558edb209d0b4f43b347ff5f76e0b98d14",
-    "backend/core/training/arch/moss_image.py": "e4e6e79a3d744085b1a85cb0451145e14426365471170af08b54eaef91b462c2",
+    "backend/core/training/arch/moss_image.py": "fd98f2e06fe65c8a9be8f02479fbdfa0f1ddc514c7d23bc5f4d73ec9e144baa1",
     "backend/core/training/arch/qwen_image_21.py": "3c78da22587d4a63e7c8d41b1cc8fa2b0f5c6635b238e7a4d559680b2648a6bd",
     "backend/core/training/arch/sd15.py": "f8115f4553c50fdbb4f32bef07543dcf3a434d8e5a46b31e6031edbd6e0c5f92",
     "backend/core/training/arch/sdxl.py": "25c7357026266192a57adc2f61075ad8435fc44693775c2bcec6031d352bc05e",
     "backend/core/training/arch/sensenova.py": "2f057d38494f3f26792d60bffc2e62c46f720f961369f6b3eb06356f4c9aaa0b",
-    "backend/core/training/arch/sensenova_sdxl_chimera.py": "4fe9bb103caa89cac624b4650b0390d9497af4decffde13dff0d06b7847fd183",
     "backend/core/training/arch/yue2.py": "ea6035b58a8cd9b349fe7fd92a0b0f4c3af126a8352b26063b9ee53c0c3c8c71",
     "backend/core/training/arch/zimage.py": "9807e643611f68f7e806e0d3ec5adb583742c162bdae9bab4715154f2968c1d3",
     "backend/core/training/audio_loader.py": "ac3ca00819aecaba03b230a11f4fae2d5b0e42315b66f57d84fd61754e009c96",
-    "backend/core/training/base_trainer.py": "b59adc9ca0780e509906688c4fb74f0c2ac0e5749719a48119e2a034593b6075",
+    "backend/core/training/base_trainer.py": "cfea4bfde7c9db876dcd07ce8836624ae07322cc80d12b269bcd722d73d8283a",
     "backend/core/training/block_dropout.py": "b11678d363493a659f6b0803585196b1baf55fb31983fd86dd38e942dc4ff6c7",
     "backend/core/training/bucketing.py": "76f1e47629101caf81247b0f0bfe2d1a148de3014b5d9a8fe3e261db268bc682",
-    "backend/core/training/caption_processor.py": "04e4c1741c473710fcfb029603295aeb8cff4badeb26e77e61560ed534ef852d",
+    "backend/core/training/caption_processor.py": "28fd9aa898c4d893ced92934856288593208334c8d772a8412e37dfaf343acda",
     "backend/core/training/checkpoint_runtime.py": "0aa007a0c6fe67a1acc9b593c53092f80bc9d91a52a5ac4d1105323945168bcd",
     "backend/core/training/checkpoint_space.py": "136cd3e096370000cfa13207626601cadfca047ad560ea588c2e53c302705315",
-    "backend/core/training/checkpoint_upload.py": "08fec5076581662854d31f1d82465ab7a1182f6c76308d6d8c28501f9ce98350",
-    "backend/core/training/chimera_prefix_prefetch.py": "f6e0a5a8919b4c0fe0e5ad332bd5ab4474cf21ae6284e995a9d2dd01ba33a1ac",
+    "backend/core/training/checkpoint_upload.py": "21032e3505211c5775328423fbf3ec19a636ec719365781715e58f0480d9cd83",
     "backend/core/training/compile_rng.py": "c7ea0c07029a0989c939b4409b94504af0e46bd6389f31d84a3d16354aab02e6",
     "backend/core/training/components/__init__.py": "7970ffce02dd0584fe68bbb6d4d8b8467350ed982df73cc9b529b28359f3f869",
     "backend/core/training/components/bridge_adapter.py": "0b77e16612517e9d0fd08051ec61eb964cb8ea40b8a9ca8baadd9d7fe7c90dd4",
     "backend/core/training/components/te_registry.py": "f3d15fd0d3653c3694b28a0e8f6a4610e2ff889b967bebe22fd13f5b82b43433",
     "backend/core/training/components/vae_registry.py": "619b7f60a4759c0043694c19e47059483eaa96426620fdcd109aaff9cdcbeffb",
-    "backend/core/training/components/wiring.py": "09c78eb444eefb40191ee89d2a2a801ffab96f2e8f5d967a5f4d4f9ed8131321",
-    "backend/core/training/concept_batch_order.py": "fd51518cccf9947e405b7f2e8d171d4bb1e4f0a27ed90e1e1125d3098312586c",
-    "backend/core/training/concept_exposure.py": "cc8d2c3413208bbed24d3d8a4bec610ad91c15a19b59a4b22cf8c76355a2d6d0",
-    "backend/core/training/concept_matching.py": "a0c06ca4e539bc0beb463408d40a4e15a3ba0fb445e14d6b32bd6937fa195125",
-    "backend/core/training/concept_plan_cache.py": "9e1ad39f86a802913394cd275ad40f0f663fbce0f188c8fb895391e2cc2bc820",
-    "backend/core/training/concept_priority.py": "9ea7ca734830268a126e023644f89e99501966ec9d989b0614e60f8c646a032c",
-    "backend/core/training/concept_support.py": "ee5d62f3cb7b28891d5d3e63be95113428bb17d37655db3825bb09224c040b1e",
-    "backend/core/training/concept_tail_packing.py": "7c1a7cd271f00cbfd764db5e294ff898f2307d2678f12a0b0e52913dcd990934",
+    "backend/core/training/components/wiring.py": "b050fe67f191a592b02e3d2ac4cc5f0b5b34fd46c5386ff464b7fb737f0952ea",
+    "backend/core/training/concept_append.py": "dca5b0c1fe2acb43bb3646a7c7b729085a099bcb9af3cf0f13e42ada923b03cc",
+    "backend/core/training/concept_batch_order.py": "e9b0fb816553ea086d9d40db8f03f9e2ee5014b7e6c9e22839a4fdb9b8781e79",
+    "backend/core/training/concept_exposure.py": "4f1e812ed6bd896d2b814f8af51547fe08ea0b82f133867ff0eff143b7305cb1",
+    "backend/core/training/concept_injection.py": "30a726944c945a7db54b02aec1c32f304f3c99b21823fc27dd1fbebe36490e28",
+    "backend/core/training/concept_injection_rpc.py": "8875b7faff4dbf99321421020be437fb1086a588390625508273b30d736b4e51",
+    "backend/core/training/concept_matching.py": "3a0b6a0c31d514c7ee92384301131204aa4c38a811be72ef89b2947ad8e98e94",
+    "backend/core/training/concept_plan_cache.py": "40576303b3aade12147418efabd259120acd5eb8dda66cc5e55e0cd9fd5eee08",
+    "backend/core/training/concept_plan_progress.py": "e767493008a853a378c767e606de8961816a97d50f0f1c076128e930d6f46b6d",
+    "backend/core/training/concept_priority.py": "b2d3ce276fcafc66686c69a24935faf08f569eb4d6ded986ce45858bd8f35cb0",
+    "backend/core/training/concept_refresh.py": "e7c1afb5c9cdabb67926e1e0834683786569917fcf91948249e92ec2c1d7fc90",
+    "backend/core/training/concept_supplement.py": "c65ed8c85267cf00d584276749733730a3a1d52c1b333dc7dd99a4b529c1d801",
+    "backend/core/training/concept_support.py": "bcd20bd9ff5f4a9fb317281f38709ce00daedf5b706eb129356a4f238a07372e",
+    "backend/core/training/concept_tail_packing.py": "31e291f0aef7491f631fe245ed2efdf2d722d1823bda570282342927c97e0e90",
     "backend/core/training/controlnet_condition_generator.py": "cda9d317402dd298e1c91106574fc4341d2bee65878d9b574d9645a824347bbc",
-    "backend/core/training/controlnet_trainer.py": "6c23c826159f70862e32e7e7879d3ac8eb66614e8a5c89635d7c3052a6732762",
+    "backend/core/training/controlnet_trainer.py": "a46bfd4f802f210797fdbd9d639575d28950ee315950141213eabc1fe3d938ed",
     "backend/core/training/cpu_te_prefetch.py": "6899331d969273391d778ceb7b6b25816bcdea30ba63cc381e865ecfe0603914",
     "backend/core/training/crop_planner.py": "2c3be4725f28a3cb0181ac9584cd133e62e13139df54e9055c5f7417b9f30452",
-    "backend/core/training/danbooru_image_augment.py": "a8bfc7f052a58f2d13b511d646dbeb1b24aeb4d299c0a15a2d7aba318d54ecee",
-    "backend/core/training/dataset_drift.py": "6ba2ce30ca56038a2462fca15c39f5798f4fa98bb353d761a52c48d0732385a2",
+    "backend/core/training/danbooru_image_augment.py": "ed4694e6aa3e43abec21c14ef765a91a5c8b58230de29f99358508b565260143",
+    "backend/core/training/dataset_drift.py": "eeaa0a15556fefa2007b1b14100c94f9e6a51ff6a8c5977fd72f3a85dfb8c2bd",
     "backend/core/training/dataset_params.py": "e8c1d0c1a8038b4b6041b3da4641787dfaa056d14eac1863308bef22644ad545",
     "backend/core/training/debug_decode_residency.py": "e2b870f797548acb97ef304c0123ceeb049e87a3cd104ffea74d72a7310b8835",
     "backend/core/training/diagnostics/__init__.py": "6d7dceb9b16f62cd4f6994545d4c34f1750f474eeb5dde09345d025c33f14662",
     "backend/core/training/diagnostics/convergence_stats.py": "159aed079b18efdb321caf62d20f2e71ab9513b22e777c8be90825385aeb9e8a",
-    "backend/core/training/ema_stash.py": "37aa9ecf3f85a37b31cd53106e06e577c3e143324270a70e5326da0c32aeddbc",
+    "backend/core/training/edge_sr.py": "517044d09012cbf5520a3dfeb4ee53d5aa8eb5ae4d7cf312bb78b7ee43ea7397",
+    "backend/core/training/edge_sr_perceptual.py": "c7670178081aee7aa14fad4f3c3e2801e0173dc132c6b7a8be44d2dc0ba220ec",
+    "backend/core/training/ema_stash.py": "0317a644c316ee4b31c7b0efd81396f3d18301d37a6224815dfb2cad6f69d362",
     "backend/core/training/encoder_reuse.py": "a487d174b4f4ec63888ac480553beb4ba89e54823774c40129cdc0a93efea460",
     "backend/core/training/epoch_timeline.py": "6b755d26c47351927836eef8cd5c3bea60301d4e1f5075d5cbca08f5d7f20ae0",
     "backend/core/training/execution_context.py": "5b917d3a88b0d2791b237b15630033827c211a8008ad4f20f843a8bb3d1c9f12",
-    "backend/core/training/full_parameter_trainer.py": "479a59e07dd224e7825d009c317c0aa3441c6070e479dbdd91cf08e84536f899",
+    "backend/core/training/exposure_resolution.py": "96f7c338b37ec1b426dcfc8808ce0b6aacec43ce24525881db7232d6bafa6795",
+    "backend/core/training/full_parameter_trainer.py": "7e5e76934c2a53ad13967e9f23f56bb7deaf406b82501d9dc014bd088faf7ba4",
     "backend/core/training/grad_spike_log.py": "b3c68831995012e24ebcbbeaf2f6442e1f01d337fa52b0784326cff07498c601",
     "backend/core/training/guidance_loss.py": "a595019fc3eb74d28e3715d4cf40e329124de8052e195271095567f837c17c90",
     "backend/core/training/image_preprocessing.py": "b54e5ee44e041ee330752a14a2948c3fde801f036893e47eed372beb3769799f",
+    "backend/core/training/implied_tag_dropout.py": "d25a636bb5eb1505350a4fdfbe373d0e93e0d35e0580152e1dc3be6cf9ae72ab",
     "backend/core/training/iris_3b_control_trainer.py": "7a41452d29be799f14f20925d11f0718a06e23a2b24980218283c42e0560fabf",
     "backend/core/training/iris_full_export.py": "e94b1b76948da9b001ce5f9b408deb77dc438fe3689e415f561b4b780575341b",
     "backend/core/training/latent_cache.py": "e1c738b6b2d779cb9f5b5234bdae63450cc39fb40942a49f69ff4d2a2a8b192a",
     "backend/core/training/latent_debug_dump.py": "67fd46c098c14925c8b31d6873e5ae09d1bc0ca76f27343b8fc407c075437c56",
+    "backend/core/training/latent_snapshot_retention.py": "ee15c55a5ba2bd732c996fcdb86bbd6015c2608ea015382ecb3928e273ff166f",
     "backend/core/training/lllite_module.py": "c558d7a8937c9b3f15217e6a7af06bd8f7a37d501b53c45f4fd1340dec2ae716",
     "backend/core/training/local_refiner.py": "76c9c262dd07bc932c901494245f620be664bee662f64b809cbc55b49d56b27c",
     "backend/core/training/lora_trainer.py": "be32878391b7f1c709d9742039c5cd340eadb036de1f58dffa89826721777fc0",
     "backend/core/training/losses/energy_regularization.py": "3c74c2e8d144cbf60f866ed62b30eac4573b4226f6807d0af06a52d4d57c2e18",
     "backend/core/training/losses/regularization.py": "97fe739ace5373402b3b7f5262151dd9597fafb8ce1425f88e1f2f6245b9359e",
     "backend/core/training/losses/snr_regularization.py": "4732401e45664aa12f5208f50a80b893a970a1d6aa5c60a2a20c86800bd18e71",
-    "backend/core/training/lr_schedules.py": "ed14e59305487eca7f1812a47a7c6806a3f353658c222935f3e5d3253415b4c4",
+    "backend/core/training/lr_schedules.py": "c331a026696de177c26da90876d414cf718934112d56a94d7a12fab24a11c34f",
     "backend/core/training/lr_triggers.py": "90ffcdeb9e92514448b41a778af0111aa8b670ce7b5828bd860147ed7ff1cdf7",
     "backend/core/training/lr_utils.py": "62d09f16ea6e11454ab5f0d5d53b9aa163843ee0400745517d963983ca24fa74",
-    "backend/core/training/metric_registry.py": "a07444385d019b874c53c7362ad8c82ea7a338e015759f0f19dc6c66cbc5f7aa",
+    "backend/core/training/memory_census.py": "9499d0d988b883711fcb61c4fc6f7f016493c0a74cffae9b0dc873e3e7244129",
+    "backend/core/training/metric_registry.py": "c3eb0f55898f7368667253c26b5c935ea26f885558b61e3934594b429a3be41d",
     "backend/core/training/ming_full_export.py": "2109d60988d0d94496b01c9f3a12eed1adf4edee2f14522a36c6be5be9011fec",
     "backend/core/training/mnt.py": "3165cb6ede1da617aaa25c9ac518d229a8f4252e4c4e5aa71b99105eb8b87f1b",
     "backend/core/training/model_staging.py": "12a57c7ee2bdb4e1e86b74362a713ac74371b64631636de64f3030f97de13252",
@@ -14403,12 +14730,12 @@
     "backend/core/training/occurrence_checkpoint.py": "07a72e475fc05b0bb03043a0b1cac2491893b5eea2a0c620a349a520db13c24b",
     "backend/core/training/ops/__init__.py": "158aee0127dfff3a78b510d8b6ad845f42870954de85e6058e24a53be5f982ec",
     "backend/core/training/ops/acestep_ops.py": "a7e97bcf28fcdd7bbadf12a71e854bba91632f27a5e03497ef7d1dcd4c4aeb26",
-    "backend/core/training/ops/anima_ops.py": "edc636940d5e1530442f8bec92b43d1fda52c283568d5693f53950cb6ac8cd9a",
+    "backend/core/training/ops/anima_ops.py": "5b1b3bcf42cd2f7fb2bd9a7ed202621e01aa606500133a5701448e8cb3c94d5c",
     "backend/core/training/ops/crop_decode.py": "453321b1097b3965cc2a7762348823e4a4dd6de42ebf57be3f23c91f517015e2",
     "backend/core/training/ops/crop_decode_loss.py": "cd409a890233d9aa8ef3d42629fda6c1868ec5a93e493b470abeeb0b6ffecd6a",
     "backend/core/training/ops/flux2_ops.py": "9ef9ddc181803dd399fb76aa0380fb26de71d5af6a66e23fd7506bd27fd09eb5",
     "backend/core/training/ops/ideogram4_ops.py": "1b8a5ff2d61b44355fb46275cf4f6a192cd70c3d2f3d533931637c0aded55897",
-    "backend/core/training/ops/iris_3b_ops.py": "c808462e8bc994c28992d78458b71837ff7378b45f245bf74c5516fa4fb0e02b",
+    "backend/core/training/ops/iris_3b_ops.py": "29229d2a7f950d33b46b9ce18430ad3c198e56d7bf118b9d72e62f45eea3e6a9",
     "backend/core/training/ops/krea2_ops.py": "f46f35789b176dde85100c7484d588e72c7ca1e2d3cef2f6b1c847b44f43485f",
     "backend/core/training/ops/lens_ops.py": "f27e0dc1bec932590a654268fd444f601ed6d9d0e32373bc71790f57c606a472",
     "backend/core/training/ops/ltx2_ops.py": "5d1b6c52f1683029644731b454ec77f0a2a1cc19f6180ff6d5ddb23b7f6b4cee",
@@ -14416,10 +14743,9 @@
     "backend/core/training/ops/minimax_h3_ops.py": "c153034f7fd3e382caec28b1d0b8159810cb75f430b5a83e2351609ba659b7ed",
     "backend/core/training/ops/minit2i_ops.py": "bbdf502577a78aede3e80ee9ca35c430ceb2cd7c93667968f975f7ea8d991b66",
     "backend/core/training/ops/moss_image_ops.py": "affde646282341954e18fd1d927fb144d1405c68beb1ca4adab1b110ed9e223b",
-    "backend/core/training/ops/qwen_image_21_ops.py": "8740ac0485626ecef4bb280f90ad8e16d02b9771e0c37df0676505efde42182c",
-    "backend/core/training/ops/sd_sdxl_ops.py": "d7e5042751053245a146cc5ea83296536315d1c675d02c4dae2631a406120a0b",
+    "backend/core/training/ops/qwen_image_21_ops.py": "c341a5fac874e28f9d3206f32ad57ffe6c5c6cc9729d27730997b605df436bb4",
+    "backend/core/training/ops/sd_sdxl_ops.py": "1f0715f871be2e7ba5c9e58b173a6b51bbdbb8f0c05b9160ed8c576287728bf8",
     "backend/core/training/ops/sensenova_ops.py": "ebd53c18f72c48f54f53eba30fd107ac2a269909ef60a2f1c02a7100df3a4807",
-    "backend/core/training/ops/sensenova_sdxl_chimera_ops.py": "28d8538922f41a302b625e9da43fb9429dfcbbc796b69bf84446c2838b25c441",
     "backend/core/training/ops/training_method.py": "798871f2476bcc232a20457cb78698a1c381bd332e9c6b1955055ead170cd15c",
     "backend/core/training/ops/x0_recovery.py": "2e1b9158c4c3e8a605eba00d0c5db6767405abc5c7d8b225f13ffa45744b0b61",
     "backend/core/training/ops/yue2_ops.py": "e839e35d23cb0aa6bdd624e3363fa85f40414823e27731cad2f034d8de95b2cb",
@@ -14451,6 +14777,7 @@
     "backend/core/training/partition/adapter.py": "2d732607329e62b4f8f45044fc7e7667d36d4013b88bc9bb0b0416b76f3aac12",
     "backend/core/training/partition/core.py": "ed24b8d2907839e8b73577a0bf5534b311a85c4247bfa573a35412f7f523ab09",
     "backend/core/training/partition/execution.py": "3733f23040102fb4a82ad7365cb4853856c855834dda9b912461163fc476863a",
+    "backend/core/training/partition/tile_budget.py": "208500fdd38c20845821cb7fe809124d91f2e44348a75242913eb96adfb18329",
     "backend/core/training/periodic_intervals.py": "a64a361ee65c5b3a726e74f0a2af796fadc9a63f930d46dcfdcf5a7889a940bf",
     "backend/core/training/prefill_images.py": "ec60b2e1bcb8ec3edea54a74741c62ebb172c34bd5a52fcac259f1834f404e84",
     "backend/core/training/prefill_metrics.py": "a6739d67314f5c5d92f7273c9347b16395c9878570dceed8811fa9b5d717f3a4",
@@ -14484,28 +14811,30 @@
     "backend/core/training/qwen_partition.py": "b1825532dd7b77228c7d5fd84c3503668881220e70d9754bc3b8dddad9f6aba4",
     "backend/core/training/relora_trainer.py": "da343421b2d5703ebff73b848dde75da26333278e90eb3d40dad71d5f91a026e",
     "backend/core/training/relora_utils.py": "06e1a27859ced63d1eb25215d491cab400493a3898b192d9ecde679db12538fe",
-    "backend/core/training/repa.py": "6d51868140e56191594b9c92387848e601d28084250ce8bc43253c8d07972170",
+    "backend/core/training/repa.py": "c24cf6c58545d77a662c6f19a15071d4f06d669b94338f6175fe7454337e792a",
     "backend/core/training/repa_latent_stem.py": "388e806ef6773b423bf18edf4d94e02ca4118a739bd5a97a5c2f4f740f498ebc",
     "backend/core/training/rescan_control.py": "61e50ec4bf32d4bdad825224ffb456fcecf69cbd41cbf5902eb87652181e00b1",
-    "backend/core/training/resume_batch_plan.py": "12b4682c872f4c8251abf4abdf19e1c678b59895cf708fe231cffa55b6fb2656",
-    "backend/core/training/sample_occurrence.py": "56dbe2bc6820fd9b1ffc674a1068f4536b91164d90f35b57350ed539707a2df6",
+    "backend/core/training/resume_batch_plan.py": "e68480164d3e3f7059c80506c6284538a76ab6c15d1c124e7e2e4a03c975a1d4",
+    "backend/core/training/resume_state.py": "9ad8f0eb41553bd1842072cb80c0a261246afad0567b4ec06c6027d1ab777a52",
+    "backend/core/training/sample_occurrence.py": "27d2a61bac316810e7a6389f5b50e440ae9daba7265c445be3cf4391ff3bf754",
     "backend/core/training/sensenova_four_phase.py": "e7b3cf26fbc19c50d005b0415a87dc53009b4ed66ee8d0a90702459bfdc012f7",
     "backend/core/training/sensenova_phase_eviction.py": "ffd63e74f854b6b893efb48449b52cd1142108d4a44f5de60246c178fa243d74",
     "backend/core/training/sensenova_tasks.py": "796508bc2b4caa6b17935afbe3dfe11e3fd7e936ed97bf8e7c3bb508ddf95602",
     "backend/core/training/startup_timing.py": "5f141d80589162a69ae936f13c0f71edcd9f658af2e0c974f38128279f95d023",
-    "backend/core/training/tag_group_utils.py": "e28dd0726a8e6b44ecb3772fd187661796cd6938ff3f1fc106b7d3289fd18fda",
+    "backend/core/training/status_store.py": "6b3fbb35ac3706b412f4bbca77599fec60881220ade43bd5a5edb0699d5e7742",
+    "backend/core/training/tag_group_utils.py": "b03f074ac84265775ee6cfcaed1c7f8946a8f06669f524eeb3db04e7492b9b3c",
     "backend/core/training/temp_pipeline.py": "364e8bf53cd7ce16ce69ce07da62f4d4238dba06a3cf6f22264de334632d3f4d",
     "backend/core/training/timestep_sampler.py": "2c7657a29778dbcbde46cf6a42bf87b0f24a215364f4d91ad8441d281593d87b",
     "backend/core/training/token_routing.py": "03f7b23cf186711e56f58d091a4ca3b1d96d2712d77452a6896e246b2ad489cf",
-    "backend/core/training/train_runner.py": "d82b796306702c3679b2e94322157a66f270660ecd3356385ba6c8b3700ed9b0",
-    "backend/core/training/training_config.py": "1083bcfdaf0ebf0e78662a7de55292c215f2a55753bd87fc8114a457123e76f2",
-    "backend/core/training/training_control_rpc.py": "15f5aed295e8b2da3614548eae127113c97a754bbcc3dafb97e16a391b920d46",
+    "backend/core/training/train_runner.py": "c3ee9121a2a0530e293b359e59b4e08b15be082d814cd2c74172b551373edae1",
+    "backend/core/training/training_config.py": "06083748f11442ce27f5760118971ec35b2411a6fbd1f8ff68d65c6633ecc7f5",
+    "backend/core/training/training_control_rpc.py": "f76cc63e307095abe4967bbbaaba47a3d199a944065c5669936fea1caf9d8feb",
     "backend/core/training/training_events.py": "748e7979dfc1c59067af7cd8e1fdcf2e93b333bd54cfad3df5a4a3ec130684c6",
-    "backend/core/training/training_file_rpc.py": "4ea5b5625b4980fce0dfa4bf00280bb4c406b66dade8b1cb501fa31bbb923854",
-    "backend/core/training/training_inference.py": "5f1d5d9241f3db5dfb9b078075b44d0549f09f7a4c5714e9c62a8f8b80912e60",
+    "backend/core/training/training_file_rpc.py": "45306ce396e8519fcc07f7f29cdb63c3aeebd75d3ff05a22d6a5b1713e91f182",
+    "backend/core/training/training_inference.py": "deae944d5fcf587c97592e77e4729ffd66f356623a3f937f3d54b71b7504f666",
     "backend/core/training/training_preview_rpc.py": "f53186aa22919ab6560c4985391d89e7da56378253d264ca8c1d10af5e1b83d3",
-    "backend/core/training/training_process.py": "35baeaf0d9335696989a9786b9302a9c78bddf3d42a2f000c4919c95053c941a",
-    "backend/core/training/training_sample_rpc.py": "ec50ef9b13262ad9b713663c378209d550c0c1a6f483540c567dbec0c6ea5b2d",
+    "backend/core/training/training_process.py": "8cbeb08a088959c3853e4228cc88ebf23ada1a6c5a0f69561b5856c92032a555",
+    "backend/core/training/training_sample_rpc.py": "5ef127fe4e569cbb48739f87bf3b0c8ac92eca652c02bb5286b05fdedebef171",
     "backend/core/training/training_utils.py": "b0bbfad6563340045fae1ca7646e499007eed34790c39dee9027962901e06bb8",
     "backend/core/training/vae/__init__.py": "95f67f7713cb83f6d572b0ee0683ac9c47f82016d1a1cb8d4ac20eedf0c3aa1b",
     "backend/core/training/vae/image_contract.py": "ba6019d9a4d89514c4f9f1ccb0f16dcbc74bad7e705ab6c8bdbff32735e76877",
@@ -14514,26 +14843,31 @@
     "backend/core/training/vae/vae_losses.py": "572bc3cc8b32de05b283f9d6bcdd32dceed7784aa1d3cde45d1f887dc496d4d3",
     "backend/core/training/vae/vae_trainer.py": "3f218778b53877134cbc3a2455b6bdc9416dd1faf57079b8548320e83020bd94",
     "backend/core/training/vae_encode_memory.py": "6c3872e9b5a6db97981f5d285380b4625d7bdf3b198fca88fe32cf31ff1d7af7",
-    "backend/core/training/vae_swap.py": "aafd5f8820b6b6a607c7d9f0fe7c1e30f30de47e458a7acbc7d4085ff2fafe9e",
+    "backend/core/training/vae_swap.py": "6e8d86e61c3eed2a6005fbbe45454bceb468a41bf6903e56257f4f2ac39d7bdc",
     "backend/core/training/video_augment.py": "f09762c05807e4a938634b2b4801bf644f134580f37eecb91ceba9f5adb894e9",
-    "backend/core/training/video_loader.py": "ef751c98b1fe73c09af786f40ad6f97295958bf6b814be79c89caeb3f179ea10",
+    "backend/core/training/video_loader.py": "9ed9d4b3a506c953cf6f2f47fbfca22d83901e7bb2dc716133216febcd8776f1",
     "frontend/src/components/training/AdapterOptionsEditor.tsx": "d3cae4c45d3fe955030757562fa9f4c6a76bd5f3bcc6752b4129025f5d1a492b",
+    "frontend/src/components/training/AnimaExperiments.tsx": "816bd9b13ff837bfa7f55f18651d5ef792066a7cddcc40edd044a3f799b1ecb2",
     "frontend/src/components/training/CheckpointList.tsx": "d62bbd70e6d9a0b0d445234d1ee859e76c0c9d8c9ce81c620ff18c1bf3484c2f",
-    "frontend/src/components/training/ConceptExposurePanel.tsx": "222c1877c36d4995817c9de91c4f3b4b0199f1d024280649dc2d26d0a5c519f6",
-    "frontend/src/components/training/ConceptOrderEnhancements.tsx": "78a0a556b2478f960305ceba1470e5bbf35d419e3d19ae7671ee1f18bdf22a2a",
-    "frontend/src/components/training/DanbooruAugmentationSection.tsx": "cc73b47faa3531c4d10c332b4bb979a90b6f0fa9fb48eb2f83f6aee25f30ac28",
+    "frontend/src/components/training/ConceptExposurePanel.tsx": "f9ac1d965ecafe5c7a180525c309ffc777d7410fd7aae6ddecf541497155e99d",
+    "frontend/src/components/training/ConceptInjectionPanel.tsx": "dc780e8101cce52831ecfd441c7a610b127cf6265275c03b2b57b2e4da175012",
+    "frontend/src/components/training/ConceptOrderEnhancements.tsx": "113d086ea1a15cc609df9c883a58a79412f326d0e6ef54078925ae41ebe4392e",
+    "frontend/src/components/training/ConceptSupplementControls.tsx": "c6bbc38fe11d2db249af2ac7d2f411d9bbc3a656457d2977df31641485bb17f9",
+    "frontend/src/components/training/DanbooruAugmentationSection.tsx": "17f175287ac0d5163f630d556ab1ed979da30bf71affb3cf060ed7a479720f68",
     "frontend/src/components/training/DanbooruImageMetricsPanel.tsx": "4dc09751c455b2e20aacd8ef3d10e299e5068c93d9a9c9c53c11728277688bf4",
     "frontend/src/components/training/DanbooruSpeedStatus.tsx": "634b61cca6e0e5a4c76d5a845903985b7eb3be70f6c8f009c8ff7b8d52313cec",
     "frontend/src/components/training/DatasetAnnotationEditor.tsx": "b229b7b64d1fb8fce8de63c9ce216fc002820b775e4a8ac819563fa7d8a02d17",
     "frontend/src/components/training/DebugDatasetSource.tsx": "4b89b2db6001da5b97e4782e1f89ee587667c43ff81be135eee15b85478db660",
     "frontend/src/components/training/DebugSourceFiles.tsx": "e4ad981336adb1b3eff2cb6e3a865ff6ad96dcf6b65223de149c2ddf124bcc29",
     "frontend/src/components/training/DepthConversionPanel.tsx": "c6e098dcd5b2df3b3232348f041dba3afcf6bb87512de949f2c9c56f4deedc92",
-    "frontend/src/components/training/DiTRewiringEditor.tsx": "8af8017c3b10c8885763aa66cb14fd29320913669f0da07604332dad514d7e30",
+    "frontend/src/components/training/DiTRewiringEditor.tsx": "539a815d8c373ef18fb672ec9293741f176acd903cdfdd0c9e485120889a46da",
+    "frontend/src/components/training/ExposureResolutionControls.tsx": "1d513ba6c785427d62e53ef7d192610b716026290593c6956128dd2391145580",
     "frontend/src/components/training/GpuSelect.tsx": "63a70ec50d28fca17ae28430e77edafe8a39b302f60cbe5373f1ce6eaf9c962e",
     "frontend/src/components/training/HubUploadOptions.tsx": "a390908f22202f0a7ce2fb22ff0fd692f92a76ce2ed2724ed714fd7c3e0f3e92",
-    "frontend/src/components/training/HubUploadStatus.tsx": "0926df186b9d93a2a4a926a2fd49eeac9a93fe753d91048e030e827235a0160a",
+    "frontend/src/components/training/HubUploadStatus.tsx": "9b5ff69e3550bc73f80deac4a6ff46295561c947c8831b5f2c939edf7e252329",
     "frontend/src/components/training/HybridDiTModuleEditor.tsx": "984d83c23cd1a81f9577ef4016aa9ebcc8de5fa0a7e8e18bf633a2cebe32bf95",
     "frontend/src/components/training/HybridInitializationPanel.tsx": "c75df5b89e7463afae2d3ffd776561d05651de2e547f559d1bf470e927df31a8",
+    "frontend/src/components/training/ImpliedTagDropoutControls.tsx": "4cac3ae7d6510eae5c94163f65e02767d7868327afab7e1784825b9c242bc9fc",
     "frontend/src/components/training/LiveSampleSettings.tsx": "a4c31f2589d8439a7e73fa9e62cb799b25297fc580e563909c95753ac43c4884",
     "frontend/src/components/training/LrScheduleRetargetPanel.tsx": "eb855fe7e6f001e77ffd9ae0032d97447af0bf07460e3bf345081ce207863539",
     "frontend/src/components/training/LrScheduleTriggerPanel.tsx": "08c8d9f35a214069bbc41a6c493977c6da9725e735c14f2242568dfca2fbaecf",
@@ -14551,22 +14885,24 @@
     "frontend/src/components/training/TimestepDistributionGraph.tsx": "7f5fd2faeca90d84eaa4f7d50967904ed27d11e5a66b98e5b112b96945d61bc8",
     "frontend/src/components/training/TrainingArchitecturePanel.tsx": "5cfc7293a56c61837016e728ea39aac2fada1b0acdc6b37ddba20e326dc6b640",
     "frontend/src/components/training/TrainingChartMarkers.tsx": "f2104a4bf38772cf71fd7772627025548ec8b6e79670728def57a642ac1b1620",
-    "frontend/src/components/training/TrainingConfig.tsx": "f553099920ede1a79f0e1b0bcb9ae1fb4b53034d2ca49c93d133521c29d3e5da",
+    "frontend/src/components/training/TrainingConfig.tsx": "4d51aa78ea22a944fb9740ecaa7c55fc187e61c21b767ce001e6a80f742ac4bc",
     "frontend/src/components/training/TrainingList.tsx": "82440673d2830274bb6c7ebb3c22b6606a6ffe735f8d45496bf6e62cd85a4b48",
     "frontend/src/components/training/TrainingMetricsChart.tsx": "b80aade8d41deb8827076f4b62880f4f838e978a464b60cdffcdd06426e3385b",
     "frontend/src/components/training/TrainingMetricsContext.tsx": "f7bb77646d51f833b305639910f2fa96bbdf5bf4decf99babeffa47cbfeb9ba8",
-    "frontend/src/components/training/TrainingMonitor.tsx": "4ea3833e70fbbb8498a80af605a77efaa828bb5a62415ba94f1bb0568fddfd00",
+    "frontend/src/components/training/TrainingMonitor.tsx": "9082b87c3f141eed737a9a6e0694a1f6e941009a10865909ea95d715b40d704e",
     "frontend/src/components/training/TrainingMonitorTabs.tsx": "4b4d4590538b2771542bab81ba54f1c29fb02492e1fdb6511cf3c5442c6ac6fd",
     "frontend/src/components/training/TrainingObjective.tsx": "1b950a6f07182376086c5076c34500169af5f281f3f68f13fa590ac2b7453a7d",
+    "frontend/src/components/training/UpscalerTraining.tsx": "1bd3ab6c282f338f1fa328bff5877c4c4b45d977029e0c6f182c2376de3efaca",
     "frontend/src/components/training/VaeSwapSourceSelector.tsx": "88df6f46791b8c56cd43f01358032de3920a3acc82696315c2cbb59889f44418",
     "frontend/src/components/training/VaeSwapTokenPolicySelector.tsx": "4fbf6fa4effc072c00238b21559556000bb56fb5a92efd62779bec7718f5cb79",
+    "frontend/src/components/training/animaFusionSettings.ts": "ccb8adfe462f16de37e1d27d19e6c0f928f1d374fd96a818940aafe1e17b7650",
     "frontend/src/components/training/captioner/CaptionerTrainingPanel.tsx": "1d475ee34090d76c8a35c320113f51f884d844828226a67ef2b7529a00eeb6c0",
     "frontend/src/components/training/captioner/CaptionerTrainingWorkspace.tsx": "7514a75aa62bb70f3205d38c7eff5e3bdf39fb0f6b61acbefb75b4feac2a5d6a",
     "frontend/src/components/training/checkpointDownloads.ts": "2f447ee78961eca6246a6a9012ec3529ce30c23c3ddcca6656bdfda554f38e6d",
     "frontend/src/components/training/cropAugmentationSettings.ts": "1d9f235726e80f8e65a2554818d659e5743c11077ac5c1a724f51e0ea729e78e",
     "frontend/src/components/training/irisBlockSwap.ts": "39ec77048599660401fed6594876091e6f0d132a15d4e24a4f01af3549f6dc81",
     "frontend/src/components/training/learningRateSettings.ts": "8f3e4fb9fc93290c173e56707c6948d6f0c1948313d09e626fb6a964eb77ea77",
-    "frontend/src/components/training/metricCatalog.ts": "f9cfdc37d0b507eb3b9280c83069438f56827c0f14c0a1fe8c26030afbd340af",
+    "frontend/src/components/training/metricCatalog.ts": "52432d2e8258f5af63ade05f0a7e88c81b02a6465e4fa3ac70212d62ef4b6b05",
     "frontend/src/components/training/mossOfflineJobPaths.ts": "65c86d2c55aad5472d07ab49f2e7e99e13653453edc550ac2771b0b429de87a8",
     "frontend/src/components/training/optimizerModeOptions.ts": "22766fd1b4da2c50889dc8ff04eef6134b7f6fcec7fb262eafa9b356182b0fb8",
     "frontend/src/components/training/style/StyleTrainingPanel.tsx": "f768147eb4c00a3c5565b913b9977e67df97860e96c1ebdf874256b791e097d0",
@@ -14576,11 +14912,11 @@
     "frontend/src/components/training/tagger/TaggerMetricChart.tsx": "9a3bfe06b04aa37be3de5bc1c9de587adf57d8f53eee9cb65100fe5e7af9421b",
     "frontend/src/components/training/tagger/TaggerTrainingConfig.tsx": "7e3beee48c024d81b29256086b63da63fa7437c441019345c2b4b00699ce78b4",
     "frontend/src/components/training/tagger/TaggerTrainingMonitor.tsx": "d1fc76c6b4c059ffdd046fd7453cfbd463c4421fa2a27192332a914dc37b7b07",
-    "frontend/src/components/training/trainingConfigDefinitions.tsx": "e438e482c0067079bcaad655f184f824f3a875e69c978675bc989c933a00cb98",
-    "frontend/src/components/training/trainingParams.ts": "921f53b4a4e6294c66fa0045089908049320d238e38b0fbba413d0493fc6646d",
+    "frontend/src/components/training/trainingConfigDefinitions.tsx": "2bbb28071a9cd17ac38cdacbbb48d11df02aee0e1d4e99ca08a2f3c5cf6d8cfe",
+    "frontend/src/components/training/trainingParams.ts": "84c58efcae8870e12417c085311ff9ffffed46975104c0f8ac5dcef6e3c24db4",
     "frontend/src/components/training/trainingRequestError.ts": "cdcbad1bf18b7c1342ef64d2279d20227837bc1d1ee607b037c60ff593eec9c4",
     "frontend/src/components/training/vae/VaeTrainingConfig.tsx": "964609adf49b8be1ce07b8a25318d423009134786c0ac347c3f0382fa862c778",
-    "frontend/src/utils/api.ts": "1b9c22870ca0c4a1f32df8c6d0ef9b57b5b7aefa5b73fc3d03e9745edd98d2b4"
+    "frontend/src/utils/api.ts": "b10aed64d3cb999c52df8b94af5ba67cb04985c5484ee3f6594a481e199486da"
   },
   "standalone": {
     "captioner": {

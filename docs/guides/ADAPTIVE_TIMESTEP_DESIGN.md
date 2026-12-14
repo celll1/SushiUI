@@ -1,7 +1,10 @@
 # Adaptive timestep distribution
 
-`timestep_sampling.adaptive` is an opt-in controller for SenseNova SDXL Chimera
-flow-velocity training. It is off by default and does not change existing runs.
+`timestep_sampling.adaptive` is an opt-in controller for flow-velocity training.
+It is off by default and does not change existing runs. No architecture is
+currently wired: `ADAPTIVE_TIMESTEP_ARCHS` in
+`backend/core/training/adaptive_timestep.py` is empty, so the API and the
+trainer refuse every mode other than `off`.
 
 ## Modes and boundary
 
@@ -12,12 +15,11 @@ flow-velocity training. It is off by default and does not change existing runs.
   observation controls and active-bin sample coverage are satisfied.
 - `bounded`: move toward the recommendation with a cosine quantile morph.
 
-The first shipped version requires Chimera, `batch_size: 1`, and refuses a
-simultaneous resume-time `morph`. The scalar prediction loss is then an exact
-per-item observation. Other architectures are refused rather than assigned an
-approximate SNR: notably, original SenseNova has a resolution-dependent noise
-scale and MiniMax-H3 has coupled video/audio schedules. Chimera's clean-time
-`t` gives noise fraction `sigma = 1 - t` directly.
+A wired architecture must append exact per-item prediction losses to
+`trainer._adaptive_prediction_loss_chunks`, and the controller refuses a
+simultaneous resume-time `morph`. Architectures are refused rather than
+assigned an approximate SNR: notably, SenseNova has a resolution-dependent
+noise scale and MiniMax-H3 has coupled video/audio schedules.
 
 ## Coordinate and loss normalization
 

@@ -736,11 +736,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     return model?.architecture === "sensenova";
   }
 
-  function isChimeraModel(modelPath: string): boolean {
-    const model = availableModels.find(m => sameModelPath(m.path, modelPath));
-    return model?.architecture === "sensenova_sdxl_chimera";
-  }
-
   function getModelArchitecture(modelPath: string): string | undefined {
     if (modelPath.startsWith("scratch:minit2i:")) return "minit2i";
     const model = availableModels.find(m => sameModelPath(m.path, modelPath));
@@ -755,7 +750,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // branches), so "auto" cannot be resolved client-side.
   const getTimestepConvention = (modelPath: string, noiseProcessValue: string | undefined): "t0" | "t1" | "auto" => {
     const arch = getModelArchitecture(modelPath);
-    if (arch === "sensenova" || arch === "sensenova_sdxl_chimera" || arch === "minit2i") return "t1";
+    if (arch === "sensenova" || arch === "minit2i") return "t1";
     if (arch === "sd15" || arch === "sdxl") {
       if (noiseProcessValue === "flow") return "t0";
       if (noiseProcessValue === "ddpm") return "t1";
@@ -4652,12 +4647,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     >
                       <option value="off">Off</option>
-                      <option value="observe">Observe only</option>
-                      <option value="auto">Auto: observe → bounded</option>
-                      <option value="bounded">Bounded adaptation</option>
+                      <option value="observe" disabled>Observe only</option>
+                      <option value="auto" disabled>Auto: observe → bounded</option>
+                      <option value="bounded" disabled>Bounded adaptation</option>
                     </select>
                     <p className="text-xs text-gray-500 mt-1">
-                      SenseNova SDXL Chimera at batch size 1 only. Observe records
+                      No architecture currently publishes the per-item prediction
+                      losses this controller requires, so modes other than Off are
+                      refused. Observe records
                       recommendations without changing draws. Bounded adjusts the
                       base law from per-log-SNR learning progress while retaining a
                       density floor. Mutually exclusive with Morph on resume.
@@ -5089,15 +5086,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           {params.train_unet === false && " Enable DiT training before saving this run."}
                         </p>
                       )}
-                      {baseModelArch === "sensenova_sdxl_chimera" && (
-                        <p className="text-xs text-amber-400">
-                          Chimera requires the U-Net or Joint stage and a bundled RGB/RGBA VAE.
-                          Source and target flow statistics are saved separately.
-                          {params.bundle_vae === false && " Enable Bundle VAE before saving this run."}
-                          {params.chimera_training_stage === "bridge_align"
-                            && " Select U-Net or Joint; Bridge Alignment does not train the latent bridges."}
-                        </p>
-                      )}
                       {isMossImageModel && <p className="text-xs text-amber-400">MOSS starts a paired Full VAE swap from a native unequipped base with DiT training enabled. Packed weights require the materialization opt-in. Saved swaps restore their codec and calibrated parent IO.</p>}
                       <label className="block text-xs text-gray-400">
                         Initialization
@@ -5129,7 +5117,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         {baseModelArch === "anima" && <span className="block mt-1">Fresh Anima swaps calibrate a clean prediction head with no output R. Calibration can soften the initial output.</span>}
                         <span className="block mt-1">A smaller channel count can change the initial output.</span>
                       </label>
-                      {params.vae_swap_token_policy === "target_native" && ["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01", "sensenova_sdxl_chimera"].includes(baseModelArch || "") && (
+                      {params.vae_swap_token_policy === "target_native" && ["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01"].includes(baseModelArch || "") && (
                         <p className="text-xs text-gray-400">
                           Fresh paired swaps to a stronger compression with at least as many latent channels
                           preserve calibrated Gaussian noise. Saved checkpoints keep their own noise policy.
@@ -5327,7 +5315,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   className="w-4 h-4 disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <label htmlFor="train-unet" className="text-xs text-gray-300 cursor-pointer">
-                  {baseModelArch === "sd15" || baseModelArch === "sdxl" || baseModelArch === "sensenova_sdxl_chimera"
+                  {baseModelArch === "sd15" || baseModelArch === "sdxl"
                     ? "Train U-Net" : "Train Denoiser / Transformer"}
                 </label>
               </div>
@@ -5547,7 +5535,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </div>
 
                 {/* SDXL-specific TE1/TE2 in 2 columns */}
-                {(baseModelArch === "sdxl" || baseModelArch === "sensenova_sdxl_chimera") &&
+                {baseModelArch === "sdxl" &&
                 <div className="pl-3 space-y-2 border-l-2 border-gray-700">
                   <p className="text-xs text-gray-500">SDXL: Individual TEs (optional)</p>
 
@@ -6710,163 +6698,6 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             Lower precision dtypes reduce VRAM usage. FP8 can save ~50% VRAM. Use FP32 output for best loss calculation accuracy. Flash Attention improves training speed and reduces memory usage. Min-SNR gamma reweights loss to balance learning across all timesteps. Reconstruction loss weight enables dual loss training (direct image quality optimization).
           </p>
         </div>
-
-        {isChimeraModel(baseModelPath) && trainingMethod === "full_finetune" && (
-          <div className="break-inside-avoid border border-cyan-900/70 rounded p-4 space-y-3">
-            <h3 className="text-sm font-medium text-cyan-200">SenseNova SDXL Chimera</h3>
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Flow contract</label>
-              <select
-                value={params.chimera_flow_version ?? "auto"}
-                onChange={(e) => updateSelectParam("chimera_flow_version", e.target.value, ["auto","v1","v2","v3","v4"])}
-                className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
-              >
-                <option value="auto">Artifact default</option>
-                <option value="v1">v1 direct velocity</option>
-                <option value="v2">v2 endpoint-observable residual</option>
-                <option value="v3">v3 polar tangent flow</option>
-                <option value="v4">v4 destruction-coordinate tangent flow</option>
-              </select>
-            </div>
-
-            {(params.chimera_flow_version ?? "auto") === "v2" && (
-              <div className="grid grid-cols-2 gap-2">
-                <label className="col-span-2 text-xs text-gray-400">v2 parameterization
-                  <select
-                    value={params.chimera_v2_parameterization ?? "auto"}
-                    onChange={(e) => updateSelectParam("chimera_v2_parameterization", e.target.value, ["auto","analytic_residual","direct_velocity"])}
-                    className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
-                  >
-                    <option value="auto">Artifact default (new migration: analytic residual)</option>
-                    <option value="analytic_residual">Analytic residual (skip first U-Net evaluation)</option>
-                    <option value="direct_velocity">Direct velocity (evaluate U-Net at pure noise)</option>
-                  </select>
-                </label>
-                <div className="text-xs text-gray-400">Latent mean (channels 0–3)
-                  <div className="mt-1 grid grid-cols-4 gap-1">
-                    {[0, 1, 2, 3].map((channel) => (
-                      <input key={channel} type="number" step="any"
-                        aria-label={`Chimera latent mean channel ${channel}`}
-                        value={params.chimera_v2_latent_mean?.[channel] ?? ""}
-                        onChange={(e) => {
-                          if (e.target.value === "") {
-                            updateParam("chimera_v2_latent_mean", null);
-                            return;
-                          }
-                          const values = [...(params.chimera_v2_latent_mean ?? [0, 0, 0, 0])];
-                          values[channel] = Number(e.target.value);
-                          updateParam("chimera_v2_latent_mean", values);
-                        }}
-                        className="w-full px-1 py-1 bg-gray-700 border border-gray-600 rounded" />
-                    ))}
-                  </div>
-                </div>
-                <label className="text-xs text-gray-400">Centered second moment
-                  <input type="number" step="any" min={Number.MIN_VALUE}
-                    value={params.chimera_v2_latent_centered_second_moment ?? ""}
-                    onChange={(e) => updateParam("chimera_v2_latent_centered_second_moment",
-                      e.target.value === "" ? null : Number(e.target.value))}
-                    className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded" />
-                </label>
-                <p className="col-span-2 text-xs text-amber-400">
-                  Required when migrating v1 weights. Values are measured after the bundled VAE scaling and shift.
-                </p>
-              </div>
-            )}
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Training stage</label>
-              <select
-                value={params.chimera_training_stage ?? "unet"}
-                onChange={(e) => updateSelectParam("chimera_training_stage", e.target.value, ["bridge_align","unet","joint"])}
-                className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
-              >
-                <option value="bridge_align">Bridge alignment</option>
-                <option value="unet">U-Net</option>
-                <option value="joint">Joint (experimental)</option>
-              </select>
-            </div>
-            {(params.chimera_training_stage ?? "unet") !== "bridge_align" && (
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">
-                  Initial bridge alignment steps
-                </label>
-                <input type="number" step={1} min={0}
-                  value={params.chimera_bridge_align_steps ?? 0}
-                  onChange={(e) => updateParam("chimera_bridge_align_steps", Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs" />
-                <p className="mt-1 text-xs text-gray-500">
-                  0 disables. A positive value trains only the bridge first, then switches
-                  automatically to the selected U-Net or joint stage.
-                </p>
-              </div>
-            )}
-            <label className="flex items-center gap-2 text-xs text-gray-300">
-              <input type="checkbox" checked={params.chimera_conditioning_cache ?? true}
-                onChange={(e) => updateParam("chimera_conditioning_cache", e.target.checked)} />
-              Cache conditioning in U-Net stage
-            </label>
-            <label className="flex items-center gap-2 text-xs text-gray-300">
-              <input type="checkbox" checked={params.chimera_prefix_prefetch ?? true}
-                onChange={(e) => updateParam("chimera_prefix_prefetch", e.target.checked)} />
-              Prefetch next frozen KV prefix
-            </label>
-            {params.chimera_prefix_prefetch !== false && (
-              <div className="grid grid-cols-2 gap-2">
-                <label className="text-xs text-gray-400">Prefix prefetch device
-                  <select value={params.chimera_prefix_prefetch_device ?? "auto"}
-                    onChange={(e) => updateSelectParam("chimera_prefix_prefetch_device", e.target.value, ["auto","cpu","cuda"])}
-                    className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded">
-                    <option value="auto">Auto</option>
-                    <option value="cpu">CPU pinned</option>
-                    <option value="cuda">CUDA stream</option>
-                  </select>
-                </label>
-                <label className="text-xs text-gray-400">Prefetch depth
-                  <input type="number" step={1} min={1} max={4}
-                    value={params.chimera_prefix_prefetch_depth ?? 1}
-                    onChange={(e) => updateParam("chimera_prefix_prefetch_depth", Math.min(4, Math.max(1, Number(e.target.value) || 1)))}
-                    className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded" />
-                </label>
-              </div>
-            )}
-            <label className="flex items-center gap-2 text-xs text-amber-300">
-              <input type="checkbox" checked={params.chimera_allow_unaligned_scratch ?? false}
-                onChange={(e) => updateParam("chimera_allow_unaligned_scratch", e.target.checked)} />
-              Allow unaligned native Chimera bridge (unsafe override)
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="text-xs text-gray-400">Bridge LR
-                <input type="number" step="any" min={0}
-                  value={params.chimera_bridge_lr ?? ""}
-                  onChange={(e) => updateParam("chimera_bridge_lr", e.target.value === "" ? null : Number(e.target.value))}
-                  className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded" />
-              </label>
-              <label className="text-xs text-gray-400">Context dropout
-                <input type="number" step="0.01" min={0} max={1}
-                  value={params.chimera_context_dropout ?? 0.1}
-                  onChange={(e) => updateParam("chimera_context_dropout", Number(e.target.value))}
-                  className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded" />
-              </label>
-            </div>
-            {((params.chimera_training_stage ?? "unet") === "bridge_align" ||
-              (params.chimera_bridge_align_steps ?? 0) > 0) && (
-              <div className="grid grid-cols-2 gap-2">
-                <label className="text-xs text-gray-400">Hidden RMS weight
-                  <input type="number" step="any" min={0}
-                    value={params.chimera_clip_hidden_weight ?? ""}
-                    onChange={(e) => updateParam("chimera_clip_hidden_weight", e.target.value === "" ? null : Number(e.target.value))}
-                    className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded" />
-                </label>
-                <label className="text-xs text-gray-400">Pooled weight
-                  <input type="number" step="any" min={0}
-                    value={params.chimera_clip_pooled_weight ?? ""}
-                    onChange={(e) => updateParam("chimera_clip_pooled_weight", e.target.value === "" ? null : Number(e.target.value))}
-                    className="mt-1 w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded" />
-                </label>
-              </div>
-            )}
-          </div>
-        )}
 
         {/* One interlocked setting, not two independent toggles — the backend
             refuses eviction + train_text_encoder without the split, and the
@@ -10282,7 +10113,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </div>}
               </div>
               <p className="text-xs text-gray-500 mt-2">
-                These settings affect SenseNova and Chimera training previews. Image CFG is SenseNova-only and is used when the sample includes a reference image.
+                These settings affect SenseNova training previews. Image CFG is used when the sample includes a reference image.
               </p>
               {trainingSampleArch === "sensenova" && <>
               <div className="flex items-center space-x-2 mt-2">

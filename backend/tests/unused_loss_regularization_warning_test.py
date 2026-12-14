@@ -392,7 +392,7 @@ def test_crop_decode_non_consuming_archs_match_shipped_boundaries():
     """These handlers retain the non-consuming boundary."""
     assert set(ARCH_REGISTRY) - _crop_consuming_archs() == {
         "acestep", "ltx2", "minit2i", "minimax_h3",
-        "yue2", "qwen_image_21", "ming_image_01", "sensenova_sdxl_chimera"}
+        "yue2", "qwen_image_21", "ming_image_01"}
 
 
 def test_crop_decode_controlnet_follows_architecture_forward(capsys):

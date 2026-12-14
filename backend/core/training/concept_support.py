@@ -16,7 +16,7 @@ CONCEPT_ORDER_SUPPORT = {
     arch: _IMAGE for arch in (
         "iris_3b", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4",
         "minit2i", "krea2", "qwen_image_21", "ming_image_01", "sensenova",
-        "sensenova_sdxl_chimera", "moss_image",
+        "moss_image",
     )
 }
 for _arch in ("ltx2", "minimax_h3", "acestep"):

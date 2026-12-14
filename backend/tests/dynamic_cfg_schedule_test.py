@@ -81,7 +81,7 @@ def test_cfg_schedule_capability_matches_classic_image_cfg_architectures():
     supported = {
         "sd15", "sdxl", "zimage", "flux2", "ideogram4", "lens",
         "minit2i", "anima", "krea2", "sensenova",
-        "sensenova_sdxl_chimera", "moss_image",
+        "moss_image",
     }
     unsupported = {"ltx2", "acestep", "minimax_h3", "minimax_music3", "yue2"}
     assert all("cfg_schedule" not in ARCH_UNSUPPORTED.get(arch, {}) for arch in supported)

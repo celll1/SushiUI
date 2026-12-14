@@ -1097,7 +1097,7 @@ def test_every_session_architecture_is_on_exactly_one_side_of_the_boundary():
     import adapter_key_normalization_gate_cheap_test as keys
     separate={'ming_image_01':'ming_image_01_lora_resume_test.py',
         'moss_image':'moss_image_decomposed_lycoris_test.py','yue2':'yue2_training_contract_test.py'}
-    outside={'sd15','sdxl','sensenova_sdxl_chimera'}
+    outside={'sd15','sdxl'}
     assert set(keys.ARCHES)==set(NAMES)|set(NOT_ENABLED)
     assert set(ENABLED_ADAPTER_PAIRS)-set(keys.ARCHES)==set(separate)|outside
     assert all((Path(__file__).parent/name).is_file() for name in separate.values())
@@ -1105,7 +1105,6 @@ def test_every_session_architecture_is_on_exactly_one_side_of_the_boundary():
         assert {(a,False) for a in ALGEBRAS}<=ENABLED_ADAPTER_PAIRS[name],name
     for name in ('sd15','sdxl','qwen_image_21','ming_image_01','yue2'):
         assert ENABLED_ADAPTER_PAIRS[name]==frozenset({ORDINARY_LORA}),name
-    assert not ENABLED_ADAPTER_PAIRS['sensenova_sdxl_chimera']
     assert ENABLED_ADAPTER_PAIRS['moss_image']==frozenset(ADAPTER_PAIRS)
 
 

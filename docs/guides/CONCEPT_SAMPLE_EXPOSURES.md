@@ -109,7 +109,7 @@ immediately. Disabled settings retain their saved values without arming a featur
 
 | Architectures / path | Boundary |
 | --- | --- |
-| SD1.5, SDXL, Z-Image, FLUX.2, Anima, Lens, Ideogram4, MiniT2I, Krea2, Qwen-Image 2.1, Ming-Image 0.1, SenseNova SDXL Chimera | Shared image planner, occurrence captions, text buffers and resume; each architecture's existing method/CFG/cache restrictions still apply. |
+| SD1.5, SDXL, Z-Image, FLUX.2, Anima, Lens, Ideogram4, MiniT2I, Krea2, Qwen-Image 2.1, Ming-Image 0.1 | Shared image planner, occurrence captions, text buffers and resume; each architecture's existing method/CFG/cache restrictions still apply. |
 | SenseNova U1.5 ordinary image generation | Uses the shared planner and its native packed-prefix encoder; explicit `task_views` are refused because their owner regroups items and replaces captions. Existing `rebase_remaining` restrictions remain. CPU routing verified; GPU acceptance pending. |
 | LTX-2.3, MiniMax-H3, ACE-Step | Unsupported: their clip/audio duration and modality batch owners are not implemented by this image planner. |
 | YuE2 | Unsupported: native ABC examples are tokenized before the loop and do not own occurrence-aware captions or batch ledgers. Configurations are refused instead of ignored. |

@@ -41,7 +41,7 @@ def test_decode_preserves_order_and_extracts_styles_without_losing_guides():
 
 
 @pytest.mark.parametrize('arch',['sd15','sdxl','zimage','flux2','anima','lens','ideogram4','minit2i','krea2',
-    'qwen_image_21','ming_image_01','moss_image','sensenova','sensenova_sdxl_chimera'])
+    'qwen_image_21','ming_image_01','moss_image','sensenova'])
 @pytest.mark.parametrize('operation',['txt2img','img2img','inpaint'])
 def test_common_operation_boundary_preserves_adapters_and_condition_identity_on_failure(arch,operation):
     class Manager:

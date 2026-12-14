@@ -20,7 +20,7 @@ VAE_SWAP_ALIGNMENT = {
     **dict.fromkeys((
         "ming_image_01", "qwen_image_21", "zimage", "krea2", "lens", "flux2",
         "anima", "sd15", "sdxl", "minit2i", "sensenova", "ideogram4",
-        "sensenova_sdxl_chimera", "ltx2", "minimax_h3",
+        "ltx2", "minimax_h3",
     ), "paired_spatial"),
     "acestep": "paired_temporal",
     "yue2": None,
@@ -260,7 +260,7 @@ def preflight_vae_swap(
         count = config.get("vae_swap_calibration_samples", TRAINING_DEFAULTS["vae_swap_calibration_samples"])
         if type(count) is not int or not 2 <= count <= 256:
             raise ValueError("ACE audio calibration sample count must be an integer from 2 to 256")
-    if arch in ("moss_image", "ming_image_01", "qwen_image_21", "ideogram4", "sensenova_sdxl_chimera", "ltx2", "minimax_h3") and mode != "paired_spatial":
+    if arch in ("moss_image", "ming_image_01", "qwen_image_21", "ideogram4", "ltx2", "minimax_h3") and mode != "paired_spatial":
         raise ValueError(f"{arch} VAE swaps require paired_spatial initialization")
     if arch in ("ltx2", "minimax_h3"):
         from api.param_defaults import TRAINING_DEFAULTS
@@ -269,12 +269,6 @@ def preflight_vae_swap(
             raise ValueError(f"{label} VAE swaps require a bundled target codec")
         if not config.get("train_unet", TRAINING_DEFAULTS["train_unet"]):
             raise ValueError(f"{label} VAE swaps require train_unet=true")
-    if arch == "sensenova_sdxl_chimera":
-        if bundle_vae_explicit_false:
-            raise ValueError("Chimera VAE swaps require a bundled target codec")
-        from api.param_defaults import TRAINING_DEFAULTS
-        if config.get("chimera_training_stage", TRAINING_DEFAULTS["chimera_training_stage"]) == "bridge_align":
-            raise ValueError("Chimera VAE swaps require the unet or joint training stage")
     if arch == "ideogram4":
         from api.param_defaults import TRAINING_DEFAULTS
         if not config.get("ideogram4_train_uncond",TRAINING_DEFAULTS["ideogram4_train_uncond"]):

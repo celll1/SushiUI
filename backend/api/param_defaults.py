@@ -477,17 +477,6 @@ H3_HYBRID_LOAD_DEFAULTS: Dict[str, Any] = {
     "final_adaln_from_overlay": DEFAULT_FINAL_ADALN_FROM_OVERLAY,
 }
 
-CHIMERA_INITIALIZE_DEFAULTS: Dict[str, Any] = {
-    "chimera_warmstart_source": None,
-    "flow_version": "v1",
-    "latent_mean": None,
-    "latent_centered_second_moment": None,
-    "angular_schedule": "terminal_flat_cubic_v1",
-    "angular_endpoint_slope": 2.0,
-    "unet_initialization": "scratch",
-    "initialization_seed": 0,
-}
-
 # ---------------------------------------------------------------------------
 # SenseNova-U1.5-8B-MoT generation defaults
 # ---------------------------------------------------------------------------
@@ -628,7 +617,7 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
     # above). Only meaningful with ref_images on SenseNova; every other
     # architecture ignores it.
     "img_cfg_scale": SENSENOVA_GENERATION_DEFAULTS["img_cfg_scale"],
-    # SenseNova/Chimera CFG-overshoot clamp (see SENSENOVA_GENERATION_DEFAULTS above).
+    # SenseNova CFG-overshoot clamp (see SENSENOVA_GENERATION_DEFAULTS above).
     # Every other architecture ignores it (accepted and warned,
     # api/arch_capabilities.py).
     "cfg_norm": SENSENOVA_GENERATION_DEFAULTS["cfg_norm"],
@@ -2964,7 +2953,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "sample_nag_negative_prompt": GENERATION_DEFAULTS["nag_negative_prompt"],
     "anima_sample_timestep_shift": GENERATION_DEFAULTS["timestep_shift"],
     "sample_seed": -1,
-    # SenseNova/Chimera training-preview controls. These mirror normal generation
+    # SenseNova training-preview controls. These mirror normal generation
     # but remain separate so training samples never inherit unrelated features.
     "sensenova_sample_timestep_shift": SENSENOVA_GENERATION_DEFAULTS["timestep_shift"],
     "sensenova_sample_img_cfg_scale": SENSENOVA_GENERATION_DEFAULTS["img_cfg_scale"],
@@ -3024,24 +3013,6 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "adapter_lr": None,     # None preserves the architecture's existing adapter LR
     "full_finetune_dequantize_int8_base": False,
     "training_export_format": "none",
-    # SenseNova SDXL Chimera. Alignment-loss coefficients intentionally have no
-    # invented fallback: bridge_align refuses until an explicit measured pair is supplied.
-    "chimera_training_stage": "unet",
-    "chimera_flow_version": "auto",
-    "chimera_v2_parameterization": "auto",
-    "chimera_v2_latent_mean": None,
-    "chimera_v2_latent_centered_second_moment": None,
-    "chimera_v2_calibration": None,
-    "chimera_bridge_align_steps": 0,
-    "chimera_allow_unaligned_scratch": False,
-    "chimera_conditioning_cache": True,
-    "chimera_prefix_prefetch": True,
-    "chimera_prefix_prefetch_device": "auto",
-    "chimera_prefix_prefetch_depth": 1,
-    "chimera_bridge_lr": None,
-    "chimera_context_dropout": 0.1,
-    "chimera_clip_hidden_weight": None,
-    "chimera_clip_pooled_weight": None,
     "text_encoder_lr": None,  # None = falls back to learning_rate (see BaseTrainer.__init__)
     "text_encoder_1_lr": None,
     "text_encoder_2_lr": None,
@@ -3938,7 +3909,6 @@ BUNDLE_VAE_DEFAULTS_BY_ARCH: Dict[str, bool] = {
     "_swapped": True,
     "sd15": True,
     "sdxl": True,
-    "sensenova_sdxl_chimera": True,
 }
 
 
@@ -3970,7 +3940,6 @@ CFG_UNCOND_DROP_DEFAULTS_BY_ARCH: Dict[str, float] = {
     "minit2i": 0.1,
     "lens": 0.0,
     "sensenova": 0.0,
-    "sensenova_sdxl_chimera": 0.0,
 }
 
 

@@ -70,7 +70,6 @@ All new approximate paths remain experimental until their own quality gates.
 | Ideogram4 | Existing dense conduit | Released head width256 unsupported by installed Sol API; no split-head approximation |
 | MiniT2I | Existing dense conduit | Head widths64 or52/56 unsupported; padding cannot fake128 semantics |
 | SenseNova U1.5 | Existing individual MoT/packed attention | Caption decoder/causal and multimodal segment masks protected |
-| SenseNova SDXL Chimera | Existing individual text decoder + shared SDXL exact path | Codec/caption and64-wide SDXL attention protected |
 | Ming-Image0.1 | Existing individual joint/segment attention | Ordered RGBA layer/reference masks and caption bridge protected until explicit safe range contract |
 | Iris-3B | Individual actual text-prefix declaration -> shared joint; shared installed namespace remains reversible | Text-only SelfAttention/decoder, style, GQA, masks, query slices stay exact |
 | MOSS-Image | Individual actual image-prefix/text-suffix declaration -> shared joint; caption refiner unannotated | External Qwen, VAE, style/region/reference contexts, masked/chunked calls exact |

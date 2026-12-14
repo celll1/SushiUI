@@ -337,7 +337,7 @@
   "timestep_sampling": {
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_mnt_test.py",
-    "scope": "5 distribution の Iris loss／gradient／native shifted discrete grid oracle、0/1 endpoint clamp、uniform→logit-normal の full／LoRA 実 optimizer resume と3更新での quantile morph 完了を検証。nested adaptive は現在共有 trainer が Chimera 限定で Iris を拒否。全 morph curve／interpolation／中途 morph resume／実重み GPU は未受入。"
+    "scope": "5 distribution の Iris loss／gradient／native shifted discrete grid oracle、0/1 endpoint clamp、uniform→logit-normal の full／LoRA 実 optimizer resume と3更新での quantile morph 完了を検証。nested adaptive は現在共有 trainer が全 architecture で拒否。全 morph curve／interpolation／中途 morph resume／実重み GPU は未受入。"
   },
   "repa_enable": {
     "status": "CPU 一部検証",
@@ -708,86 +708,6 @@
     "status": "CPU 一部検証",
     "evidence": "backend/tests/iris_3b_full_export_test.py",
     "scope": "単一/shard native floating full checkpointから共通export jobがConvRot変換・保存・厳密reload・finite forward。元weight/state/optimizer bytes不変、既存出力拒否/置換・publish失敗復旧、packed/外部source拒否、fullのみpreflight・YAMLとschema一致。training_sample_images_testの独立ASGIで実background POST/GET export完了も確認。公式weight/GPU再生成・自動学習完了worker全経路・owner UIは未受入。 2026-10-11 Full TE extension: iris_3b_full_text_training_test.py covers the actual tiny local Qwen decoder, decoder-only/DiT+decoder selection, .0003 and fallback/zero decoder LR, mode-to-live resolution, MNT/GAS/latest RNG continuation, live teacher/sigma null and retained bundled decoder artifacts. Official 4B GPU and untested combinations remain pending."
-  },
-  "chimera_training_stage": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_flow_version": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_v2_parameterization": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_v2_latent_mean": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_v2_latent_centered_second_moment": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_v2_calibration": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_bridge_align_steps": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_allow_unaligned_scratch": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_conditioning_cache": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_prefix_prefetch": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_prefix_prefetch_device": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_prefix_prefetch_depth": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_bridge_lr": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_context_dropout": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_clip_hidden_weight": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
-  },
-  "chimera_clip_pooled_weight": {
-    "status": "他architecture専用（静的評価）",
-    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
-    "scope": "Chimera固有のunderstanding/teacher/conditioning bridgeとsource/target flow座標・校正・prefix prefetch。Irisはnative RGB flowとy_embedderを使い、このChimera component/stageをロードしない。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
   },
   "sensenova_mot_phase_eviction": {
     "status": "他architecture専用（静的評価）",

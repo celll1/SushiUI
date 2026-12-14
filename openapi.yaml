@@ -1865,12 +1865,8 @@ paths:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
-      summary: Generate text from an image with SenseNova or SenseNova SDXL Chimera
-      description: 'Runs the loaded SenseNova model''s visual-understanding path. Chimera
-
-        uses its frozen understanding-only component and never materializes the
-
-        removed generation branch. Preset
+      summary: Generate text from an image with SenseNova
+      description: 'Runs the loaded SenseNova model''s visual-understanding path. Preset
 
         tasks use backend-owned prompt templates; an explicit instruction
 
@@ -1894,7 +1890,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Img2TxtResponse'
         '409':
-          description: No SenseNova or SenseNova SDXL Chimera model is currently loaded
+          description: No SenseNova model is currently loaded
           content:
             application/json:
               schema:
@@ -10916,107 +10912,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /training/runs/{run_id}/cfg-probe:
-    post:
-      tags:
-      - training
-      summary: Queue a per-timestep CFG diagnostic for a running Chimera run
-      description: 'Queues one ordinary configured training sample and records bounded scalar
-
-        diagnostics at every Euler step. The request uses the run''s configured
-
-        seed, sample size, step count, guidance scale, CFG norm, and timestep
-
-        shift. It does not accept overrides and neither the request nor result
-
-        exposes prompt text or tensor payloads.
-
-
-        The response is asynchronous. Poll
-
-        `GET /training/runs/{run_id}/cfg-probe-queue`; the trainer claims at most
-
-        one shared sample/probe request per batch. This diagnostic is currently
-
-        available only for SenseNova SDXL Chimera runs whose configured sample
-
-        `guidance_scale` is greater than 1.
-
-        '
-      parameters:
-      - name: run_id
-        in: path
-        required: true
-        schema:
-          type: integer
-      responses:
-        '202':
-          description: CFG probe queued. It has not run yet.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TrainingSampleRequestAccepted'
-        '400':
-          description: The run or its configured sample cannot execute a CFG probe.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Training run not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: The run is not currently executing.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '429':
-          description: The shared pending sample queue is already full.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: The request file could not be written.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-  /training/runs/{run_id}/cfg-probe-queue:
-    get:
-      tags:
-      - training
-      summary: Pending CFG diagnostics and recent scalar results
-      description: 'Returns only requests and results whose kind is `cfg_probe`. Prompt text
-
-        is never included. The recorded step list contains scalar velocity,
-
-        guidance, clamp, Euler-update, and latent-magnitude measurements.
-
-        '
-      parameters:
-      - name: run_id
-        in: path
-        required: true
-        schema:
-          type: integer
-      responses:
-        '200':
-          description: CFG probe queue state
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TrainingSampleQueueResponse'
-        '404':
-          description: Training run not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /training/runs/{run_id}/sample-config:
     get:
       tags:
@@ -16036,73 +15931,6 @@ paths:
                           type: number
                         source_dir:
                           type: string
-  /models/sensenova-sdxl-chimera/initialize:
-    post:
-      tags:
-      - models
-      summary: Build a SenseNova SDXL Chimera artifact
-      description: 'Builds a complete, atomically published Chimera directory beneath the
-
-        selected configured model root. The SenseNova understanding source is hash-pinned,
-
-        the selected SDXL donor''s U-Net geometry is preserved exactly, and its VAE
-
-        is bundled into the artifact. Scratch initialization is the default;
-
-        SDXL U-Net transplantation is experimental and still requires bridge alignment.
-
-        '
-      operationId: initializeSenseNovaSDXLChimera
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InitializeSenseNovaSDXLChimeraRequest'
-            examples:
-              scratch:
-                summary: Default scratch U-Net
-                value:
-                  output_name: snu1.5_sdxl_chimera
-                  target_dir: <PRIVATE_PATH>
-                  understanding_source: <MODEL_ROOT>/sensenova/sensenova_int8_convrot.safetensors
-                  sdxl_source: <MODEL_ROOT>/sdxl/donor.safetensors
-                  flow_version: v3
-                  latent_mean:
-                  - 0.0
-                  - 0.0
-                  - 0.0
-                  - 0.0
-                  latent_centered_second_moment: 1.0
-                  unet_initialization: scratch
-                  initialization_seed: 0
-              transplant:
-                summary: Experimental strict SDXL U-Net transplant
-                value:
-                  output_name: snu1.5_sdxl_chimera_sdxl_init
-                  understanding_source: <MODEL_ROOT>/sensenova/sensenova_int8_convrot.safetensors
-                  sdxl_source: <MODEL_ROOT>/sdxl/donor.safetensors
-                  unet_initialization: sdxl_transplant
-                  initialization_seed: 0
-      responses:
-        '200':
-          description: Chimera artifact created and production-reload verified
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InitializeSenseNovaSDXLChimeraResponse'
-        '400':
-          description: Invalid source, output name, initialization mode, or existing target
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Artifact construction failed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /models/minit2i/create-scratch:
     post:
       tags:
@@ -21126,13 +20954,6 @@ components:
             - sensenova_sample_timestep_shift
             - sensenova_sample_img_cfg_scale
             - sensenova_sample_cfg_norm
-            sensenova_sdxl_chimera:
-            - sample_cfg_schedule_type
-            - sample_cfg_schedule_min
-            - sample_cfg_schedule_max
-            - sample_cfg_schedule_power
-            - sensenova_sample_timestep_shift
-            - sensenova_sample_cfg_norm
             ltx2: []
             iris_3b:
             - sample_sampler
@@ -22663,8 +22484,8 @@ components:
           exclusiveMinimum: 0
           default: 3.0
           description: >-
-            Finite positive fixed flow shift for Anima, SenseNova U1.5 and SenseNova
-            SDXL Chimera. Anima defaults to the official fixed 3.0 and disables
+            Finite positive fixed flow shift for Anima and SenseNova U1.5.
+            Anima defaults to the official fixed 3.0 and disables
             the former resolution-extrapolated schedule. For Anima sigma1 is noise
             and sigma0 is clean; higher shift favors high-noise evaluations.
             SenseNova uses the opposite time direction. Other architectures ignore
@@ -22706,7 +22527,7 @@ components:
           - global
           - channel
           default: global
-          description: 'SenseNova U1.5 and SenseNova SDXL Chimera CFG-overshoot clamp,
+          description: 'SenseNova U1.5 CFG-overshoot clamp,
 
             applied to the predicted velocity before the Euler step. `cfg_norm`
 
@@ -24491,7 +24312,6 @@ components:
               type: string
               enum:
               - sensenova
-              - sensenova_sdxl_chimera
             source:
               type: string
               nullable: true
@@ -34011,7 +33831,6 @@ components:
           - minimax_h3
           - acestep
           - sensenova
-          - sensenova_sdxl_chimera
           - yue2
           - unknown
           example: sdxl
@@ -34726,130 +34545,6 @@ components:
         operation_id:
           type: string
           nullable: true
-    InitializeSenseNovaSDXLChimeraRequest:
-      type: object
-      required:
-      - output_name
-      - understanding_source
-      - sdxl_source
-      properties:
-        output_name:
-          type: string
-          description: One relative directory name beneath the selected configured model root
-        target_dir:
-          type: string
-          nullable: true
-          description: Configured model directory to use; defaults to the primary model root
-        understanding_source:
-          type: string
-          description: Existing local SenseNova checkpoint path returned by the model catalog
-        sdxl_source:
-          type: string
-          description: Existing local SDXL single-file or diffusers-directory donor path
-        chimera_warmstart_source:
-          type: string
-          nullable: true
-          default: null
-          description: Optional v1/v2 source for a v3 warm start, or v3 source for v4. v4 inherits the trunk, bridge, and
-            radial head while resetting conv_out; training starts at global step zero.
-        flow_version:
-          type: string
-          enum:
-          - v1
-          - v2
-          - v3
-          - v4
-          default: v1
-          description: Prediction/path contract written into the new artifact.
-        latent_mean:
-          type: array
-          nullable: true
-          minItems: 4
-          maxItems: 4
-          items:
-            type: number
-            format: double
-          default: null
-          description: Required for v2-v4 after bundled-VAE scaling and shift.
-        latent_centered_second_moment:
-          type: number
-          format: double
-          nullable: true
-          exclusiveMinimum: 0
-          default: null
-          description: Required for v2-v4; polar flows use it for diagnostics.
-        angular_schedule:
-          type: string
-          enum:
-          - terminal_flat_cubic_v1
-          - confidence_gated_beta_3_2_v1
-          default: terminal_flat_cubic_v1
-          description: Artifact-owned v3 angular path. The confidence-gated Beta(3,2) schedule has zero angular velocity at
-            both endpoints and enables the analytic pure-noise first step.
-        angular_endpoint_slope:
-          type: number
-          format: double
-          minimum: 0
-          maximum: 2
-          default: 2
-          description: Artifact-owned v3 gamma derivative at the noise endpoint.
-        unet_initialization:
-          type: string
-          enum:
-          - scratch
-          - sdxl_transplant
-          default: scratch
-        initialization_seed:
-          type: integer
-          default: 0
-    InitializeSenseNovaSDXLChimeraResponse:
-      type: object
-      required:
-      - status
-      - path
-      - output_name
-      - model_type
-      - format_version
-      - prediction_type
-      - unet_initialization
-      - unet_parameter_count
-      - bridge_state
-      properties:
-        status:
-          type: string
-        path:
-          type: string
-        output_name:
-          type: string
-        model_type:
-          type: string
-          enum:
-          - sensenova_sdxl_chimera
-        format_version:
-          type: integer
-          enum:
-          - 2
-          - 3
-          - 4
-          - 5
-        prediction_type:
-          type: string
-          enum:
-          - flow_velocity
-          - endpoint_observable_residual
-          - polar_tangent_flow
-          - destruction_coordinate_polar_flow
-        unet_initialization:
-          type: string
-          enum:
-          - scratch
-          - sdxl_transplant
-          - chimera_v2_warmstart
-          - chimera_v3_warmstart
-        unet_parameter_count:
-          type: integer
-        bridge_state:
-          type: string
     CreateScratchMiniT2IRequest:
       type: object
       required:
@@ -35618,13 +35313,6 @@ components:
         run_id:
           type: integer
           example: 112
-        kind:
-          type: string
-          enum:
-          - sample
-          - cfg_probe
-          description: Request kind. Omitted by older ordinary-sample responses.
-          example: cfg_probe
         queued_at:
           type: number
           format: double
@@ -35654,10 +35342,6 @@ components:
 
             '
           example: 3134081726
-        poll_url:
-          type: string
-          description: Relative API URL that reports this request's queue and result.
-          example: /api/v1/training/runs/112/cfg-probe-queue
       example:
         request_id: 9f1c2ab4d7e05613
         run_id: 112
@@ -35679,12 +35363,6 @@ components:
         seed:
           type: integer
           example: 3134081726
-        kind:
-          type: string
-          enum:
-          - sample
-          - cfg_probe
-          example: cfg_probe
     TrainingSampleResult:
       type: object
       description: 'The outcome of one on-demand sample request, recorded by the trainer.
@@ -35727,17 +35405,6 @@ components:
           type: string
           nullable: true
           example: sdxl
-        kind:
-          type: string
-          enum:
-          - sample
-          - cfg_probe
-          description: Defaults to `sample` for results written by older trainers.
-          example: cfg_probe
-        cfg_probe:
-          allOf:
-          - $ref: '#/components/schemas/TrainingCfgProbePayload'
-          nullable: true
         error:
           type: string
           nullable: true
@@ -35767,116 +35434,6 @@ components:
           type: number
           format: double
           example: 1772500401.117
-    TrainingCfgProbePoint:
-      type: object
-      required:
-      - value
-      - step
-      - timestep
-      properties:
-        value:
-          type: number
-          format: double
-        step:
-          type: integer
-        timestep:
-          type: number
-          format: double
-    TrainingCfgProbeSummary:
-      type: object
-      required:
-      - step_count
-      - maxima
-      - minimum_clamp_norm_ratio
-      - minimum_polar_radius_after
-      properties:
-        step_count:
-          type: integer
-        maxima:
-          type: object
-          additionalProperties:
-            $ref: '#/components/schemas/TrainingCfgProbePoint'
-        minimum_clamp_norm_ratio:
-          allOf:
-          - $ref: '#/components/schemas/TrainingCfgProbePoint'
-          nullable: true
-        minimum_polar_radius_after:
-          description: Minimum v3 post-step radius, or null for non-polar probes.
-          allOf:
-          - $ref: '#/components/schemas/TrainingCfgProbePoint'
-          nullable: true
-    TrainingCfgProbeStep:
-      type: object
-      description: Scalar measurements for one Chimera sampling step; v3 adds radial, tangent-orthogonality, angular-displacement,
-        and angular-cap fields. No tensors or prompts are returned.
-      required:
-      - step
-      - total_steps
-      - timestep
-      - next_timestep
-      - delta_t
-      properties:
-        step:
-          type: integer
-        total_steps:
-          type: integer
-        timestep:
-          type: number
-          format: double
-        next_timestep:
-          type: number
-          format: double
-        delta_t:
-          type: number
-          format: double
-      additionalProperties:
-        type: number
-    TrainingCfgProbeSample:
-      type: object
-      required:
-      - sample_index
-      - seed
-      - summary
-      - steps
-      properties:
-        sample_index:
-          type: integer
-        seed:
-          type: integer
-        summary:
-          $ref: '#/components/schemas/TrainingCfgProbeSummary'
-        steps:
-          type: array
-          items:
-            $ref: '#/components/schemas/TrainingCfgProbeStep'
-    TrainingCfgProbePayload:
-      type: object
-      required:
-      - settings
-      - samples
-      properties:
-        settings:
-          type: object
-          required:
-          - cfg_scale
-          - cfg_norm
-          - timestep_shift
-          - steps
-          properties:
-            cfg_scale:
-              type: number
-              format: double
-            cfg_norm:
-              type: string
-            timestep_shift:
-              type: number
-              format: double
-            steps:
-              type: integer
-        samples:
-          type: array
-          items:
-            $ref: '#/components/schemas/TrainingCfgProbeSample'
     TrainingSampleQueueResponse:
       type: object
       description: Pending on-demand sample requests and recent results for a run.
@@ -36890,9 +36447,11 @@ components:
             '
     AdaptiveTimestepSampling:
       type: object
-      description: 'Optional runtime controller for SenseNova SDXL Chimera flow-velocity
+      description: 'Optional runtime controller for flow-velocity training. No architecture
 
-        training. Each image contributes its own prediction-loss observation,
+        currently publishes the exact per-item prediction losses it requires, so
+
+        any mode other than `off` is refused with 400. Each image contributes its own prediction-loss observation,
 
         including when OOM recovery executes the batch as micro-chunks.
 
@@ -39960,9 +39519,7 @@ components:
 
             single-file checkpoint. `null` (default) resolves to the per-architecture
 
-            default: `true` for sd15/sdxl and sensenova_sdxl_chimera (Chimera
-
-            artifacts always bundle their declared codec; comfy-layout checkpoints are
+            default: `true` for sd15/sdxl (comfy-layout checkpoints are
 
             consumed by A1111/ComfyUI, which require the `first_stage_model.*` VAE
 
@@ -41974,7 +41531,7 @@ components:
 
             the reason, never accepted and ignored. Currently wired: MiniT2I,
 
-            Anima, Lens, Krea 2, Ideogram 4, SenseNova U1.5, SD1.5, SDXL, Chimera and MOSS-Image.
+            Anima, Lens, Krea 2, Ideogram 4, SenseNova U1.5, SD1.5, SDXL and MOSS-Image.
 
             `GET /schema/arch-capabilities`
 
@@ -43197,129 +42754,6 @@ components:
             for the legacy image-generation objective: generation decoder Linears, generation decoder RMSNorms, and flow-matching
             modules. Legacy train_text_encoder additionally selects the understanding decoder Linears and all understanding-side
             decoder RMSNorms; shared embeddings and the LM head remain a separate explicit scope.'
-        chimera_training_stage:
-          type: string
-          enum:
-          - bridge_align
-          - unet
-          - joint
-          default: unet
-          description: SenseNova SDXL Chimera full-training graph. bridge_align trains only the conditioning bridge against
-            the pinned donor CLIP encoders; unet trains only the donor-equal U-Net; joint trains bridge and U-Net while keeping
-            the understanding tower and bundled VAE frozen.
-        chimera_flow_version:
-          type: string
-          enum:
-          - auto
-          - v1
-          - v2
-          - v3
-          - v4
-          default: auto
-          description: Chimera prediction/path contract. auto follows the artifact; v1 uses direct straight-flow velocity;
-            v2 uses the endpoint-observable cubic path and the selected v2 parameterization; v3 selects a format-4 polar artifact;
-            v4 selects format-5 destruction-coordinate tangent prediction with reliability-gated conditioning. Selecting v2
-            for a v1 artifact explicitly migrates its U-Net weights and writes format-3 checkpoints. v3/v4 must match their
-            artifact format.
-        chimera_v2_latent_mean:
-          type: array
-          nullable: true
-          minItems: 4
-          maxItems: 4
-          items:
-            type: number
-            format: double
-          default: null
-          description: Four-channel clean-latent mean after the bundled VAE scaling and shift. Required when explicitly migrating
-            a v1 artifact to v2.
-        chimera_v2_parameterization:
-          type: string
-          enum:
-          - auto
-          - analytic_residual
-          - direct_velocity
-          default: auto
-          description: v2 U-Net output meaning. analytic_residual removes the observable state-aligned drift analytically
-            and makes the endpoint residual and CFG delta structurally zero. direct_velocity learns the complete endpoint-observable
-            velocity and retains model variation at pure noise.
-        chimera_v2_latent_centered_second_moment:
-          type: number
-          format: double
-          nullable: true
-          exclusiveMinimum: 0
-          default: null
-          description: Scalar E[(x0-mu)^2] measured after bundled-VAE normalization. Required when explicitly migrating a
-            v1 artifact to v2.
-        chimera_v2_calibration:
-          type: object
-          nullable: true
-          additionalProperties: true
-          default: null
-          description: Provenance for the measured v2 latent statistics. Persisted in new Chimera checkpoints; it does not
-            alter the numerical contract.
-        chimera_bridge_align_steps:
-          type: integer
-          minimum: 0
-          default: 0
-          description: Optional initial bridge-alignment phase for an unet or joint run. Values above zero train only the
-            bridge for exactly this many completed global steps, then switch to chimera_training_stage. The boundary must
-            align with gradient accumulation. Zero disables the staged transition.
-        chimera_allow_unaligned_scratch:
-          type: boolean
-          default: false
-          description: Explicit safety override allowing diffusion training of a scratch U-Net or Chimera v2 warm-start before
-            the conditioning bridge has passed its held-out alignment gate. Never permits an unaligned SDXL transplant.
-        chimera_conditioning_cache:
-          type: boolean
-          default: true
-          description: Cache frozen bridge outputs during the unet stage. Ignored for bridge_align and joint, where bridge
-            outputs require gradients.
-        chimera_prefix_prefetch:
-          type: boolean
-          default: true
-          description: Prefetch the next batch's frozen SenseNova hidden/KV prefix before the trainable bridge. Used only
-            for live-conditioning stages; ordinary cached unet training already removes prefix work.
-        chimera_prefix_prefetch_device:
-          type: string
-          enum:
-          - auto
-          - cpu
-          - cuda
-          default: auto
-          description: Prefix-prefetch execution/storage device. auto uses a separate CUDA stream only when off-device model
-            weights plus 10 GiB headroom fit, otherwise pinned CPU memory.
-        chimera_prefix_prefetch_depth:
-          type: integer
-          minimum: 1
-          maximum: 4
-          default: 1
-          description: Number of prefetched batch payloads retained; depth 1 is recommended.
-        chimera_bridge_lr:
-          type: number
-          nullable: true
-          minimum: 0
-          default: null
-          description: Conditioning-bridge learning-rate override; null uses learning_rate.
-        chimera_context_dropout:
-          type: number
-          minimum: 0
-          maximum: 1
-          default: 0.1
-          description: Probability of replacing a training caption with Chimera's inference-equivalent null condition.
-        chimera_clip_hidden_weight:
-          type: number
-          nullable: true
-          minimum: 0
-          default: null
-          description: Explicit bridge-align weight for hidden-state RMS matching. Null is refused for bridge_align because
-            no unmeasured numerical default is shipped.
-        chimera_clip_pooled_weight:
-          type: number
-          nullable: true
-          minimum: 0
-          default: null
-          description: Explicit bridge-align weight for pooled-embedding MSE. Null is refused for bridge_align because no
-            unmeasured numerical default is shipped.
         sensenova_full_finetune_save_format:
           type: string
           enum:
@@ -43745,7 +43179,7 @@ components:
         sensenova_sample_timestep_shift:
           type: number
           default: 3.0
-          description: SenseNova/SenseNova SDXL Chimera flow-matching timestep shift for training previews.
+          description: SenseNova flow-matching timestep shift for training previews.
         sensenova_sample_img_cfg_scale:
           type: number
           default: 1.0
@@ -43756,7 +43190,7 @@ components:
           - none
           - global
           default: global
-          description: SenseNova/SenseNova SDXL Chimera CFG overshoot normalization for training previews.
+          description: SenseNova CFG overshoot normalization for training previews.
         noise_process:
           type: string
           default: auto
@@ -43776,7 +43210,7 @@ components:
         sdxl_micro_conditioning:
           type: boolean
           default: true
-          description: SDXL/Chimera size and crop conditioning. Unused for Iris, which has no matching input.
+          description: SDXL size and crop conditioning. Unused for Iris, which has no matching input.
         vae_swap_source:
           type: string
           default: ''
@@ -43800,14 +43234,6 @@ components:
             A `model:` source is refused together with `bundle_vae: false` — an
 
             extracted VAE has no reference a later load could resolve.
-
-            Chimera swaps require full fine-tuning in the unet or joint stage,
-
-            paired spatial calibration and a bundled RGB target codec. Source
-
-            and target flow statistics are saved separately. Polar v4 also
-
-            saves its time-drift loss and mixed-coordinate integrator contract.
 
             LTX swaps require unquantized full fine-tuning of the DiT, paired
 
@@ -43863,9 +43289,8 @@ components:
           - paired_temporal
           default: auto
           description: Auto selects paired spatial calibration for Ming, Qwen-Image 2.1, Z-Image, Krea 2, Lens, Flux2, Anima,
-            SD1.5, SDXL, MiniT2I, SenseNova, SenseNova SDXL Chimera, Ideogram 4 and LTX-2.3 using the selected token policy
-            (source grid by default). Chimera requires unquantized full_finetune in the unet or joint stage, paired_spatial
-            and a bundled RGB or RGBA codec; v1 through v4 flow contracts and their source/target statistics are retained.
+            SD1.5, SDXL, MiniT2I, SenseNova, Ideogram 4 and LTX-2.3 using the selected token policy
+            (source grid by default).
             Ideogram requires unquantized dual DiTs, full_finetune and ideogram4_train_uncond=true; its independent input/output
             bridges preserve inner patch packing and U-net topology. RGB pixel bases in MiniT2I and SenseNova migrate trained
             patch projections and calibrate against RGB pixels, preserving the native Transformer body. SenseNova requires

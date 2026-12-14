@@ -33,7 +33,6 @@ the same place:
 | `ideogram4` | image | [Ideogram 4](ideogram4.md) |
 | `minit2i` | image | [MiniT2I](minit2i.md) |
 | `sensenova` | image | [SenseNova U1.5](sensenova.md) |
-| `sensenova_sdxl_chimera` | image | [SenseNova SDXL Chimera](sensenova_sdxl_chimera.md) |
 | `ltx2` | video + audio | [LTX-2.3](ltx2.md) |
 | `minimax_h3` | video + audio | [MiniMax-H3](minimax_h3.md) |
 | `acestep` | audio | [ACE-Step 1.5](acestep.md) |

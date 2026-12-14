@@ -218,9 +218,7 @@ config:
     run = _make_run(tmp_path, status="stopped", config_yaml=config_yaml)
     run.started_at = routes.datetime.utcnow()
     run.current_step = 0
-    checkpoint = tmp_path / "run_step_002560"
-    checkpoint.mkdir()
-    (checkpoint / "chimera.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "run_step_002560.safetensors").write_bytes(b"")
 
     asyncio.run(routes.start_training_run(run_id=1, db=_FakeDb(run)))
 
@@ -238,9 +236,7 @@ config:
 """
     run = _make_run(tmp_path, status="completed", config_yaml=config_yaml)
     run.started_at = routes.datetime.utcnow()
-    checkpoint = tmp_path / "run_step_005550"
-    checkpoint.mkdir()
-    (checkpoint / "chimera.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "run_step_005550.safetensors").write_bytes(b"")
 
     asyncio.run(routes.start_training_run(run_id=1, db=_FakeDb(run)))
 

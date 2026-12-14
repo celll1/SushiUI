@@ -1640,12 +1640,8 @@ def resident_fused_backward_eligible(trainer, optimizer_type: str) -> bool:
     """Whether a resident full fine-tune can use per-parameter updates."""
     from core.training.ops.training_method import is_full_finetune
 
-    architecture_supported = bool(
-        getattr(trainer, "is_sensenova", False)
-        or getattr(trainer, "is_sensenova_sdxl_chimera", False)
-    )
     return (
-        architecture_supported
+        bool(getattr(trainer, "is_sensenova", False))
         and is_full_finetune(trainer)
         and int(getattr(trainer, "num_optimizer_groups", 0) or 0) == 0
         and str(optimizer_type).lower() in FUSED_BACKWARD_OPTIMIZERS
@@ -2640,10 +2636,6 @@ class BaseTrainer(ABC):
         # train_config.get(...)). Defaults: h2d_only=False, ring_size=2.
         _tc = train_config if train_config else {}
         from api.param_defaults import TRAINING_DEFAULTS as _TD_PHASE_EVICTION
-        _chimera_bridge_lr = _tc.get("chimera_bridge_lr", _TD_PHASE_EVICTION["chimera_bridge_lr"])
-        self.chimera_bridge_lr = (
-            None if _chimera_bridge_lr is None else float(_chimera_bridge_lr)
-        )
         self.sensenova_mot_phase_eviction = bool(_tc.get(
             "sensenova_mot_phase_eviction",
             _TD_PHASE_EVICTION["sensenova_mot_phase_eviction"],
@@ -3324,7 +3316,6 @@ class BaseTrainer(ABC):
         self.is_minimax_h3 = (model_type == "minimax_h3")
         self.is_acestep = (model_type == "acestep")
         self.is_sensenova = (model_type == "sensenova")
-        self.is_sensenova_sdxl_chimera = (model_type == "sensenova_sdxl_chimera")
         self.is_yue2 = (model_type == "yue2")
         self.is_sdxl = False
 
@@ -3339,7 +3330,7 @@ class BaseTrainer(ABC):
         from core.training.ops import (
             sd_sdxl_ops, zimage_ops, anima_ops, lens_ops, ideogram4_ops,
             minit2i_ops, krea2_ops, qwen_image_21_ops, flux2_ops, ltx2_ops, acestep_ops,
-            minimax_h3_ops, sensenova_ops, sensenova_sdxl_chimera_ops, yue2_ops,
+            minimax_h3_ops, sensenova_ops, yue2_ops,
         )
         if self.is_iris_3b:
             from core.training.ops import iris_3b_ops
@@ -3354,8 +3345,6 @@ class BaseTrainer(ABC):
             yue2_ops.load_components(self)
         elif self.is_sensenova:
             sensenova_ops.load_components(self)
-        elif self.is_sensenova_sdxl_chimera:
-            sensenova_sdxl_chimera_ops.load_components(self)
         elif self.is_ltx2:
             ltx2_ops.load_components(self)
         elif self.is_minimax_h3:
@@ -4490,7 +4479,6 @@ class BaseTrainer(ABC):
         self.is_minimax_h3 = (model_type == "minimax_h3")
         self.is_acestep = (model_type == "acestep")
         self.is_sensenova = (model_type == "sensenova")
-        self.is_sensenova_sdxl_chimera = (model_type == "sensenova_sdxl_chimera")
         self.is_yue2 = (model_type == "yue2")
         self.is_sdxl = False
 
@@ -4556,13 +4544,6 @@ class BaseTrainer(ABC):
             from core.training.ops import sensenova_ops
             sensenova_ops.load_components(self)
             print(f"{self.log_prefix} SenseNova checkpoint loaded successfully as base model")
-            return
-
-        if self.is_sensenova_sdxl_chimera:
-            self.model_path = checkpoint_path
-            from core.training.ops import sensenova_sdxl_chimera_ops
-            sensenova_sdxl_chimera_ops.load_components(self)
-            print(f"{self.log_prefix} Chimera checkpoint loaded successfully as base model")
             return
 
         if self.is_flux2:
@@ -9363,8 +9344,8 @@ class BaseTrainer(ABC):
         elif resident_fused_backward_eligible(self, optimizer_type):
             # The hooks have no block-swap dependency; the setup above sits
             # inside `blocks_to_swap > 0` only because that is the one place
-            # most architectures need them. Resident SenseNova and Chimera
-            # full fine-tunes use the same per-parameter update seam.
+            # most architectures need them. Resident SenseNova full
+            # fine-tunes use the same per-parameter update seam.
             self._setup_fused_backward_pass(optimizer_type)
 
         if (getattr(self, "is_sensenova", False) and is_full_finetune(self)
@@ -10489,10 +10470,6 @@ class BaseTrainer(ABC):
                 requires_grad=requires_grad,
                 reference_image_paths=reference_image_paths,
             ), None
-        elif self.is_sensenova_sdxl_chimera:
-            return self.arch.encode_prompt(
-                self, caption, requires_grad=requires_grad
-            )
         elif self.is_moss_image:
             return self.arch.encode_prompt(self,caption,requires_grad=requires_grad)
         elif self.is_lens:
@@ -12996,22 +12973,6 @@ class BaseTrainer(ABC):
                 cfg_drop_mask=cfg_drop_mask,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
-        elif self.is_sensenova_sdxl_chimera:
-            from core.training.arch.base_arch import TrainStepContext
-            ctx = TrainStepContext(
-                latents=mnt_latents,
-                text_embeddings=mnt_text_embeddings,
-                attention_mask=mnt_attention_mask,
-                time_ids=mnt_time_ids,
-                timesteps=timesteps,
-                cfg_drop_mask=cfg_drop_mask,
-                debug_save_path=debug_save_path,
-                debug_captions=batch_captions if debug_save_path else None,
-                debug_reference_image_paths=batch_reference_paths if debug_save_path else None,
-                profile_vram=self.debug_vram,
-                repa_pixels=mnt_repa_pixels,
-            )
-            loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_zimage:
             # P6b: route via the arch handler (registry dispatch). The kwargs
             # bundle is frozen into TrainStepContext; the handler unpacks it into
@@ -13330,9 +13291,6 @@ class BaseTrainer(ABC):
             # emergency save.
             if self.is_sensenova and hasattr(self, "_pending_sensenova_debug_previews"):
                 delattr(self, "_pending_sensenova_debug_previews")
-            if self.is_sensenova_sdxl_chimera and hasattr(
-                    self, "_pending_chimera_debug_previews"):
-                delattr(self, "_pending_chimera_debug_previews")
             if self.is_qwen_image_21 and hasattr(self, "_pending_qwen_debug_previews"):
                 delattr(self, "_pending_qwen_debug_previews")
             if self.is_anima and hasattr(self, "_pending_anima_debug_previews"):
@@ -13374,17 +13332,6 @@ class BaseTrainer(ABC):
                 from core.training.ops.sensenova_ops import flush_pending_pixel_debug
 
                 flush_pending_pixel_debug(self)
-            except Exception as debug_error:
-                if isinstance(debug_error, DebugDecodeRestorationError):
-                    raise
-                print(f"{self.log_prefix} [debug_latents] VAE decode failed: {debug_error}")
-        elif self.is_sensenova_sdxl_chimera:
-            try:
-                from core.training.ops.sensenova_sdxl_chimera_ops import (
-                    flush_pending_debug_previews,
-                )
-
-                flush_pending_debug_previews(self)
             except Exception as debug_error:
                 if isinstance(debug_error, DebugDecodeRestorationError):
                     raise
@@ -14496,7 +14443,6 @@ class BaseTrainer(ABC):
         sensenova_img_cfg_scale: float = _TRAINING_DEFAULTS["sensenova_sample_img_cfg_scale"],
         sensenova_cfg_norm: str = _TRAINING_DEFAULTS["sensenova_sample_cfg_norm"],
         step_progress_callback: Optional[Callable[[int, int], None]] = None,
-        cfg_probe_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> Optional[Image.Image]:
         """Route a sample request to the correct per-architecture helper.
 
@@ -14546,7 +14492,6 @@ class BaseTrainer(ABC):
             sensenova_img_cfg_scale=sensenova_img_cfg_scale,
             sensenova_cfg_norm=sensenova_cfg_norm,
             step_progress_callback=step_progress_callback,
-            cfg_probe_callback=cfg_probe_callback,
         )
         return self.arch.sample(self, sample_ctx)
 
@@ -14794,8 +14739,7 @@ class BaseTrainer(ABC):
 
     def _record_on_demand_sample_result(
         self, request_id: str, *, step: int, files: List[str],
-        seeds: List[int], error: Optional[str], kind: str = "sample",
-        cfg_probe: Optional[Dict[str, Any]] = None,
+        seeds: List[int], error: Optional[str],
     ) -> None:
         arch_name = getattr(getattr(self, "arch", None), "name", None)
         note = sample_rpc.blank_on_failure_note(arch_name)
@@ -14807,8 +14751,6 @@ class BaseTrainer(ABC):
                 "seeds": list(seeds),
                 "run_id": self.run_id,
                 "architecture": arch_name,
-                "kind": kind,
-                "cfg_probe": cfg_probe,
                 "error": error,
                 "notes": [note] if note else [],
             })
@@ -16970,7 +16912,7 @@ class BaseTrainer(ABC):
         self._resume_plan_signature_data = None
         self._resume_dataset_manifest = None
         if resume_dataset_change_policy == "rebase_remaining":
-            if (self.is_sensenova or self.is_sensenova_sdxl_chimera or
+            if (self.is_sensenova or
                     self._temporal_spec() is not None or
                     self.is_acestep or self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"]) or
                     self.config.get("res_curriculum_enable")):
@@ -17139,12 +17081,6 @@ class BaseTrainer(ABC):
                     or bool(getattr(self, "sdxl_te_train_encoder", False)):
                 text_encoder_trainable = True
                 print(f"{self.log_prefix}   Custom TE adapters trainable -> recompute embeddings each step")
-
-        if getattr(self, "is_sensenova_sdxl_chimera", False) and any(
-            parameter.requires_grad for parameter in self.condition_bridge.parameters()
-        ):
-            text_encoder_trainable = True
-            print(f"{self.log_prefix}   Chimera bridge trainable -> recompute conditioning each step")
 
         if self.is_moss_image and train_vision_encoder:
             text_encoder_trainable=True
@@ -18661,7 +18597,8 @@ class BaseTrainer(ABC):
         _adaptive_cfg = dict((timestep_sampling_config or {}).get("adaptive") or {})
         if str(_adaptive_cfg.get("mode", "off")).lower() != "off":
             from .adaptive_timestep import (
-                AdaptiveTimestepSampler, validate_adaptive_timestep_config,
+                AdaptiveTimestepSampler, adaptive_timestep_unsupported_reason,
+                validate_adaptive_timestep_config,
             )
 
             _adaptive_cfg = validate_adaptive_timestep_config(_adaptive_cfg)
@@ -18671,67 +18608,13 @@ class BaseTrainer(ABC):
             if self.is_minimax_h3:
                 raise ValueError(
                     "timestep_sampling.adaptive does not support MiniMax-H3's coupled streams")
-            if not self.is_sensenova_sdxl_chimera:
-                raise ValueError(
-                    "timestep_sampling.adaptive currently supports SenseNova SDXL "
-                    "Chimera flow-velocity training only")
-            adaptive_prediction_type = "flow_velocity"
-            adaptive_latent_moment = None
-            adaptive_resume_state = getattr(
-                self, "_resume_adaptive_timestep", None
-            )
-            if self.is_sensenova_sdxl_chimera and str(
-                self.config.get("chimera_flow_version", "v1")
-            ) == "v2":
-                adaptive_prediction_type = (
-                    "endpoint_observable_velocity"
-                    if self.config.get("chimera_v2_parameterization") == "direct_velocity"
-                    else "endpoint_observable_residual"
-                )
-                adaptive_latent_moment = float(
-                    self.config["chimera_v2_latent_centered_second_moment"]
-                )
-                if adaptive_resume_state and (
-                    adaptive_resume_state.get("prediction_type")
-                    != adaptive_prediction_type
-                    or adaptive_resume_state.get("latent_centered_second_moment")
-                    != adaptive_latent_moment
-                ):
-                    print(
-                        f"{self.log_prefix} Resetting adaptive timestep controller: "
-                        "Chimera prediction/path contract changed on resume"
-                    )
-                    adaptive_resume_state = None
-            elif self.is_sensenova_sdxl_chimera and str(
-                self.config.get("chimera_flow_version", "v1")
-            ) == "v3":
-                if str(_adaptive_cfg.get("mode", "off")).lower() not in {
-                    "off", "observe"
-                }:
-                    raise ValueError(
-                        "Chimera v3 adaptive timestep is observation-only until "
-                        "its noise-end variance floor is calibrated"
-                    )
-                adaptive_prediction_type = "polar_tangent_flow"
-                adaptive_latent_moment = float(
-                    self.config["chimera_v3_latent_centered_second_moment"]
-                )
-                if adaptive_resume_state and (
-                    adaptive_resume_state.get("prediction_type")
-                    != adaptive_prediction_type
-                    or adaptive_resume_state.get("latent_centered_second_moment")
-                    != adaptive_latent_moment
-                ):
-                    print(
-                        f"{self.log_prefix} Resetting adaptive timestep controller: "
-                        "Chimera v3 prediction/path contract changed on resume"
-                    )
-                    adaptive_resume_state = None
+            _adaptive_refusal = adaptive_timestep_unsupported_reason(self.arch.name)
+            if _adaptive_refusal is not None:
+                raise ValueError(f"timestep_sampling.{_adaptive_refusal}")
             timestep_sampler = AdaptiveTimestepSampler(
                 timestep_sampler, _adaptive_cfg, convention=_convention,
-                prediction_type=adaptive_prediction_type,
-                latent_centered_second_moment=adaptive_latent_moment,
-                resume_state=adaptive_resume_state,
+                prediction_type="flow_velocity",
+                resume_state=getattr(self, "_resume_adaptive_timestep", None),
             )
             if timestep_sampler.rebased_on_load:
                 print(
@@ -19956,41 +19839,6 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} cpu_prefetch worker engaged "
                           f"(TE pinned on CPU; main model on GPU)")
 
-                chimera_prefix_prefetcher = None
-                if (
-                    self.is_sensenova_sdxl_chimera
-                    and bool(self.config.get("chimera_prefix_prefetch", True))
-                    and text_encoding_mode == "onthefly_gpu"
-                ):
-                    from core.training.chimera_prefix_prefetch import (
-                        ChimeraPrefixPrefetcher,
-                    )
-
-                    prefetch_mode = self.config.get(
-                        "chimera_prefix_prefetch_device", "auto"
-                    )
-                    reserve_bytes = 0
-                    if str(prefetch_mode).strip().lower() == "auto":
-                        for module in (self.unet, self.chimera_understanding):
-                            for tensor in (*module.parameters(), *module.buffers()):
-                                if tensor.device.type != "cuda":
-                                    reserve_bytes += tensor.numel() * tensor.element_size()
-                    prefetch_device = ChimeraPrefixPrefetcher.resolve_device(
-                        prefetch_mode,
-                        min_free_gb=10.0 + reserve_bytes / 1024**3,
-                    )
-                    chimera_prefix_prefetcher = ChimeraPrefixPrefetcher(
-                        transformer=self.chimera_understanding,
-                        tokenizer=self.tokenizer,
-                        selected_layers=tuple(self.condition_bridge.config.selected_layers),
-                        batches=list(batches),
-                        device=prefetch_device,
-                        depth=int(self.config.get("chimera_prefix_prefetch_depth", 1) or 1),
-                        log_prefix=f"{self.log_prefix} [chimera-prefix-prefetch]",
-                    )
-                    self.chimera_prefix_prefetcher = chimera_prefix_prefetcher
-                    chimera_prefix_prefetcher.start()
-
                 from core.training.optimizer_residency import initial_prefill_residency
                 with initial_prefill_residency(self,
                         text=swap_buffer is not None and text_encoding_mode == "swap_onthefly",
@@ -20395,7 +20243,7 @@ class BaseTrainer(ABC):
                     and bucket_manager is not None and self.crop_planner is None
                     and text_encoding_mode == "swap_onthefly" and swap_buffer is not None
                     and latent_encoding_mode == "swap_onthefly" and latent_swap_buffer is not None
-                    and te_prefetcher is None and chimera_prefix_prefetcher is None
+                    and te_prefetcher is None
                     and len(batches) == len(concept_plan.batches) - _live_offset0
                     and all(a is b for a, b in zip(batches, concept_plan.batches[_live_offset0:])))
                 if getattr(self, "_injection_runner", None) is None:
@@ -20406,7 +20254,6 @@ class BaseTrainer(ABC):
                         if (_moss_online_concept or bucket_manager is None or self.crop_planner is not None
                             or gradient_accumulation_steps != 1 or text_encoding_mode not in ENCODING_MODES
                             or latent_encoding_mode not in ENCODING_MODES or te_prefetcher is not None
-                            or chimera_prefix_prefetcher is not None
                             or getattr(self, "is_ming_image_01", False)) else None)
                     # Vacancies are filled within the batches the next encoder refill covers.
                     _injection_lookahead = min(
@@ -20426,14 +20273,6 @@ class BaseTrainer(ABC):
                         int(batch_idx) + int(getattr(self, "_epoch_batch_offset", 0) or 0)
                         - self._injection_runner.inserted_through(batch_idx - 1)
                     )
-                    if chimera_prefix_prefetcher is not None:
-                        chimera_prefix_prefetcher.activate_batch(batch_idx)
-                    if self.is_sensenova_sdxl_chimera:
-                        from core.training.ops.sensenova_sdxl_chimera_ops import (
-                            sync_training_stage,
-                        )
-
-                        sync_training_stage(self, global_step)
                     # Drop any partial count a batch that never finished its
                     # backward left behind. The counters that matter are armed
                     # per backward, in _reset_fused_group_counters.
@@ -20847,8 +20686,7 @@ class BaseTrainer(ABC):
                     # target_h,target_w) for time_ids, parallel to latents_list.
                     micro_cond_list = []
                     _sdxl_microcond_active = (
-                        self.is_sdxl or self.is_sensenova_sdxl_chimera
-                    ) and bool(self.config.get("sdxl_micro_conditioning", True))
+                        self.is_sdxl and bool(self.config.get("sdxl_micro_conditioning", True)))
                     self._last_micro_cond = None
 
                     # A trainable TE at MNT>1 re-encodes every caption once per MNT
@@ -21692,8 +21530,6 @@ class BaseTrainer(ABC):
                         # collate into one dict carried through attention_mask
                         # (train_step_acestep reads it).
                         attention_mask = self.arch.collate_aux(self, auxiliary_data_list)
-                    elif self.is_sensenova_sdxl_chimera:
-                        attention_mask = self.arch.collate_aux(self, auxiliary_data_list)
                     elif self.is_sdxl and any(aux is not None for aux in auxiliary_data_list):
                         pooled_embeddings = torch.cat([aux for aux in auxiliary_data_list if aux is not None], dim=0)
 
@@ -21834,12 +21670,6 @@ class BaseTrainer(ABC):
                     _exposure_images_pending = True
 
                     for mnt_idx in range(multi_noise_timesteps):
-                        if self.is_sensenova_sdxl_chimera:
-                            from core.training.ops.sensenova_sdxl_chimera_ops import (
-                                sync_training_stage,
-                            )
-
-                            sync_training_stage(self, global_step)
                         _sensenova_task_step_started = (
                             (_sensenova_task_batch_started
                              if mnt_idx == 0 else time.perf_counter())
@@ -22048,11 +21878,6 @@ class BaseTrainer(ABC):
                             elif self.is_acestep:
                                 # ACE-Step: per-item dict → one collated aux dict.
                                 mnt_attention_mask = self.arch.collate_aux(self, mnt_auxiliary_data_list)
-                                mnt_pooled_embeddings = None
-                            elif self.is_sensenova_sdxl_chimera:
-                                mnt_attention_mask = self.arch.collate_aux(
-                                    self, mnt_auxiliary_data_list
-                                )
                                 mnt_pooled_embeddings = None
                             elif self.is_sdxl and any(aux is not None for aux in mnt_auxiliary_data_list):
                                 mnt_pooled_embeddings = torch.cat([aux for aux in mnt_auxiliary_data_list if aux is not None], dim=0)
@@ -22386,23 +22211,17 @@ class BaseTrainer(ABC):
                                 raise
 
                         # Text-only SenseNova steps have no diffusion timestep and
-                        # must not enter these bins. Chimera supplies an exact loss
-                        # for every item, including OOM micro-batch recovery.
+                        # must not enter these bins. A supported train step supplies
+                        # an exact loss for every item, including OOM micro-batch recovery.
                         _adaptive = getattr(self, "_adaptive_timestep", None)
                         if (_adaptive is not None and not cuda_error_skip
                                 and not _sensenova_text_batch_active):
                             _loss_chunks = getattr(
                                 self, "_adaptive_prediction_loss_chunks", [])
                             if not _loss_chunks:
-                                from core.training.ops.sensenova_sdxl_chimera_ops import (
-                                    training_stage,
-                                )
-
-                                if training_stage(self) != "bridge_align":
-                                    raise RuntimeError(
-                                        "adaptive timestep received no per-item Chimera losses")
-                            else:
-                                _adaptive.observe(timesteps, torch.cat(_loss_chunks))
+                                raise RuntimeError(
+                                    "adaptive timestep received no per-item losses")
+                            _adaptive.observe(timesteps, torch.cat(_loss_chunks))
 
                         # If the recovery couldn't fit even one sample, record this
                         # resolution bucket so the next epoch's re-bucketing drops it
@@ -23128,24 +22947,6 @@ class BaseTrainer(ABC):
                         on_demand_files: List[str] = []
                         on_demand_seeds: List[int] = []
                         on_demand_error: Optional[str] = None
-                        on_demand_kind = str(
-                            (on_demand_request or {}).get("kind", "sample")
-                        )
-                        cfg_probe_payload: Optional[Dict[str, Any]] = None
-                        if on_demand_id is not None and on_demand_kind == "cfg_probe":
-                            cfg_probe_payload = {
-                                "settings": {
-                                    "cfg_scale": float(sample_guidance_scale),
-                                    "cfg_norm": str(sensenova_sample_cfg_norm),
-                                    "cfg_schedule_type": str(sample_cfg_schedule_type),
-                                    "cfg_schedule_min": float(sample_cfg_schedule_min),
-                                    "cfg_schedule_max": sample_cfg_schedule_max,
-                                    "cfg_schedule_power": float(sample_cfg_schedule_power),
-                                    "timestep_shift": float(sensenova_sample_timestep_shift),
-                                    "steps": int(sample_steps),
-                                },
-                                "samples": [],
-                            }
 
                         try:
                             for sample_idx, prompt_config in enumerate(self._sample_prompts):
@@ -23193,11 +22994,6 @@ class BaseTrainer(ABC):
                                 _arch_wires_progress = getattr(getattr(self, "arch", None), "wires_sample_step_progress", False)
                                 if _arch_wires_progress and training_feature_unsupported_reason(_arch_name, "training_samples") is None:
                                     emit_start()
-                                cfg_probe_records: List[Dict[str, Any]] = []
-                                cfg_probe_callback = (
-                                    cfg_probe_records.append
-                                    if cfg_probe_payload is not None else None
-                                )
                                 sample = self._dispatch_sample(
                                     positive,
                                     width=sample_width,
@@ -23233,15 +23029,7 @@ class BaseTrainer(ABC):
                                     sensenova_img_cfg_scale=sensenova_sample_img_cfg_scale,
                                     sensenova_cfg_norm=sensenova_sample_cfg_norm,
                                     step_progress_callback=step_progress_cb,
-                                    cfg_probe_callback=cfg_probe_callback,
                                 )
-                                if cfg_probe_payload is not None:
-                                    cfg_probe_payload["samples"].append({
-                                        "sample_index": int(sample_idx),
-                                        "seed": int(actual_seed),
-                                        "summary": sample_rpc.summarize_cfg_probe(cfg_probe_records),
-                                        "steps": cfg_probe_records,
-                                    })
                                 # None => architecture can't sample yet; skip this prompt.
                                 if sample is None:
                                     on_demand_error = (
@@ -23331,8 +23119,7 @@ class BaseTrainer(ABC):
                             if on_demand_id is not None:
                                 self._record_on_demand_sample_result(
                                     on_demand_id, step=sample_step, files=on_demand_files,
-                                    seeds=on_demand_seeds, error=on_demand_error,
-                                    kind=on_demand_kind, cfg_probe=cfg_probe_payload)
+                                    seeds=on_demand_seeds, error=on_demand_error)
 
                         torch.cuda.empty_cache()
 
@@ -23368,9 +23155,6 @@ class BaseTrainer(ABC):
                         # and would exit here rather than through the epoch-exhaustion
                         # path below.
                         self._assert_trained_something()
-                        if chimera_prefix_prefetcher is not None:
-                            chimera_prefix_prefetcher.stop()
-                            self.chimera_prefix_prefetcher = None
                         self._final_save_on_completion(
                             step=global_step,
                             epoch=epoch,
@@ -23397,10 +23181,6 @@ class BaseTrainer(ABC):
                 if te_prefetcher is not None:
                     te_prefetcher.stop()
                     te_prefetcher = None
-                if chimera_prefix_prefetcher is not None:
-                    chimera_prefix_prefetcher.stop()
-                    chimera_prefix_prefetcher = None
-                    self.chimera_prefix_prefetcher = None
 
                 self._report_epoch_skips(epoch, _epoch_skips_before, len(batches))
 
@@ -23433,13 +23213,6 @@ class BaseTrainer(ABC):
             try:
                 if 'te_prefetcher' in locals() and te_prefetcher is not None:
                     te_prefetcher.stop()
-            except Exception:
-                pass
-            try:
-                if ('chimera_prefix_prefetcher' in locals()
-                        and chimera_prefix_prefetcher is not None):
-                    chimera_prefix_prefetcher.stop()
-                    self.chimera_prefix_prefetcher = None
             except Exception:
                 pass
             try:
@@ -23540,13 +23313,6 @@ class BaseTrainer(ABC):
             try:
                 if 'te_prefetcher' in locals() and te_prefetcher is not None:
                     te_prefetcher.stop()
-            except Exception:
-                pass
-            try:
-                if ('chimera_prefix_prefetcher' in locals()
-                        and chimera_prefix_prefetcher is not None):
-                    chimera_prefix_prefetcher.stop()
-                    self.chimera_prefix_prefetcher = None
             except Exception:
                 pass
             try:

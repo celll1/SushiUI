@@ -75,7 +75,7 @@ from api.param_defaults import (
     IMAGE_GEN_ARCH_OVERLAYS,
     PROMPT_ASSIST_DEFAULTS, QWEN_IMAGE_21_PROMPT_UPSAMPLE_DEFAULTS, MING_IMAGE_01_PROMPT_UPSAMPLE_DEFAULTS,
     MUSIC_PROMPT_ASSIST_DEFAULTS, MUSIC_LYRICS_ASSIST_DEFAULTS,
-    STUDIO_RENDER_DEFAULTS, H3_HYBRID_LOAD_DEFAULTS, CHIMERA_INITIALIZE_DEFAULTS,
+    STUDIO_RENDER_DEFAULTS, H3_HYBRID_LOAD_DEFAULTS,
     LORA_ITEM_DEFAULTS,
     VIDEO_CHAIN_DEFAULTS,
     VIDEO_CHAIN_PROVENANCE_DEFAULTS,
@@ -586,7 +586,7 @@ class GenerationParams(BaseModel):
     # SenseNova U1.5 second CFG scale for reference-image editing (active only
     # with ref_images); every other architecture ignores it.
     img_cfg_scale: float = GENERATION_DEFAULTS["img_cfg_scale"]
-    # SenseNova/Chimera CFG-overshoot clamp; every other architecture ignores it.
+    # SenseNova CFG-overshoot clamp; every other architecture ignores it.
     cfg_norm: str = GENERATION_DEFAULTS["cfg_norm"]
     # SenseNova U1.5 per-phase weight-half CPU eviction; every other
     # architecture ignores it.
@@ -1221,13 +1221,10 @@ async def generate_img2txt(
 ):
     """Generate caption/tag/custom text through SenseNova's understanding path."""
     current_info = pipeline_manager.current_model_info or {}
-    if current_info.get("type") not in {"sensenova", "sensenova_sdxl_chimera"} or not (
-        pipeline_manager.is_sensenova_model
-        or pipeline_manager.is_sensenova_sdxl_chimera_model
-    ):
+    if current_info.get("type") != "sensenova" or not pipeline_manager.is_sensenova_model:
         raise HTTPException(
             status_code=409,
-            detail="Load a SenseNova or SenseNova SDXL Chimera model before calling /generate/img2txt.",
+            detail="Load a SenseNova model before calling /generate/img2txt.",
         )
     if len(images) != 1:
         raise HTTPException(
@@ -1250,11 +1247,6 @@ async def generate_img2txt(
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     parsed_loras = await parse_lora_items(loras)
-    if current_info.get("type") == "sensenova_sdxl_chimera" and parsed_loras:
-        raise HTTPException(
-            status_code=422,
-            detail="SenseNova SDXL Chimera img2txt does not support LoRA adapters",
-        )
 
     # Bound compressed bytes and decoded pixels before model residency or a GPU
     # slot. The upstream visual preprocessor later caps its own working image at
@@ -1313,10 +1305,7 @@ async def generate_img2txt(
             # Loading another architecture while the upload is decoded must not
             # turn a capability error into an internal pipeline failure.
             current_info = pipeline_manager.current_model_info or {}
-            if current_info.get("type") not in {"sensenova", "sensenova_sdxl_chimera"} or not (
-                pipeline_manager.is_sensenova_model
-                or pipeline_manager.is_sensenova_sdxl_chimera_model
-            ):
+            if current_info.get("type") != "sensenova" or not pipeline_manager.is_sensenova_model:
                 raise HTTPException(
                     status_code=409,
                     detail="The loaded model changed before img2txt could start.",
@@ -1380,9 +1369,9 @@ async def generate_txt2img(
     # openapi schema keeps documenting the base values (20 / 7.0).
     steps: Optional[int] = Form(None),
     cfg_scale: Optional[float] = Form(None),
-    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),  # Anima/SenseNova/Chimera flow-matching time-shift
+    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),  # Anima/SenseNova flow-matching time-shift
     img_cfg_scale: float = Form(GENERATION_DEFAULTS["img_cfg_scale"]),  # SenseNova U1.5 reference-image editing second CFG scale; other archs ignore it
-    cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
+    cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
     anima_cfg_batch: bool = Form(GENERATION_DEFAULTS["anima_cfg_batch"]),
@@ -2455,9 +2444,9 @@ async def generate_img2img(
     # `model_fields_set`). Filled from `image_defaults_for_arch` below.
     steps: Optional[int] = Form(None),
     cfg_scale: Optional[float] = Form(None),
-    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),  # Anima/SenseNova/Chimera flow-matching time-shift
+    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),  # Anima/SenseNova flow-matching time-shift
     img_cfg_scale: float = Form(GENERATION_DEFAULTS["img_cfg_scale"]),  # SenseNova U1.5 reference-image editing second CFG scale; other archs ignore it
-    cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
+    cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
     anima_cfg_batch: bool = Form(GENERATION_DEFAULTS["anima_cfg_batch"]),
@@ -8002,9 +7991,9 @@ async def generate_inpaint(
     # `model_fields_set`). Filled from `image_defaults_for_arch` below.
     steps: Optional[int] = Form(None),
     cfg_scale: Optional[float] = Form(None),
-    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),  # Anima/SenseNova/Chimera flow-matching time-shift
+    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),  # Anima/SenseNova flow-matching time-shift
     img_cfg_scale: float = Form(GENERATION_DEFAULTS["img_cfg_scale"]),  # SenseNova U1.5 reference-image editing second CFG scale; other archs ignore it
-    cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
+    cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
     anima_cfg_batch: bool = Form(GENERATION_DEFAULTS["anima_cfg_batch"]),
@@ -10351,142 +10340,6 @@ class CreateScratchMiniT2IRequest(BaseModel):
     vae_type: str = "sdxl"     # "sdxl" | "flux1" | "none" (none = pixel-space)
     name: str                  # output directory name
     target_dir: Optional[str] = None  # parent dir; default = first configured models dir
-
-
-class InitializeSenseNovaSDXLChimeraRequest(BaseModel):
-    output_name: str
-    target_dir: Optional[str] = None
-    understanding_source: str
-    sdxl_source: str
-    chimera_warmstart_source: Optional[str] = CHIMERA_INITIALIZE_DEFAULTS[
-        "chimera_warmstart_source"
-    ]
-    flow_version: Literal["v1", "v2", "v3", "v4"] = CHIMERA_INITIALIZE_DEFAULTS[
-        "flow_version"
-    ]
-    latent_mean: Optional[List[float]] = CHIMERA_INITIALIZE_DEFAULTS["latent_mean"]
-    latent_centered_second_moment: Optional[float] = Field(
-        default=CHIMERA_INITIALIZE_DEFAULTS["latent_centered_second_moment"], gt=0
-    )
-    angular_schedule: Literal[
-        "terminal_flat_cubic_v1", "confidence_gated_beta_3_2_v1"
-    ] = CHIMERA_INITIALIZE_DEFAULTS["angular_schedule"]
-    angular_endpoint_slope: float = Field(
-        default=CHIMERA_INITIALIZE_DEFAULTS["angular_endpoint_slope"], ge=0, le=2
-    )
-    unet_initialization: Literal["scratch", "sdxl_transplant"] = (
-        CHIMERA_INITIALIZE_DEFAULTS["unet_initialization"]
-    )
-    initialization_seed: int = CHIMERA_INITIALIZE_DEFAULTS["initialization_seed"]
-
-    @field_validator("latent_mean")
-    @classmethod
-    def _latent_mean_has_four_channels(cls, value):
-        if value is not None and len(value) != 4:
-            raise ValueError("latent_mean must contain four values")
-        return value
-
-
-@router.post("/models/sensenova-sdxl-chimera/initialize")
-async def initialize_sensenova_sdxl_chimera_endpoint(
-    request: InitializeSenseNovaSDXLChimeraRequest,
-    db: Session = Depends(get_gallery_db),
-):
-    """Build a complete Chimera artifact under the configured model root."""
-    from core.models.sensenova_sdxl_chimera.builder import (
-        initialize_chimera_from_paths,
-        initialize_chimera_v3_warmstart_atomically,
-        initialize_chimera_v4_warmstart_atomically,
-    )
-    from core.models.sensenova_sdxl_chimera.artifact import prediction_contract
-    from core.models.sensenova_sdxl_chimera.flow import (
-        FLOW_V2_PREDICTION,
-        FLOW_V3_PREDICTION,
-        FLOW_V4_PREDICTION,
-    )
-
-    settings_record = db.query(UserSettings).first()
-    additional = settings_record.model_dirs if settings_record else []
-    allowed = [settings.models_dir] + list(additional)
-    model_root = request.target_dir or settings.models_dir
-    if model_root not in allowed:
-        raise HTTPException(
-            status_code=400,
-            detail=f"target_dir must be one of the configured model dirs: {allowed}",
-        )
-    if request.flow_version == "v1":
-        prediction = prediction_contract()
-    else:
-        prediction_type = (
-            FLOW_V4_PREDICTION
-            if request.flow_version == "v4"
-            else FLOW_V3_PREDICTION
-            if request.flow_version == "v3"
-            else FLOW_V2_PREDICTION
-        )
-        prediction = prediction_contract(
-            prediction_type,
-            latent_mean=request.latent_mean,
-            latent_centered_second_moment=request.latent_centered_second_moment,
-            angular_schedule=request.angular_schedule,
-            angular_endpoint_slope=request.angular_endpoint_slope,
-        )
-    if request.chimera_warmstart_source and request.flow_version not in {"v3", "v4"}:
-        raise HTTPException(
-            status_code=400,
-            detail="chimera_warmstart_source is valid only for flow_version='v3' or 'v4'",
-        )
-
-    try:
-        loop = asyncio.get_running_loop()
-        if request.chimera_warmstart_source:
-            warmstart_builder = (
-                initialize_chimera_v4_warmstart_atomically
-                if request.flow_version == "v4"
-                else initialize_chimera_v3_warmstart_atomically
-            )
-            result = await loop.run_in_executor(
-                executor,
-                lambda: warmstart_builder(
-                    model_root,
-                    request.output_name,
-                    source_directory=request.chimera_warmstart_source,
-                    prediction=prediction,
-                    initialization_seed=request.initialization_seed,
-                ),
-            )
-        else:
-            result = await loop.run_in_executor(
-                executor,
-                lambda: initialize_chimera_from_paths(
-                    model_root,
-                    request.output_name,
-                    understanding_source=request.understanding_source,
-                    sdxl_source=request.sdxl_source,
-                    unet_initialization=request.unet_initialization,
-                    initialization_seed=request.initialization_seed,
-                    prediction=prediction,
-                ),
-            )
-    except (FileNotFoundError, FileExistsError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to initialize Chimera: {exc}") from exc
-
-    global _models_cache
-    _models_cache = None
-    manifest = result["manifest"]
-    return {
-        "status": "success",
-        "path": result["directory"],
-        "output_name": request.output_name,
-        "model_type": manifest["model_type"],
-        "format_version": manifest["format_version"],
-        "prediction_type": manifest["prediction"]["type"],
-        "unet_initialization": manifest["unet"]["initialization"],
-        "unet_parameter_count": manifest["unet"]["parameter_count"],
-        "bridge_state": manifest["conditioning"]["bridge_state"],
-    }
 
 
 @router.post("/models/minit2i/create-scratch")
@@ -16488,63 +16341,12 @@ class TrainingRunCreateRequest(BaseModel):
         "understanding_vision", "understanding_decoder", "understanding_norms", "shared",
         "generation_decoder", "generation_norms", "generation_flow",
     ]] = Field(default_factory=lambda: list(TRAINING_DEFAULTS["sensenova_train_scopes"]))
-    chimera_training_stage: Literal["bridge_align", "unet", "joint"] = (
-        TRAINING_DEFAULTS["chimera_training_stage"]
-    )
-    chimera_flow_version: Literal["auto", "v1", "v2", "v3", "v4"] = TRAINING_DEFAULTS[
-        "chimera_flow_version"
-    ]
-    chimera_v2_parameterization: Literal[
-        "auto", "analytic_residual", "direct_velocity"
-    ] = TRAINING_DEFAULTS["chimera_v2_parameterization"]
-    chimera_v2_latent_mean: Optional[List[float]] = TRAINING_DEFAULTS[
-        "chimera_v2_latent_mean"
-    ]
-    chimera_v2_latent_centered_second_moment: Optional[float] = Field(
-        default=TRAINING_DEFAULTS["chimera_v2_latent_centered_second_moment"], gt=0
-    )
-    chimera_v2_calibration: Optional[Dict[str, Any]] = TRAINING_DEFAULTS[
-        "chimera_v2_calibration"
-    ]
-    chimera_bridge_align_steps: int = Field(
-        default=TRAINING_DEFAULTS["chimera_bridge_align_steps"], ge=0
-    )
-    chimera_allow_unaligned_scratch: bool = TRAINING_DEFAULTS[
-        "chimera_allow_unaligned_scratch"
-    ]
-    chimera_conditioning_cache: bool = TRAINING_DEFAULTS["chimera_conditioning_cache"]
-    chimera_prefix_prefetch: bool = TRAINING_DEFAULTS["chimera_prefix_prefetch"]
-    chimera_prefix_prefetch_device: Literal["auto", "cpu", "cuda"] = (
-        TRAINING_DEFAULTS["chimera_prefix_prefetch_device"]
-    )
-    chimera_prefix_prefetch_depth: int = Field(
-        default=TRAINING_DEFAULTS["chimera_prefix_prefetch_depth"], ge=1, le=4
-    )
-    chimera_bridge_lr: Optional[float] = Field(
-        default=TRAINING_DEFAULTS["chimera_bridge_lr"], ge=0
-    )
-    chimera_context_dropout: float = Field(
-        default=TRAINING_DEFAULTS["chimera_context_dropout"], ge=0, le=1
-    )
-    chimera_clip_hidden_weight: Optional[float] = Field(
-        default=TRAINING_DEFAULTS["chimera_clip_hidden_weight"], ge=0
-    )
-    chimera_clip_pooled_weight: Optional[float] = Field(
-        default=TRAINING_DEFAULTS["chimera_clip_pooled_weight"], ge=0
-    )
 
     @field_validator("sensenova_train_scopes")
     @classmethod
     def _unique_sensenova_train_scopes(cls, value):
         if len(value) != len(set(value)):
             raise ValueError("sensenova_train_scopes must not contain duplicates")
-        return value
-
-    @field_validator("chimera_v2_latent_mean")
-    @classmethod
-    def _chimera_v2_mean_has_four_channels(cls, value):
-        if value is not None and len(value) != 4:
-            raise ValueError("chimera_v2_latent_mean must contain four values")
         return value
     block_swap_h2d_only: bool = TRAINING_DEFAULTS["block_swap_h2d_only"]  # FLUX.2 LoRA: H2D-only swap (no device->host of frozen base)
     block_swap_ring_size: int = TRAINING_DEFAULTS["block_swap_ring_size"]  # GPU weight-buffer ring slots (>=1)
@@ -17196,7 +16998,9 @@ def _check_timestep_sampling(request) -> None:
     from core.training.timestep_sampler import (
         canonicalize_timestep_config, validate_morph_config,
     )
-    from core.training.adaptive_timestep import validate_adaptive_timestep_config
+    from core.training.adaptive_timestep import (
+        adaptive_timestep_unsupported_reason, validate_adaptive_timestep_config,
+    )
 
     try:
         canonicalize_timestep_config(
@@ -17215,9 +17019,9 @@ def _check_timestep_sampling(request) -> None:
 
                 arch = str(ModelLoader.detect_model_type(
                     getattr(request, "base_model_path", "")))
-                if arch != "sensenova_sdxl_chimera":
-                    raise ValueError(
-                        "adaptive currently supports SenseNova SDXL Chimera only")
+                refusal = adaptive_timestep_unsupported_reason(arch)
+                if refusal is not None:
+                    raise ValueError(refusal)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"timestep_sampling: {exc}")
 
@@ -18547,12 +18351,9 @@ def _configured_resume_step(run: TrainingRun, config: dict) -> Optional[int]:
             "vision_encoder", "_ema_step_", "_quarantined_partial_step_step_"
         )):
             continue
-        is_entry = (
-            (candidate.is_dir() and (candidate / "chimera.json").is_file())
-            or (candidate.is_file() and (
-                name.endswith(".safetensors")
-                or name.endswith(".safetensors.index.json")
-            ))
+        is_entry = candidate.is_file() and (
+            name.endswith(".safetensors")
+            or name.endswith(".safetensors.index.json")
         )
         step = _step(candidate) if is_entry else None
         if step is not None:
@@ -20409,41 +20210,6 @@ def _configured_sample_seed(run: "TrainingRun") -> Any:
         return -1
 
 
-def _configured_sample_value(run: "TrainingRun", key: str, default: Any = None) -> Any:
-    """Read one non-prompt value from the run's generated sample section."""
-    if not run.config_yaml:
-        return default
-    try:
-        import yaml as _yaml
-        cfg = _yaml.safe_load(run.config_yaml) or {}
-        process = (cfg.get("config", {}) or {}).get("process") or [{}]
-        return (process[0].get("sample") or {}).get(key, default)
-    except Exception:
-        return default
-
-
-def _training_cfg_probe_support(run: "TrainingRun") -> tuple[Optional[str], Optional[str]]:
-    """Return the architecture and any reason a live CFG probe is unavailable."""
-    arch, unsupported = _training_sample_support(run)
-    if unsupported:
-        return arch, unsupported
-    if arch != "sensenova_sdxl_chimera":
-        return arch, (
-            "per-timestep CFG probes are currently implemented only for "
-            "sensenova_sdxl_chimera"
-        )
-    try:
-        cfg_scale = float(_configured_sample_value(run, "guidance_scale", 1.0))
-    except (TypeError, ValueError):
-        cfg_scale = 1.0
-    if cfg_scale <= 1.0:
-        return arch, (
-            f"the configured training sample guidance_scale is {cfg_scale}; "
-            "a CFG probe requires guidance_scale > 1"
-        )
-    return arch, None
-
-
 class TrainingLiveSampleConfigUpdate(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -20669,59 +20435,6 @@ async def queue_training_sample(
     }
 
 
-@router.post("/training/runs/{run_id}/cfg-probe", status_code=202)
-async def queue_training_cfg_probe(
-    run_id: int,
-    db: Session = Depends(get_training_db),
-):
-    """Queue a scalar-only per-timestep CFG diagnostic on the live Chimera model."""
-    from core.training.training_process import training_process_manager
-    from core.training.training_sample_rpc import (
-        MAX_PENDING_REQUESTS, SampleQueueFullError, list_pending_requests,
-        queue_request, resolve_seed,
-    )
-
-    run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
-    if not run:
-        raise HTTPException(status_code=404, detail="Training run not found")
-
-    _arch, unsupported = _training_cfg_probe_support(run)
-    if unsupported:
-        raise HTTPException(status_code=400,
-                            detail=f"This run cannot execute a CFG probe: {unsupported}")
-
-    proc = training_process_manager.processes.get(int(run_id))
-    if proc is None or not proc.is_running:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Training run {run_id} is not executing; nothing would pick the request up",
-        )
-
-    try:
-        payload = queue_request(
-            proc.output_dir,
-            run_id=int(run_id),
-            seed=resolve_seed(_configured_sample_seed(run)),
-            extra={"kind": "cfg_probe"},
-        )
-    except SampleQueueFullError as e:
-        raise HTTPException(status_code=429, detail=str(e))
-    except OSError as e:
-        raise HTTPException(status_code=500,
-                            detail=f"Could not queue CFG probe request: {e}")
-
-    return {
-        "request_id": payload["request_id"],
-        "run_id": int(run_id),
-        "kind": "cfg_probe",
-        "queued_at": payload["queued_at"],
-        "pending_count": len(list_pending_requests(proc.output_dir, int(run_id))),
-        "max_pending": MAX_PENDING_REQUESTS,
-        "seed": payload["seed"],
-        "poll_url": f"/api/v1/training/runs/{run_id}/cfg-probe-queue",
-    }
-
-
 @router.get("/training/runs/{run_id}/sample-queue")
 async def get_training_sample_queue(
     run_id: int,
@@ -20756,51 +20469,6 @@ async def get_training_sample_queue(
             for r in pending_requests(output_dir, int(run_id))
         ],
         "results": list_results(output_dir, int(run_id)),
-    }
-
-
-@router.get("/training/runs/{run_id}/cfg-probe-queue")
-async def get_training_cfg_probe_queue(
-    run_id: int,
-    db: Session = Depends(get_training_db),
-):
-    """Return pending and recent CFG-probe requests without exposing prompts."""
-    from core.training.training_process import training_process_manager
-    from core.training.training_sample_rpc import (
-        MAX_PENDING_REQUESTS, list_results, pending_requests,
-    )
-
-    run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
-    if not run:
-        raise HTTPException(status_code=404, detail="Training run not found")
-
-    arch, unsupported = _training_cfg_probe_support(run)
-    proc = training_process_manager.processes.get(int(run_id))
-    output_dir = proc.output_dir if proc is not None else run.output_dir
-    pending = [
-        record for record in pending_requests(output_dir, int(run_id))
-        if record.get("kind") == "cfg_probe"
-    ]
-    results = [
-        record for record in list_results(output_dir, int(run_id))
-        if record.get("kind") == "cfg_probe"
-    ]
-    return {
-        "run_id": int(run_id),
-        "is_running": bool(proc is not None and proc.is_running),
-        "architecture": arch,
-        "unsupported_reason": unsupported,
-        "max_pending": MAX_PENDING_REQUESTS,
-        "pending": [
-            {
-                "request_id": record.get("request_id"),
-                "queued_at": record.get("queued_at"),
-                "seed": record.get("seed"),
-                "kind": "cfg_probe",
-            }
-            for record in pending
-        ],
-        "results": results,
     }
 
 

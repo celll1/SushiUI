@@ -10,7 +10,7 @@ from api.image_parameter_scope import IMAGE_PARAMETER_ARCHITECTURES, prune_image
 
 
 @pytest.mark.parametrize('arch', ['anima', 'qwen_image_21', 'ming_image_01', 'moss_image', 'sensenova',
-                                'sensenova_sdxl_chimera', 'sd15', 'sdxl', 'iris_3b'])
+                                'sd15', 'sdxl', 'iris_3b'])
 def test_only_matching_fields_survive_with_values_intact(arch):
     from api.param_defaults import GENERATION_DEFAULTS
     params = dict(GENERATION_DEFAULTS, prompt='a lantern', seed=0, cfg_scale=0., cross_attention_kv_cache=False)

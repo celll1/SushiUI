@@ -115,7 +115,7 @@ def test_debug_manifest_lists_individual_images_and_renders_only_requested_kind(
     latent_file = debug_dir / "latents_t0.4023.pt"
     data = {
         "timestep": 0.40234375,
-        "model_type": "sensenova_sdxl_chimera",
+        "model_type": "sdxl",
         "latents": torch.randn(1, 4, 128, 128),
         "noisy_latents": torch.randn(1, 4, 128, 128),
         "predicted_latent": torch.randn(1, 4, 128, 128),

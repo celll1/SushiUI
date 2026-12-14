@@ -24,7 +24,7 @@ def test_all_generation_architectures_match_the_authoritative_registry_and_trans
     from core.model_loader import ModelType
     expected = set(get_args(ModelType))
     actual = set(IMAGE_ARCHITECTURES) | set(MEDIA_ARCHITECTURES['video']) | set(MEDIA_ARCHITECTURES['audio'])
-    assert actual == expected and len(expected) == 20
+    assert actual == expected and len(expected) == 19
     fixture = json.loads((ROOT/'frontend/tests/fixtures/generation-parameter-architectures.json').read_text())
     assert fixture['policy'] == json.loads(json.dumps(GENERATION_PARAMETER_ARCHITECTURES))
     assert fixture['architectures'] == json.loads(json.dumps(dict(image=IMAGE_ARCHITECTURES, **MEDIA_ARCHITECTURES)))
@@ -50,7 +50,7 @@ def test_feature_ownership_keeps_partial_value_support_and_matches_advertised_ca
             expected = feature not in ARCH_UNSUPPORTED.get(arch, {}) or feature in ARCH_SUPPORTED_VALUES.get(arch, {})
             assert all((arch in policy[key]) == expected for key in fields)
     assert 'moss_image' in policy['text_encoder_quantization']
-    assert policy['timestep_shift'] == ('anima', 'sensenova', 'sensenova_sdxl_chimera')
+    assert policy['timestep_shift'] == ('anima', 'sensenova')
     assert policy['original_size_w'] == ('sdxl',)
 
 

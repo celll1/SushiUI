@@ -110,7 +110,7 @@ def test_shared_noniris_resolution_and_successful_persistence(tmp_path,monkeypat
         assert "attention_impl" not in yaml.safe_load(record.read_text(encoding="utf-8"))["config"]["process"][0]["train"]
         for name in ("sdxl","zimage","flux2","anima","lens","ideogram4","minit2i","iris_3b",
             "krea2","qwen_image_21","ming_image_01","ltx2","minimax_h3","acestep","sensenova",
-            "sensenova_sdxl_chimera","yue2"):
+            "yue2"):
             setattr(self,"is_"+name,False)
     monkeypatch.setattr(BaseTrainer,"_load_model_components",load)
     monkeypatch.setattr(BaseTrainer,"_setup_repa",lambda self:None)

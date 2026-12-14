@@ -50,7 +50,7 @@ Python・plan/caption RNG版と、現在実行している関連関数のcodeを
 
 | 適用箇所 | 所有 | 理由・境界 |
 |---|---|---|
-| Anima、SD1.5/SDXL、Z-Image、Flux2、Lens、Krea2、Qwen2.1、Ideogram4、MiniT2I、SenseNova/Chimera、Ming、Irisの既存concept経路 | 共有`concept_plan_cache.py`とBaseTrainerのbucketあり/なし両経路 | scalar metadataからの派生計画という契約が共通。各モデルの学習・tensor計算は変更しない。全公式モデルのGPU承認ではない |
+| Anima、SD1.5/SDXL、Z-Image、Flux2、Lens、Krea2、Qwen2.1、Ideogram4、MiniT2I、SenseNova、Ming、Irisの既存concept経路 | 共有`concept_plan_cache.py`とBaseTrainerのbucketあり/なし両経路 | scalar metadataからの派生計画という契約が共通。各モデルの学習・tensor計算は変更しない。全公式モデルのGPU承認ではない |
 | 件数preview | 標準BucketManager・cropなし・mode=maxだけ共有 | global RNGを消費するrandom geometry、動的crop、bucketなし、独自selectorは従来どおり計算 |
 | epoch計画 | 準備済みの実geometryを共有キーに含める | geometry準備は省略しないため、そのRNG消費とcrop選択を維持する |
 | replay / multiplier / tail packing | 共有 | exposure・分類group・packing provenanceを保存し、現在のlazy viewへ復元。packing開始位置はキーに含める |

@@ -9,7 +9,7 @@ CSV, same three-tier attribute/config/default resolution, same log suffix --
 and every case asserts the registry answer equals it.
 
 Driven from ``ARCH_REGISTRY`` itself; later additions have explicit selection
-oracles, and Chimera must refuse adapter construction.
+oracles.
 
 No model is loaded: the adapters' ``__init__`` only stores its arguments, so
 both sides are constructed against a stub trainer on CPU.
@@ -257,10 +257,7 @@ class AdapterRegistryParityTest(unittest.TestCase):
     def test_every_registry_arch_is_probed(self):
         """Driven from the registry: a new architecture must be transcribed
         here, or it ships with adapter selection untested."""
-        self.assertEqual(set(PROBES) | {"sensenova_sdxl_chimera"}, set(ARCH_REGISTRY))
-        with self.assertRaises(NotImplementedError):
-            ARCH_REGISTRY["sensenova_sdxl_chimera"]().lora_adapter_plan(
-                _trainer("sensenova_sdxl_chimera"))
+        self.assertEqual(set(PROBES), set(ARCH_REGISTRY))
 
     def test_registry_plan_matches_the_if_chain(self):
         for arch, probes in PROBES.items():
@@ -334,9 +331,7 @@ class AdapterCapabilityTableTest(unittest.TestCase):
     def test_only_the_gated_architectures_enable_the_additive_algebras(self):
         for name in ARCH_REGISTRY:
             with self.subTest(arch=name):
-                if name == "sensenova_sdxl_chimera":
-                    expected = frozenset()
-                elif name in DENSE_DORA_ENABLED:
+                if name in DENSE_DORA_ENABLED:
                     expected = ADDITIVE_LYCORIS_WITH_DORA
                 elif name in LYCORIS_ENABLED:
                     expected = ADDITIVE_LYCORIS

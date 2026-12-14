@@ -53,12 +53,10 @@ test('the full API request surface has a restore path or explicit separate owner
   assert.deepEqual(missing, []);
 });
 
-test('edit restoration and preset transport preserve nondefault Full and Chimera fields', () => {
+test('edit restoration and preset transport preserve nondefault Full fields', () => {
   const incoming = {
     full_finetune_dequantize_int8_base: true, training_export_format: 'int8_convrot', vae_swap_token_policy: 'preserve_nd',
-    chimera_flow_version: 'v2', chimera_v2_parameterization: 'centered',
-    chimera_v2_latent_mean: [0.1, 0.2], chimera_v2_latent_centered_second_moment: [1.1, 1.2],
-    chimera_v2_calibration: { source: 'saved' }, qwen_convrot_training_forward: 'dequant',
+    qwen_convrot_training_forward: 'dequant',
   };
   for (const [key, value] of Object.entries(incoming)) {
     const state = restored(incoming);

@@ -9,7 +9,7 @@ from pathlib import Path
 from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
 
 ModelSource = Literal["safetensors", "diffusers", "huggingface", "gguf"]
-ModelType = Literal["iris_3b", "moss_image", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep", "minimax_h3", "minimax_music3", "sensenova", "sensenova_sdxl_chimera", "yue2"]
+ModelType = Literal["iris_3b", "moss_image", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep", "minimax_h3", "minimax_music3", "sensenova", "yue2"]
 
 class ModelLoader:
     """Handles loading models from various sources"""
@@ -151,7 +151,7 @@ class ModelLoader:
             # default noise_process by architecture family (ddpm for SD/SDXL).
             if "modelspec.prediction_type" in metadata:
                 pred_target = str(metadata["modelspec.prediction_type"]).strip().lower()
-                default_np = "flow" if model_type in ("zimage", "flux2", "minit2i", "krea2", "qwen_image_21", "anima", "lens", "ltx2", "minimax_h3", "minimax_music3", "sensenova", "sensenova_sdxl_chimera") else "ddpm"
+                default_np = "flow" if model_type in ("zimage", "flux2", "minit2i", "krea2", "qwen_image_21", "anima", "lens", "ltx2", "minimax_h3", "minimax_music3", "sensenova") else "ddpm"
                 print(f"[ModelLoader] Detected prediction_type from ModelSpec metadata: {pred_target}")
                 return {
                     "noise_process": metadata.get("modelspec.noise_process", default_np),
@@ -260,12 +260,6 @@ class ModelLoader:
                     "prediction_target": "velocity",
                     "source": "inferred"
                 }
-            elif model_type == "sensenova_sdxl_chimera":
-                return {
-                    "noise_process": "flow",
-                    "prediction_target": "velocity",
-                    "source": "inferred"
-                }
             else:  # sd15, sdxl
                 print(f"[ModelLoader] Inferred prediction config from {model_type.upper()} architecture")
                 return {
@@ -279,7 +273,7 @@ class ModelLoader:
             import traceback
             traceback.print_exc()
             # Fallback to safe defaults
-            flow_velocity = model_type in {"zimage", "sensenova", "sensenova_sdxl_chimera"}
+            flow_velocity = model_type in {"zimage", "sensenova"}
             return {
                 "noise_process": "flow" if flow_velocity else "ddpm",
                 "prediction_target": "velocity" if flow_velocity else "epsilon",
@@ -359,8 +353,6 @@ class ModelLoader:
         """
         if not os.path.isdir(path):
             return False
-        if os.path.isfile(os.path.join(path, "chimera.json")):
-            return True
         # Z-Image: transformer/config.json with Z-Image-specific keys
         transformer_config = os.path.join(path, "transformer", "config.json")
         if os.path.exists(transformer_config):
@@ -615,7 +607,7 @@ class ModelLoader:
             return "sd15"
         if mt in ("zimage", "z-image"):
             return "zimage"
-        if mt in ("minit2i", "krea2", "qwen_image_21", "anima", "lens", "ideogram4", "sensenova", "sensenova_sdxl_chimera", "ltx2", "minimax_h3"):
+        if mt in ("minit2i", "krea2", "qwen_image_21", "anima", "lens", "ideogram4", "sensenova", "ltx2", "minimax_h3"):
             return mt
         if mt in ("iris_3b", "iris-3b"):
             return "iris_3b"
@@ -668,8 +660,6 @@ class ModelLoader:
         if discover_native_package(model_path) is not None:
             return "ming_image_01"
 
-        # Chimera is a directory artifact with its own completion manifest.
-        # Match it before every broad diffusers/SDXL directory heuristic.
         if os.path.isdir(model_path):
             qwen_manifest = os.path.join(model_path, "manifest.json")
             if os.path.isfile(qwen_manifest):
@@ -685,22 +675,6 @@ class ModelLoader:
                     with open(qwen_index, encoding="utf-8") as handle:
                         if json.load(handle).get("_class_name") == "QwenImage21Pipeline":
                             return "qwen_image_21"
-                except Exception:
-                    pass
-            manifest_path = os.path.join(model_path, "chimera.json")
-            if os.path.isfile(manifest_path):
-                try:
-                    with open(manifest_path, encoding="utf-8") as handle:
-                        manifest = json.load(handle)
-                    if manifest.get("model_type") == "sensenova_sdxl_chimera":
-                        from core.models.sensenova_sdxl_chimera.artifact import (
-                            SUPPORTED_FORMAT_VERSIONS,
-                        )
-
-                        if int(manifest.get("format_version", 0)) in (
-                            SUPPORTED_FORMAT_VERSIONS
-                        ):
-                            return "sensenova_sdxl_chimera"
                 except Exception:
                     pass
 
@@ -2866,16 +2840,6 @@ class ModelLoader:
         # Z-Image uses component-based loading
         if model_type == "zimage":
             return ModelLoader.load_zimage_from_diffusers(model_path, device, torch.bfloat16)
-
-        if model_type == "sensenova_sdxl_chimera":
-            from core.models.sensenova_sdxl_chimera.loader import load_chimera_artifact
-
-            return load_chimera_artifact(
-                model_path,
-                torch_dtype=torch.bfloat16,
-                vae_dtype=torch.float16,
-                load_understanding=True,
-            )
 
         # Anima split-files directory layout
         if model_type == "anima":

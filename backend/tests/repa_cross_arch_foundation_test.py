@@ -161,7 +161,7 @@ def test_non_resume_base_does_not_look_for_a_projector():
 
 
 def test_step_zero_warmstart_loads_embedded_projector(tmp_path):
-    model_path = tmp_path / "chimera_v4"
+    model_path = tmp_path / "warmstart_base"
     model_path.mkdir()
     projector = model_path / "repa_projector.safetensors"
     projector.touch()
@@ -353,7 +353,7 @@ REFUSAL_MARKERS = {
 # text-prefix architectures, repa_sensenova_tap_test.py for the MoT decoder);
 # here they are only excluded from the refusal sweep.
 WIRED_ARCHS = {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-               "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b", "moss_image"}
+               "sd15", "sdxl", "iris_3b", "moss_image"}
 
 
 @pytest.mark.parametrize("arch_name", sorted(ARCH_REGISTRY))

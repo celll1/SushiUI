@@ -24,10 +24,9 @@ The table records registered native execution ports, not blanket GPU acceptance.
 | MiniMax H3 | Registered | Registered | Registered | No port | Refused |
 | minimax_music3 | Registered | Generation only | No port | No port | Refused |
 | SenseNova U1.5 | Registered | Registered | Registered | No port | Refused |
-| SenseNova SDXL Chimera | Registered | Registered | No port | No port | Refused |
 | YuE2 | Registered | Registered | No port | No port | Refused |
 
-Training handler registration does not imply every training method: YuE2 supports Phase-A planner LoRA and conditional dense-BF16 Full (semantic/NAR/audio-VAE remain refused); MiniMax Music 3 is generation-only. Chimera exposes stage-aware Full; SenseNova and quantized architecture merge boundaries remain in their design documents and served capability declarations.
+Training handler registration does not imply every training method: YuE2 supports Phase-A planner LoRA and conditional dense-BF16 Full (semantic/NAR/audio-VAE remain refused); MiniMax Music 3 is generation-only. SenseNova and quantized architecture merge boundaries remain in their design documents and served capability declarations.
 
 [Iris / MOSS feature-by-feature implementation and main compatibility](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md) distinguishes CPU, GPU and remaining browser/quality acceptance. Adapter algorithm/decomposition pairs remain owned by `backend/core/adapters/capability.py`.
 

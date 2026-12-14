@@ -5,8 +5,8 @@
 モデル固有の構造、optimizer、dtype、目的関数などの実行時制約は別途適用されます。
 未記載 feature は UI 能力表では許可扱いです。default の静的参照はコメントや他モデルも含み、消費の証明には使えません。
 
-- 学習 handler: 19 / 中央 training defaults: 427
-- 能力 feature group: 25 / group に含まれない defaults: 360
+- 学習 handler: 18 / 中央 training defaults: 460
+- 能力 feature group: 25 / group に含まれない defaults: 393
 - 全 defaults・method 別拒否理由・必須値・advisory・hook の出典・静的候補・source SHA は [JSON](../reference/validation/TRAINING_SYSTEM_CENSUS.json) を参照。
 - 更新: repo venv Python で `tools/audit_training_system.py --write`、照合は `--check`。
 
@@ -32,7 +32,6 @@
 | sd15 | ○ | ○ | ○ | ○ | caption | [handler](../../backend/core/training/arch/sd15.py) |
 | sdxl | ○ | ○ | ○ | ○ | caption | [handler](../../backend/core/training/arch/sdxl.py) |
 | sensenova | ○ | × | ○ | × | encode | [handler](../../backend/core/training/arch/sensenova.py) |
-| sensenova_sdxl_chimera | × | × | ○ | × | caption | [handler](../../backend/core/training/arch/sensenova_sdxl_chimera.py) |
 | yue2 | ○ | × | ○ | × | none | [handler](../../backend/core/training/arch/yue2.py) |
 | zimage | ○ | ○ | ○ | × | caption | [handler](../../backend/core/training/arch/zimage.py) |
 
@@ -97,33 +96,33 @@ refiner/partition/TE/swap 等の構造・checkpoint・optimizer 制約は JSON �
 | vae | ○○○— | ○—○— | ○—○— | ○○○— | ○○○○ | ○—○— | ○○○○ |
 | vae_swap | ××○— | ×—○— | ×—○— | ××○— | ××○× | ×—○— | ××○× |
 
-| Feature | sdxl | sensenova | sensenova_sdxl_chimera | yue2 | zimage |
-|---|---|---|---|---|---|
-| block_swap | ×××× | ○—○— | ——×— | ×—×— | ○○○— |
-| cfg_uncond_drop | ○○○○ | ○—○— | ——○— | ×—×— | ○○○— |
-| concept_batch_order | ○○○○ | ○—○— | ——○— | ×—×— | ○○○— |
-| dit_blockskip | ×××× | ×—×— | ——×— | ×—×— | ×××— |
-| folded_blockskip | ×××× | ×—×— | ——×— | ×—×— | ×××— |
-| fused_optimizer_groups | ×××× | ○—×— | ——×— | ×—×— | ○○○— |
-| guidance_loss | ○○○○ | ○—○— | ——○— | ×—×— | ○○○— |
-| hf_checkpoint_upload | ○○○○ | ○—○— | ——○— | ○—○— | ○○○— |
-| latent_refiner | ×××× | ×—×— | ——×— | ×—×— | ×××— |
-| lr_layer_decay | ×××× | ○—○— | ——×— | ○—○— | ○○○— |
-| reference_images | ○○○○ | ○—○— | ——×— | ×—×— | ×××— |
-| repa | ○○○○ | ○—○— | ——○— | ×—×— | ×××— |
-| sensenova_latent_refiner | ×××× | ○—○— | ——×— | ×—×— | ×××— |
-| sensenova_mot_eviction | ×××× | ○—○— | ——×— | ×—×— | ×××— |
-| sensenova_mot_overlap_transfer | ×××× | ○—○— | ——×— | ×—×— | ×××— |
-| sensenova_mot_pageable_staging | ×××× | ○—○— | ——×— | ×—×— | ×××— |
-| sensenova_sample_kv_streaming | ×××× | ○—○— | ——×— | ×—×— | ×××— |
-| sensenova_train_fm_modules | ×××× | ×—○— | ——×— | ×—×— | ×××— |
-| sensenova_train_generation_norms | ×××× | ×—○— | ——×— | ×—×— | ×××— |
-| stochastic_depth | ×××× | ×—×— | ——×— | ×—×— | ×××— |
-| text_encoder_training | ○○○○ | ○—○— | ——×— | ×—×— | ××○— |
-| token_routing | ×××× | ×—×— | ——×— | ×—×— | ×××— |
-| training_samples | ○○○○ | ○—○— | ——○— | ×—×— | ○○○— |
-| vae | ○○○○ | ×—×— | ——○— | ×—×— | ○○○— |
-| vae_swap | ××○× | ×—○— | ——○— | ×—×— | ××○— |
+| Feature | sdxl | sensenova | yue2 | zimage |
+|---|---|---|---|---|
+| block_swap | ×××× | ○—○— | ×—×— | ○○○— |
+| cfg_uncond_drop | ○○○○ | ○—○— | ×—×— | ○○○— |
+| concept_batch_order | ○○○○ | ○—○— | ×—×— | ○○○— |
+| dit_blockskip | ×××× | ×—×— | ×—×— | ×××— |
+| folded_blockskip | ×××× | ×—×— | ×—×— | ×××— |
+| fused_optimizer_groups | ×××× | ○—×— | ×—×— | ○○○— |
+| guidance_loss | ○○○○ | ○—○— | ×—×— | ○○○— |
+| hf_checkpoint_upload | ○○○○ | ○—○— | ○—○— | ○○○— |
+| latent_refiner | ×××× | ×—×— | ×—×— | ×××— |
+| lr_layer_decay | ×××× | ○—○— | ○—○— | ○○○— |
+| reference_images | ○○○○ | ○—○— | ×—×— | ×××— |
+| repa | ○○○○ | ○—○— | ×—×— | ×××— |
+| sensenova_latent_refiner | ×××× | ○—○— | ×—×— | ×××— |
+| sensenova_mot_eviction | ×××× | ○—○— | ×—×— | ×××— |
+| sensenova_mot_overlap_transfer | ×××× | ○—○— | ×—×— | ×××— |
+| sensenova_mot_pageable_staging | ×××× | ○—○— | ×—×— | ×××— |
+| sensenova_sample_kv_streaming | ×××× | ○—○— | ×—×— | ×××— |
+| sensenova_train_fm_modules | ×××× | ×—○— | ×—×— | ×××— |
+| sensenova_train_generation_norms | ×××× | ×—○— | ×—×— | ×××— |
+| stochastic_depth | ×××× | ×—×— | ×—×— | ×××— |
+| text_encoder_training | ○○○○ | ○—○— | ×—×— | ××○— |
+| token_routing | ×××× | ×—×— | ×—×— | ×××— |
+| training_samples | ○○○○ | ○—○— | ×—×— | ○○○— |
+| vae | ○○○○ | ×—×— | ×—×— | ○○○— |
+| vae_swap | ××○× | ×—○— | ×—×— | ××○— |
 
 ## Standalone trainers
 

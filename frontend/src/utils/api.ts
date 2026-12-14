@@ -495,7 +495,7 @@ export interface ModelInfo {
   loaded_video_constraints?: VideoConstraints;
   source_type: string;
   source: string;
-  type: "iris_3b" | "moss_image" | "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "sensenova_sdxl_chimera" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2";
+  type: "iris_3b" | "moss_image" | "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2";
   is_v_prediction: boolean;
   generation_available?: boolean;
   profile?: "generation_edit" | "layer_decompose";
@@ -640,7 +640,7 @@ export interface LoRAConfig {
 // (NOT the currently loaded model). "unknown" is a first-class value.
 export type LoRAArch =
   | "sd15" | "sdxl" | "zimage" | "anima" | "lens" | "ideogram4" | "minit2i"
-  | "krea2" | "qwen_image_21" | "ming_image_01" | "iris_3b" | "moss_image" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "sensenova_sdxl_chimera" | "yue2"
+  | "krea2" | "qwen_image_21" | "ming_image_01" | "iris_3b" | "moss_image" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "yue2"
   | "unknown";
 
 // What GET /loras reports per file, detected from the file, never from the
@@ -2919,7 +2919,7 @@ export interface Img2TxtResponse {
   effective_instruction: string;
   prompt_template_version: number;
   actual_seed: number;
-  model: { type: "sensenova" | "sensenova_sdxl_chimera"; source: string | null };
+  model: { type: "sensenova"; source: string | null };
   timing: { preprocess_seconds: number; generation_seconds: number };
   warnings: Array<string | { message?: string }>;
 }
@@ -3001,7 +3001,7 @@ export const generateTxt2Img = async (params: GenerationParams, requestOptions?:
   appendGenerationScalar(formData, paramsWithImages, "timestep_shift");
   // SenseNova U1.5 second CFG scale; inert without ref_images, ignored elsewhere.
   appendGenerationScalar(formData, paramsWithImages, "img_cfg_scale");
-  // SenseNova/Chimera CFG-overshoot clamp.
+  // SenseNova CFG-overshoot clamp.
   appendGenerationScalar(formData, paramsWithImages, "cfg_norm");
   // SenseNova U1.5 per-phase weight-half CPU eviction; every other architecture ignores it.
   appendGenerationScalar(formData, paramsWithImages, "sensenova_mot_phase_eviction");
@@ -3367,7 +3367,7 @@ export const generateImg2Img = async (
   appendGenerationScalar(formData, paramsWithImages, "timestep_shift");
   // SenseNova U1.5 second CFG scale; inert without ref_images, ignored elsewhere.
   appendGenerationScalar(formData, paramsWithImages, "img_cfg_scale");
-  // SenseNova/Chimera CFG-overshoot clamp.
+  // SenseNova CFG-overshoot clamp.
   appendGenerationScalar(formData, paramsWithImages, "cfg_norm");
   // SenseNova U1.5 per-phase weight-half CPU eviction; every other architecture ignores it.
   appendGenerationScalar(formData, paramsWithImages, "sensenova_mot_phase_eviction");
@@ -4317,7 +4317,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   appendGenerationScalar(formData, paramsWithImages, "timestep_shift");
   // SenseNova U1.5 second CFG scale; inert without ref_images, ignored elsewhere.
   appendGenerationScalar(formData, paramsWithImages, "img_cfg_scale");
-  // SenseNova/Chimera CFG-overshoot clamp.
+  // SenseNova CFG-overshoot clamp.
   appendGenerationScalar(formData, paramsWithImages, "cfg_norm");
   // SenseNova U1.5 per-phase weight-half CPU eviction; every other architecture ignores it.
   appendGenerationScalar(formData, paramsWithImages, "sensenova_mot_phase_eviction");
@@ -5202,38 +5202,6 @@ export const createScratchMiniT2I = async (
     target_dir: targetDir ?? null,
   });
   return response.data;
-};
-
-export interface InitializeChimeraRequest {
-  output_name: string;
-  target_dir?: string;
-  understanding_source: string;
-  sdxl_source: string;
-  chimera_warmstart_source?: string | null;
-  flow_version?: "v1" | "v2" | "v3" | "v4";
-  latent_mean?: number[] | null;
-  latent_centered_second_moment?: number | null;
-  angular_schedule?: "terminal_flat_cubic_v1" | "confidence_gated_beta_3_2_v1";
-  angular_endpoint_slope?: number;
-  unet_initialization?: "scratch" | "sdxl_transplant";
-  initialization_seed?: number;
-}
-
-export const initializeSenseNovaSDXLChimera = async (
-  request: InitializeChimeraRequest,
-) => {
-  const response = await api.post("/models/sensenova-sdxl-chimera/initialize", request);
-  return response.data as {
-    status: "success";
-    path: string;
-    output_name: string;
-    model_type: "sensenova_sdxl_chimera";
-    format_version: 2 | 3 | 4 | 5;
-    prediction_type: "flow_velocity" | "endpoint_observable_residual" | "polar_tangent_flow" | "destruction_coordinate_polar_flow";
-    unet_initialization: "scratch" | "sdxl_transplant" | "chimera_v2_warmstart" | "chimera_v3_warmstart";
-    unet_parameter_count: number;
-    bridge_state: "unaligned" | "aligned";
-  };
 };
 
 export const getCurrentModel = async () => {
@@ -7420,22 +7388,6 @@ export interface TrainingRunCreateRequest {
   // Separate trailing group so a legacy resume re-warms only these fresh params.
   sensenova_train_generation_norms?: boolean;
   sensenova_train_scopes?: SenseNovaTrainScope[];
-  chimera_training_stage?: "bridge_align" | "unet" | "joint";
-  chimera_flow_version?: "auto" | "v1" | "v2" | "v3" | "v4";
-  chimera_v2_parameterization?: "auto" | "analytic_residual" | "direct_velocity";
-  chimera_v2_latent_mean?: number[] | null;
-  chimera_v2_latent_centered_second_moment?: number | null;
-  chimera_v2_calibration?: Record<string, unknown> | null;
-  chimera_bridge_align_steps?: number;
-  chimera_allow_unaligned_scratch?: boolean;
-  chimera_conditioning_cache?: boolean;
-  chimera_prefix_prefetch?: boolean;
-  chimera_prefix_prefetch_device?: "auto" | "cpu" | "cuda";
-  chimera_prefix_prefetch_depth?: number;
-  chimera_bridge_lr?: number | null;
-  chimera_context_dropout?: number;
-  chimera_clip_hidden_weight?: number | null;
-  chimera_clip_pooled_weight?: number | null;
   base_model_path: string;
   gpu_index?: number | null;  // Physical GPU index to run this training run on; null = backend default device
   // Decoder-only VAE fine-tune options (training_method "vae_decoder" only).

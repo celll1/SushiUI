@@ -73,8 +73,7 @@
       ],
       "timestep_shift": [
         "anima",
-        "sensenova",
-        "sensenova_sdxl_chimera"
+        "sensenova"
       ],
       "original_size_w": [
         "sdxl"
@@ -100,8 +99,7 @@
         "sdxl"
       ],
       "cfg_norm": [
-        "sensenova",
-        "sensenova_sdxl_chimera"
+        "sensenova"
       ],
       "img_cfg_scale": [
         "sensenova"
@@ -165,8 +163,7 @@
         "sensenova",
         "moss_image",
         "sd15",
-        "sdxl",
-        "sensenova_sdxl_chimera"
+        "sdxl"
       ],
       "cfg_schedule_min": [
         "iris_3b",
@@ -180,8 +177,7 @@
         "sensenova",
         "moss_image",
         "sd15",
-        "sdxl",
-        "sensenova_sdxl_chimera"
+        "sdxl"
       ],
       "cfg_schedule_max": [
         "iris_3b",
@@ -195,8 +191,7 @@
         "sensenova",
         "moss_image",
         "sd15",
-        "sdxl",
-        "sensenova_sdxl_chimera"
+        "sdxl"
       ],
       "cfg_schedule_power": [
         "iris_3b",
@@ -210,8 +205,7 @@
         "sensenova",
         "moss_image",
         "sd15",
-        "sdxl",
-        "sensenova_sdxl_chimera"
+        "sdxl"
       ],
       "cfg_rescale_snr_alpha": [
         "iris_3b",
@@ -659,8 +653,7 @@
       "sensenova",
       "moss_image",
       "sd15",
-      "sdxl",
-      "sensenova_sdxl_chimera"
+      "sdxl"
     ],
     "video": [
       "ltx2",

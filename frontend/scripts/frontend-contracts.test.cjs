@@ -90,7 +90,7 @@ test('all 20 architectures preserve explicit scalars and defer omitted defaults 
         if(method!=='generateTxt2Img')assert.equal(out.denoising_strength,'0');
         if(['generateInpaint','generateOutpaint'].includes(method))assert.equal(out.mask_blur,'0');
         if(arch==='sdxl')assert.equal(out.original_size_scale,'1.3');
-        if(['anima','sensenova','sensenova_sdxl_chimera'].includes(arch))assert.equal(out.timestep_shift,'2.4');
+        if(['anima','sensenova'].includes(arch))assert.equal(out.timestep_shift,'2.4');
       } else if (modality==='audio' && arch==='yue2' && method==='generateTxt2Aud') {
         assert.equal(out.yue2_nar_kv_cache,false);assert.equal(out.guidance_scale,0);
       }

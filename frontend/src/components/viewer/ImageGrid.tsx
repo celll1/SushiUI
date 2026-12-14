@@ -1446,7 +1446,7 @@ export default function ImageGrid() {
                           <span className="text-gray-400">Scheduler:</span> {selectedImage.parameters?.schedule_type || 'uniform'}
                         </div>
                       </div>
-                      {/* Anima / SenseNova / Chimera flow-matching time-shift; absent for every other architecture */}
+                      {/* Anima / SenseNova flow-matching time-shift; absent for every other architecture */}
                       {selectedImage.parameters?.timestep_shift !== undefined
                         && (
                         <div>

@@ -497,7 +497,7 @@ def test_a_full_finetune_save_pairs_the_projector_with_the_file_it_wrote(tmp_pat
 # ---------------------------------------------------------------------------
 
 _WIRED = {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-          "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b", "moss_image"}
+          "sd15", "sdxl", "iris_3b", "moss_image"}
 
 
 @pytest.mark.parametrize("arch", sorted(ARCH_REGISTRY))

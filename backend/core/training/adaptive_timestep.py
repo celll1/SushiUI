@@ -23,6 +23,17 @@ from .timestep_sampler import (
 
 ADAPTIVE_MODES = ("off", "observe", "auto", "bounded")
 
+# Architectures whose train step appends exact per-item flow-velocity losses to
+# ``trainer._adaptive_prediction_loss_chunks``. None is wired at present.
+ADAPTIVE_TIMESTEP_ARCHS: frozenset = frozenset()
+
+
+def adaptive_timestep_unsupported_reason(arch: Optional[str]) -> Optional[str]:
+    if arch in ADAPTIVE_TIMESTEP_ARCHS:
+        return None
+    return (f"adaptive is not supported for architecture {arch!r}: its train step "
+            "does not publish exact per-item prediction losses")
+
 
 def adaptive_defaults() -> Dict[str, Any]:
     from api.param_defaults import TRAINING_DEFAULTS
@@ -87,43 +98,21 @@ class AdaptiveTimestepSampler(TimestepSampler):
 
     def __init__(self, base: TimestepSampler, config: Dict[str, Any], *,
                  convention: str, prediction_type: str = "flow_velocity",
-                 latent_centered_second_moment: Optional[float] = None,
                  resume_state: Optional[Dict[str, Any]] = None):
         cfg = validate_adaptive_timestep_config(config)
         super().__init__(base.min_timestep, base.max_timestep)
         if convention not in ("t0", "t1"):
             raise ValueError(f"adaptive timestep needs t0/t1 convention, got {convention!r}")
-        supported_predictions = {
-            "flow_velocity",
-            "endpoint_observable_residual",
-            "endpoint_observable_velocity",
-            "polar_tangent_flow",
-        }
-        if prediction_type not in supported_predictions:
+        if prediction_type != "flow_velocity":
             raise ValueError(
                 "adaptive timestep does not support prediction type "
                 f"{prediction_type!r}"
-            )
-        uses_cubic_proxy = (
-            prediction_type.startswith("endpoint_observable_")
-            or prediction_type == "polar_tangent_flow"
-        )
-        q = None if latent_centered_second_moment is None else float(
-            latent_centered_second_moment
-        )
-        if uses_cubic_proxy and (
-            q is None or not math.isfinite(q) or q <= 0.0
-        ):
-            raise ValueError(
-                "cubic-path adaptive timestep requires a finite positive "
-                "latent_centered_second_moment"
             )
         self.base = base
         self.current: TimestepSampler = base
         self.config = cfg
         self.convention = convention
         self.prediction_type = prediction_type
-        self.latent_centered_second_moment = q
         self.update_step = 0
         self.last_control_update = -10**18
         self.observations_since_control = 0
@@ -165,24 +154,9 @@ class AdaptiveTimestepSampler(TimestepSampler):
 
     def _bin_and_x0_loss(self, timestep: float, prediction_loss: float):
         sigma = min(1.0 - 1e-6, max(1e-6, self._sigma(timestep)))
-        if (
-            self.prediction_type.startswith("endpoint_observable_")
-            or self.prediction_type == "polar_tangent_flow"
-        ):
-            clean_time = 1.0 - sigma
-            alpha = 2.0 * clean_time**2 - clean_time**3
-            path_sigma = 1.0 - clean_time - clean_time**2 + clean_time**3
-            alpha = max(1e-12, alpha)
-            path_sigma = max(1e-12, path_sigma)
-            log_snr = (
-                math.log(self.latent_centered_second_moment)
-                + 2.0 * (math.log(alpha) - math.log(path_sigma))
-            )
-            controller_loss = float(prediction_loss)
-        else:
-            log_snr = 2.0 * (math.log1p(-sigma) - math.log(sigma))
-            # x0 = x_t - sigma*v for straight flow interpolation.
-            controller_loss = float(prediction_loss) * sigma * sigma
+        log_snr = 2.0 * (math.log1p(-sigma) - math.log(sigma))
+        # x0 = x_t - sigma*v for straight flow interpolation.
+        controller_loss = float(prediction_loss) * sigma * sigma
         lo, hi = self.config["log_snr_min"], self.config["log_snr_max"]
         position = (min(hi, max(lo, log_snr)) - lo) / (hi - lo)
         index = min(self.config["bins"] - 1, int(position * self.config["bins"]))
@@ -354,7 +328,6 @@ class AdaptiveTimestepSampler(TimestepSampler):
             "config": dict(self.config),
             "convention": self.convention,
             "prediction_type": self.prediction_type,
-            "latent_centered_second_moment": self.latent_centered_second_moment,
             "base": sampler_expr(self.base),
             "current": sampler_expr(self.current),
             "update_step": self.update_step,
@@ -380,11 +353,6 @@ class AdaptiveTimestepSampler(TimestepSampler):
             raise ValueError("adaptive timestep convention changed across resume")
         if state.get("prediction_type") != self.prediction_type:
             raise ValueError("adaptive timestep prediction type changed across resume")
-        saved_q = state.get("latent_centered_second_moment")
-        if saved_q != self.latent_centered_second_moment:
-            raise ValueError(
-                "adaptive timestep latent centered second moment changed across resume"
-            )
         saved_cfg = validate_adaptive_timestep_config(state.get("config"))
         for key in ("bins", "log_snr_min", "log_snr_max"):
             if saved_cfg[key] != self.config[key]:

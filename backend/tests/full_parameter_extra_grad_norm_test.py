@@ -8,7 +8,7 @@ from core.training.base_trainer import BaseTrainer
 
 
 @pytest.mark.parametrize("fused", [False, True])
-def test_chimera_bridge_and_future_components_are_counted_once(fused):
+def test_text_encoder_group_and_future_components_are_counted_once(fused):
     unet = torch.nn.Linear(2, 2)
     bridge = torch.nn.Linear(2, 3)
     extra = torch.nn.Parameter(torch.ones(2))

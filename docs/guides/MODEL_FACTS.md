@@ -40,7 +40,7 @@ MOSS also supports Qwen language Linear LoRA/LoHa/LoKr and floating DoRA, TE-onl
 > and resize, while RGB sources acquire an opaque alpha channel. Its latent-cache
 > VAE namespace carries `source-rgba-v1`, so earlier white-composited latents
 > cannot be reused. The other image training paths retain white-composited RGB:
-> SD1.5/SDXL/Chimera, Z-Image, Flux2/Ideogram4/Lens, Anima/Krea2, MiniT2I,
+> SD1.5/SDXL, Z-Image, Flux2/Ideogram4/Lens, Anima/Krea2, MiniT2I,
 > and SenseNova have RGB pixel encoders or RGB pixel-space targets in their
 > current model contracts; a four-channel *latent* does not imply RGBA pixels.
 > Video still-image targets (LTX-2.3/MiniMax-H3) are RGB as well. REPA's
@@ -97,8 +97,8 @@ MOSS also supports Qwen language Linear LoRA/LoHa/LoKr and floating DoRA, TE-onl
 CFG schedules on image architectures always use noisy-to-clean progress: `cfg_schedule_min`
 is the noisy-start value and `cfg_schedule_max` (or the ordinary CFG scale when omitted)
 is the clean-end value. This applies to SD1.5/SDXL, Z-Image, non-distilled
-FLUX.2, Ideogram 4, Lens, MiniT2I, Anima, non-distilled Krea 2, SenseNova U1.5,
-and SenseNova SDXL Chimera, including their training-preview samplers where available.
+FLUX.2, Ideogram 4, Lens, MiniT2I, Anima, non-distilled Krea 2 and SenseNova U1.5,
+including their training-preview samplers where available.
 Distilled guidance vectors and the audio/video-specific guidance protocols are not
 relabelled as classifier-free guidance schedules.
 
@@ -3400,106 +3400,6 @@ Paths below are relative to `backend/core/training/`.
   preflight/load, staged AR/NAR/VAE generation, and reproducibility sidecars;
   `vendor/{modeling_yue2,modeling_vae,protocol,sampling,nar}.py` holds the
   adapted checkpoint-compatible implementation.
-## SenseNova SDXL Chimera
-
-- Architecture id: `sensenova_sdxl_chimera`.
-- Artifact: a directory containing `chimera.json`, `config.json`, and one or
-  more safetensors shards. It pins an external SenseNova understanding source
-  by content hash and bundles the selected SDXL donor VAE, or its saved aligned
-  replacement codec after a VAE swap.
-- Prediction formats: format 2 is v1 direct flow velocity; format 3 records the
-  v2 endpoint-observable residual or direct-velocity contract; format 4 is v3
-  `polar_tangent_flow` and includes an artifact-owned scalar radial head,
-  calibrated latent mean/moment, polar path, and solver constants. Format 5 is
-  v4 `destruction_coordinate_polar_flow`: it retains the v3 Beta(3,2) states,
-  predicts tangents per unit destruction coordinate, gates native-prefix and
-  pooled conditioning by clean-alignment energy, and integrates angle with
-  `delta_d` while radius remains in `delta_t`. Formats are
-  not relabel- or resume-compatible across prediction versions.
-- Generation: four-channel SDXL-shaped U-Net, `t=0` noise / `t=1` clean time,
-  SenseNova three-axis RoPE, SDXL time IDs, sequential or batched CFG, public
-  timestep shift, and a generation-local post-RoPE cross-attention K/V cache.
-  v1/v2 use Cartesian velocity integration. v3 feeds unit centered direction
-  plus log-radius to one U-Net evaluation, guides only the projected tangent
-  field, anchors the scalar radial speed to the positive branch, and advances
-  radius/direction with exponential polar Euler. Production and training
-  previews consume the same prediction contract and sampler controls.
-  v4 preserves that radial/CFG split, but uses mixed-coordinate polar Euler and
-  makes cond/null identical at the noise endpoint without suppressing the
-  context-free U-Net field.
-- VAE swap: experimental Full FT in the `unet`/`joint` stage, with RGB target
-  codec bundling and `paired_spatial` initialization. All v1–v4 flow boundaries
-  keep the target codec grid; native U-Net width is max(source,target channels).
-  Source/target statistics, bridges and codec identity are restored without
-  recalibration. Polar v4 adds a time-drift loss and integrates both `delta_t`
-  drift and `delta_d` tangent; its artifact pins that additional contract.
-  Small native CPU training, generation and optimizer continuation are verified;
-  official full-weight training/quality acceptance remains pending. See
-  `VAE_SWAP_MIGRATION_DESIGN.md` for the current boundary.
-- Source-image editing: img2img uses deterministic flow SDEdit. Inpaint uses
-  RePaint-style latent pinning with white meaning generate and black meaning
-  preserve, followed by pixel-space source compositing; spatial outpaint uses
-  the shared inpaint orchestration and its final exact preserved-region paste.
-- Conditioning: the trainable bridge preserves all `L` rows of the frozen
-  understanding prefix as `L x 2048` hidden states, its attention mask, and
-  original `(t,h,w)` positions, plus a `1280` pooled vector. Ragged batches are
-  right-padded and use packed variable-length attention. A separate 77-row head
-  is used only for CLIP-teacher alignment. `_mot_gen`, the flow head, and the
-  refiner are never materialized.
-- Training: full-parameter only. `bridge_align` trains only the bridge; `unet`
-  trains the complete donor-equal U-Net; `joint` trains both. Understanding and
-  VAE stay frozen. A transplanted U-Net requires an aligned bridge; scratch
-  diffusion training with an unaligned bridge requires an explicit override.
-  `chimera_bridge_align_steps=N` optionally runs bridge-only for the first `N`
-  completed steps before switching to `unet` or `joint`; the optimizer group
-  census stays stable across the boundary and resume.
-- v3 training: the diffusion loss is scalar radial MSE plus projected tangent
-  MSE, exactly matching full-vector error in the orthogonal basis. The expected
-  unit-RMS noise-end tangent target energy is about `pi^2`; this is an intended
-  irreducible floor, not evidence of divergence. Adaptive timestep is therefore
-  limited to `off` or `observe` until measured v3 runs show that it does not
-  chase that floor. v3 always starts from a format-4 artifact at global step
-  zero; v1/v2 checkpoints and controller state cannot be resumed into it.
-- v4 training: radial MSE remains in `dt` units and projected tangent MSE is in
-  Beta(3,2) destruction-coordinate units, avoiding division by `d'(t)`. It
-  starts at step zero from a format-5 artifact. The supported v3 warm start
-  inherits trunk/bridge/radial/REPA state, resets `conv_out`, and never imports
-  optimizer or adaptive-controller state.
-- Prefix scheduling: live-conditioning stages prefetch the next batch's frozen
-  raw hidden/KV/mask/positions by default (depth 1), then run the current bridge
-  on the main thread. `auto` uses a CUDA stream when off-device weights plus
-  10 GiB headroom fit and pinned CPU otherwise. Ordinary `unet` uses the
-  stronger complete-conditioning cache
-  and therefore does not start the redundant prefix worker.
-  Header-derived payload is about 24 KiB/token. A real
-  `sensenova_int8.safetensors` probe on RTX 6000 Ada measured 19--22-token text
-  prefixes at 0.45--0.52 MiB/sample and 88 ms steady-state GPU capture (the
-  first call, including kernel warmup, was 609 ms; 2026-09-17).
-- REPA: pixel-teacher representation alignment is supported for `unet` and
-  `joint`, using the SDXL-shaped U-Net's deepest-down/mid/first-up spatial tap
-  menu and the shared projector sidecar. `bridge_align` and `latent_stem` are
-  refused before model load.
-- Text output: i2t and text-instructed i2t use the frozen understanding-only
-  path. Generation-time adapters are not applied to that path.
-- Real bootstrap: `sensenova_int8.safetensors` plus
-  `Illustrious-XL-v2.0.safetensors` produced the machine-local scratch artifact
-  at `<PRIVATE_PATH>`. Its U-Net has 2,567,463,684 parameters;
-  the embedded VAE identity is `d1851686c0205724` with scaling factor 0.13025.
-- Dtype boundary: the measured runtime uses bf16 for the U-Net/bridge and fp16
-  for the VAE. The artifact stores its VAE tensors in fp32, and training saves
-  preserve those exact tensors rather than casting them to bf16; VAE inputs are
-  cast at encode/decode boundaries.
-- Measured smoke: resumed step-6 txt2img at 256x256 / 2 steps / CFG 1.0 peaked
-  at 10.064 GiB. Joint training save/resume through step 2 peaked at 31,714 MiB
-  (30.97 GiB); the resumed run, including checkpoint completion, took 88.5 s.
-- Deferred gates: held-out alignment thresholds, reference-ti2i quality
-  evidence, and v3 GPU acceptance measurements (checkpoint continuation,
-  equal-state radial-CFG invariance, full-rollout radial boundedness, angular
-  displacement, endpoint loss floors, VRAM, and equal-NFE quality). Reference-
-  ti2i is not advertised before its independent image-conditioned bridge/joint
-  gate passes, and transplant diffusion training remains refused while the
-  bridge is unaligned.
-
 
 ### Iris hybrid boundary feature fusion
 

@@ -24,7 +24,7 @@ Lensは静的検証のみ、ACEの別codec探索は対象外、動画品質は�
 対象記録のSHA256付き台帳はignored `local/verification/vae_swap_final_evidence.json`。
 これは保存済み実行記録の照合であり、新しいGPU実行・品質回復学習ではない。
 frontendはsource selector、arch別互換性、欠損sourceの保持、非同期scan取消、API型・送信、
-初期化とbundle設定、生成エラー伝播を静的確認した。Chimeraの説明もRGB/RGBA契約へ揃えた。
+初期化とbundle設定、生成エラー伝播を静的確認した。
 owner frontend build/type-checkは未実施で、所有者の最終確認事項として残す。
 
 17 training archの宣言と保存済み実行記録を照合した。以下は過去の実GPU試験を
@@ -49,7 +49,6 @@ CPUのregistry宣言・resume・wave3 resume回帰は17件通過し、CUDA未初
 | MiniMax-H3 | 16→32（LTX codec） | step2、optimizer638 | 動画品質は深追いしない |
 | ACE-Step | 時間hop1920→1920 | step2、optimizer480、bridge4件更新 | 同hop交換はtokenを減らさない。所有者指定により別codec探索・追加検証を打ち切り |
 | SenseNova U1.5 | pixel 1→16 | step2、head更新 | patch32→交換側実効stride32。VAE交換だけでtoken削減とは言えない |
-| SenseNova SDXL Chimera | 8→16 | step2、optimizer1688、bridge4件更新 | 公式由来warm-start、conditioning未整列。生成はノイズ状で概形保持未確認 |
 | YuE2 | 対象外 | planner-onlyの明示拒否 | plannerに交換対象の学習codecがない。未配線の代用として扱わない |
 
 optimizer件数は各試験の有効状態数であり、全parameterの勾配を保証する値ではない。
@@ -112,8 +111,8 @@ private/権限不足と配布停止を区別できないため「モデル不存
 
 ACE-Stepは公式1.5由来のDiT/TE/元codecが手元にある。交換契約を満たす別codecは下記ScragVAEを
 確認・取得した。これは作者配布のcommunity fine-tuned VAEで、ACE-Step公式ベースVAEとは区別する。
-元codecの同一重みを別名で読んでも交換検証にはしない。Chimeraは公式conditioning bootstrapの学習更新まで確認済みだが、
-交換後のFull検証は以下のwarm-start経路で進める。除外されたLens/ACEの追加試験は完了の阻害条件にしない。
+元codecの同一重みを別名で読んでも交換検証にはしない。
+除外されたLens/ACEの追加試験は完了の阻害条件にしない。
 
 #### ACE-Stepの実codec交換先の確定
 
@@ -163,57 +162,6 @@ step2成果物の公開API読込で、保存topologyと応答のdit_rewiring_spe
 同prompt・seed63・8秒・8step・CFG1で音声生成がHTTP200となり、48kHz stereo384,000 sampleが
 有限であることを確認した。検証出力だけのgallery登録・sidecar/thumbnail/mediaをDELETE APIで整理し、
 比較FLACは作業フォルダへ保持した。元のMingモデルを復元した。
-
-#### Chimeraの実読込入口とRGBA交換
-
-公式SenseNova UnderstandingとSDXL由来のbridge-stage step3から、正式builderでV3→V4の
-warm-startを作った。trunk・時間埋め込み・conditioning bridgeを保持し、V3のradial head追加と
-各段階のconv_out初期化をmanifestへ記録した。元VAEの統計は合成RGB2枚・128px・posterior modeで
-測定した4成分平均とcentered second moment=1.0133816668510798を用い、仮の平均/分散を置かない。
-conditioningはunaligned、alignment_passed=falseを保持する。移植元の意味を変える宣言改変ではなく、
-既存の`chimera_allow_unaligned_scratch=true`が認めるwarm-start学習経路である。
-
-実Full trainerで、Chimeraのload_componentsからVAE交換が呼ばれず設定が無視される漏れを発見した。
-共通apply_latent_spaceを、prediction/stage契約の検証後・optimizer構築前へ接続した。
-Chimera固有のRGB限定条件も、共通codec経路が扱えるRGB/RGBAへ揃えた。
-RGB画像はopaque alphaでRGBA codecへ入る。新規読込からのbridge optimizer登録1件、
-RGB/RGBAの校正・保存復元・continuationとpreflight49件、既存stage/Full契約35件が通過（1 skip）。
-変更backendのcompile・CUDA未初期化の実import、OpenAPIの構文確認も通過した。
-
-修正後の公式由来V4 warm-startを、公開request/config変換→実Full trainerで、
-合成RGB2枚・128px・batch1・BF16・Adafactor・Qwen 2.1 64ch/16xへpaired_spatial交換した。
-step1のloss=3.463146209716797、更新/保存/preflightが通過し、校正後の入力/出力bridgeのweight/bias
-4 tensorがoptimizer更新で変化した。process 95.938秒、peak allocated 17.514GiB。
-step1からの再開も成功し、1688 optimizer状態が復元され、freshは0だった。
-保存済みcodec/bridgeからstep2へ継続し、loss=72.83879852294922、同じ4 tensorの更新・保存・preflightを確認した。
-process 97.453秒、peak allocated 17.513GiB。conditioningは未整列のままで、
-2回の有限な更新は収束・生成画質の証拠にはしない。
-step2成果物を公開APIで読込し、256px・4step・CFG1・seed63・skip_galleryで生成がHTTP200になった。
-出力は淡い色のノイズ状で、概形保持を確認できない。unaligned warm-startの機能検証として記録し、
-収束や画質回復の証拠にはしない。再開前後のmanifestのalignment/flow統計と固定bridge/noise buffer9件は
-bit一致し、projection weight/bias4件だけが更新された。
-APIモデル情報にlatent_channels=4固定の漏れを発見し、保存codecのchannel数と共通identity foldへ変更した。
-frontendのModelInfo型、ModelLoadSectionの交換VAE表示、LoRASelector/VaeOverrideSelectorの
-channel互換性判定がこの情報を使うことを静的確認した。修正後のAPI再読込で64ch・
-vae_struct_native=false・vae_identity_native=false・Qwen 2.1 provenanceを確認し、
-共通生成identity経路のCPU回帰49件とcompile/実importも通過した。
-frontend build/type-checkは所有者検証のまま。
-成果物・JSON・再現scriptはignored `local/verification/chimera_official_swap_v4/`に保持する。
-
-交換前の同V4 warm-startを同prompt・256px・4step・CFG1・seed63で生成すると、
-旧APIは全面黒PNGをHTTP200で返した。Chimeraのdecodeにlatent/pixelの有限値検出を追加して
-再実行したところ、latentは有限だがVAE出力が非有限であることを実GPUで確認した。
-生成入口のFP16指定に対し、元SDXL codecの`force_upcast=true`をloaderが尊重していなかった。
-FP16要求かつforce_upcast有効のcodecをFP32で保持し、安全なFP16 codecは変更しない。
-修正後は同じnative生成がHTTP200・有限値検出通過となり、全面黒は解消した。
-出力は色のあるノイズ状で、promptの概形は確認できない。交換後の淡いノイズ画像と比較しても、
-未整列のnativeに意味のある概形がないため、VAE交換の概形保持を評価できる比較元ではない。
-nativeは0更新、交換済み成果物は2更新であり、等しい学習重みの厳密な比較でもない。
-新規7件を含むCPU45件が通過（既存条件による4 skip）、変更ファイルのcompile・実importも
-CUDA未初期化で通過した。PNGのfinite判定だけをVAEの有限性の証拠にはしない。
-失敗応答・修正後native生成・比較画像は同作業フォルダの`native_*`に保持する。
-保存済み交換step2のAPI再読込・同条件生成もHTTP200となり、latent/pixelの有限値検出を
-通過した。64ch/16x・Qwen出所・両native=falseのモデル情報も保持し、元Mingを復元した。
 
 #### 優先対象の現在の証拠と残作業
 
@@ -469,59 +417,9 @@ nativeのposter確認を全frameの品質保証とは扱わない。両検証後
 API再起動で元Mingを復元した。動画と応答はignored `local/verification/ltx_official_full/`の
 `api_native_quality_media_0.*`と`api_swap_quality_media_0.*`に保持する。
 
-Chimeraの新規paired_spatial交換は、共有SDXL初期化が選んだGaussian policyを実行境界にも適用する。
-入力は`A x + alpha(t) b + sigma(t) delta(noise)`、出力velocityは従来のaffine写像に
-`sigma'(t) residual(noise)`を加える。v1は`1-t`、v2/v3/v4は既存のendpoint-observable
-noise係数を使う。polar系はこの項を時間driftへ加え、v4のdestruction座標の微分を掛けない。
-これはpolar経路を線形経路へ置き換えるものではなく、既存のdirection/radius再構成を維持する。
-txt2imgの実初期noise、img2img/inpaintの実drawと学習noiseを共通の露出scopeへ渡し、
-CFGで同一露出を展開する。旧checkpointのpolicyは保持し、必要なnoiseが欠けた直接forwardは拒否する。
-独立conv/時間微分参照、FP32/BF16実U-Net、Full adapter保存とoptimizer続行、
-txt2img/img2img/inpaintの実draw一致、例外後のscope解除を含むCPU回帰301件が通過した。
-14件skipにはchannel減少時の非対応Gaussian条件と既存optional条件を含む。
-変更backendのcompile/実importはCUDA未初期化で通過。frontendのpolicy説明と既存API型・
-defaults・編集保存経路は静的確認のみで、owner build/typecheckは未実施。
-公式sourceからのChimera bootstrapのFull学習・画質検証はまだ未了。
-取得済みのSenseNova原本revision `9feeeab8a2792514d109cd34589342a2cc1d4ab2`と
-SDXL原本revision `462165984030d82259a11f4367a4eed129e94a7b`から、公開builderで
-transplant bootstrapを構築し、原本content hashと全artifact headerのpreflightを通過した。
-U-Netは2,567,463,684 parameter。CPU構築とpreflightは147.8秒、CUDA未初期化。
-ignored `local/verification/chimera_official/bootstrap`に保持する。条件付けbridgeは未学習で、
-transplantのdiffusion学習はheld-out alignmentを満たすまで拒否される。
-このbootstrapの構築成功を、swap Full学習や生成画質の受け入れに置き換えない。
-公式bootstrapの交換前bridge_alignを、公開request→config→実Full trainerで合成RGB2枚・
-caption2件から1更新し、directory保存後の再開で2更新目を確認した。optimizerは35 tensorが
-新規0で復元。bridgeの28.68M parameterが学習対象で、UnderstandingとU-Netは凍結を維持する。
-所要111.2秒/108.6秒、peak allocated VRAM 24.181/24.185GiB（別APIプロセス分を含まない）。
-bridge_alignでのVAE交換は段階契約により拒否されるため、この検証には交換を適用していない。
-hidden cosineは-0.0275/-0.0117で、低いnormalized hidden MSEをalignmentの成功と見なさない。
-未学習bridgeの状態はunalignedのまま保持する。held-out判定、交換後のU-Net Full学習と画質は残る。
-
-この公式検証ではbridgeが更新されてもgradient normが0と表示される集計漏れを発見した。
+optimizer所有parameterがgradient norm集計から漏れ、学習対象が更新されても0と表示される問題を修正した。
 共有Full集計は既知のrootに加えoptimizer所有parameterをcomponent付きで拾い、共有rootの重複を除く。
 追加architectureの独立moduleにも適用され、adapter分類がある場合はその分類を優先する。
-Chimera/future module、SenseNova、LoRA、fused、step-overheadのCPU回帰56件が通過した。
-修正後に公式step2から35 optimizer tensorを新規0で再開し、step3のbridge更新・保存が通過した。
-gradient normはtotal/conditioningとも1.3367、凍結U-Netは0。step3は113.8秒、peak24.185GiB。
-全3checkpointのU-Net 1,680 tensorとVAE 248 tensorは、bootstrapをexport dtypeへcastした値と
-全要素一致し、bridge学習が凍結tensorを更新していないことを確認した。
-
-held-out alignmentの準備で、teacher padding maskがbridge lossへ渡されていない漏れを発見した。
-SDXL donorの両tokenizerから実token maskのunionを取り、固定77行のteacher maskとしてcollateする。
-hidden normalized MSE、RMS MSE、hidden cosineを実tokenだけで集計する。pooled lossは従来通り。
-明示maskがない旧auxの演算は維持し、不正shape/dtypeや空maskは拒否する。
-paddingだけの一致でhidden cosineが良く見えない独立参照、paddingへのzero gradient、
-producer/tokenizer unionとcollateを含むChimera CPU回帰221件が通過した（14 skip）。
-変更moduleのcompile/実importはCUDA未初期化で通過。公開API parameter/defaultは変更していない。
-公式UnderstandingとSDXL CLIP teacherで、合成caption 48 train/12 validation/12 held-outを
-事前固定し、固定seed・1200更新のbridge検証を実施した。実画像は使わない。
-teacher再encodeの最大差は0、BF16 autocastのhidden/pooled NRMSE上限は0.002465/0.005170。
-loss係数は学習captionだけの各項の初期平均から1.5214e-5/0.0010979と測定して固定した。
-最終held-outのBF16 hidden cosine平均0.3371・pooled平均0.6696、hidden RMS relative上限0.1421、
-pooled NRMSE上限0.7992だった。FP32でもほぼ同じで、dtype差ではなく未見captionへのalignmentが未達。
-事前のcosine平均0.9・最小0.8、hidden RMS 0.15、pooled NRMSE 0.25の全基準は満たさず、
-checkpointはunalignedを維持する。少数templateのloss減少でtransplantの学習gateを解除しない。
-追加のconditioning学習・held-out受入、VAE交換後の公式Chimera Full学習と画質は残る。
 
 公式Ming Designの固定revision `208087ada1486931692c1896f38d4cd16ff3df82` の全BF16
 componentを取得し、合成画像2枚で実Full trainerの1更新→保存→再開→2更新を確認した。
@@ -2332,52 +2230,6 @@ identity normalizationを生成wiringへ反映する。native checkpointのcache
 全アーキテクチャ対応完了を意味しない。
 既存LTX単体Full checkpoint readerは現在実装済みであり、§11 P6の「readerがない」という記述は当時の状態。
 
-Chimeraのlinear-state境界（v1、v2 direct velocity、v2 residual）の内部基盤を追加した。
-`x_t=alpha(t)*x0+sigma(t)*noise`では入側biasを`alpha(t)`、出側velocityのbiasを
-`alpha'(t)`で掛ける。v2 cubic scheduleでは固定±1のflow境界を流用しない。
-residualは元のmean/moment契約でvelocityへ復元し、出側map後に交換先のanalytic driftを
-引いて戻す。3×3境界・チャネル変更・独立frameで、trajectoryの有限差分との一致と勾配を確認した。
-学習のlinear-state forwardと、生成のCFGなし・逐次CFG・一括CFGを共通境界に接続した。
-小型の実UNetでチャネル増減、両bridgeへの勾配、optimizer更新、非交換時の完全一致をCPU検証した。
-v2 residual交換には保存されたsource予測契約が必要で、欠損時は拒否する。
-校正hookは小型native VAEの8x→16x、4→2/6チャネルで接続した。交換元のmean/momentを保持し、
-交換先のposterior sampleを同じencodeから専用乱数で抽選して、位置数で重み付けしたFP64統計を集計する。
-fit用の一時kernel初期化も学習乱数を進めない。校正中断後の再試行と、完了後の再校正なしをCPU検証した。
-Full adapterの保存・native loaderの復元も接続した。生codec重み/config、空間bridge、交換元/交換先の
-予測契約と校正統計を同梱し、manifest/config/重みメタデータの不一致はheader段階で拒否する。
-小型実UNetとVAEで単一/分割保存、チャネル増減、optimizerファイル再読込後の更新一致、
-runtime dtype変更後もfrozen codecを保持した再保存、config既定値で統計を上書きしない再開をCPU検証した。
-校正・保存・既存学習・v1〜v4 flow回帰106件が通過した。これは公式全重みの学習・画質検証ではない。
-またCPU donor構築でCUDA乱数を初期化しないよう修正し、linear-stateのdonor転写では設計通り出力層を保持する。
-復元済みの小型実UNetとVAEで、交換先16x格子のtxt2img・img2img・decodeを接続した。
-外部2/6チャネル、内部max幅、128×192→8×12格子、SDXL time IDsの実pixel寸法を確認した。
-編集backendのmaskも実encode結果の格子を使う。native UNetのdownsample段数を含むpixel alignmentを検証し、
-3軸RoPEのhead幅を8の倍数へ厳密化した（軸幅は1/2,1/4,1/4で、それぞれ偶数が必要）。
-v3 polarも物理stateから入側mapを適用し、source direction/radiusでnative headを評価する共通境界へ接続した。
-sourceのmean drift・radial・tangentを出側map後にtarget radial/tangentへ分解する。
-校正はsourceのpolar設定を保持し、target mean/momentだけ更新する。target-native格子のまま学習・CFG生成し、
-radial headをbridgeより先に復元してoptimizerのparameter順も保存前とそろえる。
-小型実UNet/VAEのチャネル増減、BF16境界、保存復元・optimizer継続をCPUで検証した。
-v4境界は時間方向のdriftとdestruction-coordinate方向のtangentを別々に保持する。
-`d'(t)=0`の端点でdriftを`d'(t)`で割る変換は禁止する。Cartesian velocityとの一致は独立したFP64式で検証した。
-境界・校正・artifact・既存学習およびv2/v3/v4回帰の一括検証は134件通過した。
-v4も校正・学習・生成・保存復元へ接続した。lossは従来のper-d接線MSEとradial MSEに、
-境界のper-t接線driftのゼロ目標MSEを加える。target polar pathにはこの追加driftがないため、
-端点でも座標接線の学習信号を失わず、変換が加える時間方向成分を学習できる。
-積分は`delta_d*tangent + delta_t*drift`を球面上の変位として使う。CFGは両接線成分をガイドし、
-global normは連結した両成分に共通係数を適用する。radialはpositive条件で固定する。
-debug clean推定も両成分を含む局所球面外挿にした（画質保証ではない）。
-v4 artifactはloss/integrator/drift単位の追加契約をmanifest/config/重みメタデータへ保存し、
-欠損や不一致はtensorロード前に拒否する。v2 aligned再開は保存統計を使い、native 4ch校正設定で再検証しない。
-公開API/UIはexperimentalとして解放した。Full FTのunet/joint stage、paired_spatial、RGB codec同梱が必須。
-UIの既定値はSSOTのChimera bundle=trueを使い、編集時の明示値を保持する。frontendは型・API契約・
-state復元・候補選択/取消・error経路を静的レビューした。ownerのbuild/type-checkは未実施。
-新規画像は合成データのみ。公式全重みの学習・画質・速度検証は未了。
-v3/v4 polarではtarget directionとradiusからcentered stateを作り、入側map後にsourceの
-direction/radiusを再計算する。source tangent/radial出力をfull velocityへ復元し、出側map後に
-target tangent/radialへ分解する必要がある。v4のdestruction-coordinate微分も変換に含める。
-sourceとtargetのmean/momentを別々に保存し、target統計でsource headを解釈してはならない。
-
 Ideogram4にはplain dual-DiT Full FTの内部基盤を追加した。条件付きと任意の無条件DiTを
 学習対象にし、TE/VAEは固定する。非学習の無条件DiTはCPUに保持し、推論に必要な双方を保存する。
 実native小型DiTのoptimizer更新・両branch復元、量子化branchの事前拒否、adapter dispatchをCPUで検証した。
@@ -2415,7 +2267,7 @@ mutable block swap付きの両DiTサンプルも小型nativeモデル・BF16でG
 契約であり、全モデルに共通する最終的な制約ではない。
 Mingには、交換先VAEの格子を使う`paired_spatial`、拡張IOと双方向bridge、
 独立frameの正規化wrapper、保存復元が追加されている。
-`auto`は現在Ming、Qwen-Image 2.1、Z-Image、Krea 2、Lens、Flux2、Anima、SD1.5、SDXL、MiniT2I、SenseNova、Chimera、Ideogram4でpaired_spatial、それ以外は既存zeroへ解決する。
+`auto`は現在Ming、Qwen-Image 2.1、Z-Image、Krea 2、Lens、Flux2、Anima、SD1.5、SDXL、MiniT2I、SenseNova、Ideogram4でpaired_spatial、それ以外は既存zeroへ解決する。
 実装と測定範囲は[校正ノート](../experiments/VAE_SWAP_ALIGNMENT.md)を参照。
 他バックボーンへのpaired_spatialや縮小率変更は、未配線のものを含む。
 SenseNovaにはtarget-native境界の基盤を追加した。generation ViT入力は`alpha=t`、

@@ -56,7 +56,7 @@ def _list_checkpoint_entries(
     """Return the checkpoint *entry* files under ``output_dir``.
 
     An entry is a single-file ``*.safetensors`` save, a sharded index, or a
-    production-loadable Chimera or Ming artifact directory.
+    production-loadable Ming artifact directory.
     Shard MEMBER files
     (``-NNNNN-of-NNNNN.safetensors``) are excluded — they belong to their index.
     ``exclude_substr`` drops entries whose name contains it (e.g.
@@ -76,13 +76,12 @@ def _list_checkpoint_entries(
     for p in output_dir.glob("*_step_*"):
         if not p.is_dir():
             continue
-        if not (p / "chimera.json").is_file():
-            try:
-                manifest = json.loads((p / "manifest.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if not isinstance(manifest, dict) or manifest.get("model_type") != "ming_image_01":
-                continue
+        try:
+            manifest = json.loads((p / "manifest.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(manifest, dict) or manifest.get("model_type") != "ming_image_01":
+            continue
         if _is_excluded(p.name):
             continue
         entries.append(p)

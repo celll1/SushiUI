@@ -38,7 +38,7 @@ from core.inference.sd_prompt_schedule import SDConditioning, sd_img2img_start_s
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.generation_timing import generation_timer
-from core.pipeline_backends import Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin
+from core.pipeline_backends import Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, YuE2Mixin
 
 LAST_MODEL_CONFIG_FILE = Path("last_model.json")
 
@@ -62,7 +62,6 @@ ARCH_COMPONENT_SETS = (
     ("minimax_h3_components", "MiniMax-H3", "is_minimax_h3_model"),
     ("minimax_music3_components", "MiniMax Music 3", "is_minimax_music3_model"),
     ("sensenova_components", "SenseNova", "is_sensenova_model"),
-    ("sensenova_sdxl_chimera_components", "SenseNova SDXL Chimera", "is_sensenova_sdxl_chimera_model"),
     ("yue2_components", "YuE2", "is_yue2_model"),
 )
 
@@ -150,7 +149,7 @@ def offload_component_to_cpu(name: str, component, released: List[tuple]) -> int
     return nbytes
 
 
-class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin):
+class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, YuE2Mixin):
     def __init__(self):
         self.txt2img_pipeline: Optional[StableDiffusionPipeline] = None
         self.img2img_pipeline: Optional[StableDiffusionImg2ImgPipeline] = None
@@ -268,8 +267,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         # Loadable/slot-switchable only here; generation is a later commit.
         self.sensenova_components: Optional[Dict[str, Any]] = None
         self.is_sensenova_model: bool = False
-        self.sensenova_sdxl_chimera_components: Optional[Dict[str, Any]] = None
-        self.is_sensenova_sdxl_chimera_model: bool = False
 
         # SigLIP2 Vision Encoder (optional, for SD/SDXL vision-conditioned generation)
         self.vision_encoder: Optional[Any] = None
@@ -344,8 +341,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             return "minimax_music3"
         if self.is_sensenova_model:
             return "sensenova"
-        if self.is_sensenova_sdxl_chimera_model:
-            return "sensenova_sdxl_chimera"
         pipe = self.txt2img_pipeline
         if pipe is not None:
             try:
@@ -503,14 +498,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 and not anima_te_selection_changed
                 and self.component_health != "degraded"):
             return
-
-        # Exact source hashing is intentionally paid only for a real load, not
-        # for the same-model no-op. It still precedes every teardown below.
-        if source_type == "diffusers" and os.path.isdir(source):
-            if ModelLoader.detect_model_type(source) == "sensenova_sdxl_chimera":
-                from core.models.sensenova_sdxl_chimera.loader import preflight_chimera_artifact
-
-                preflight_chimera_artifact(source)
 
         # MiniMax-H3's selectable files differ only in the DiT. Rebuilding its
         # shared 48 GiB memory-mapped text encoder on every partition/format
@@ -1320,44 +1307,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 self._save_last_model(
                     source_type, source, pipeline_type, text_encoder_file=text_encoder_file)
                 print("[Pipeline] MiniMax Music 3 model loaded successfully")
-                return
-
-            if (isinstance(model_result, dict)
-                    and model_result.get("type") == "sensenova_sdxl_chimera"):
-                print("[Pipeline] SenseNova SDXL Chimera model detected")
-                self.sensenova_sdxl_chimera_components = model_result
-                self.is_sensenova_sdxl_chimera_model = True
-                self.current_model = model_id
-                self.current_attention_type = "normal"
-                for name in ("unet", "condition_bridge", "vae"):
-                    component = model_result.get(name)
-                    if component is not None and hasattr(component, "to"):
-                        component.to("cpu")
-                understanding = model_result.get("understanding") or {}
-                transformer = understanding.get("transformer")
-                if transformer is not None and hasattr(transformer, "to"):
-                    transformer.to("cpu")
-                manifest = model_result["manifest"]
-                self.current_model_info = {
-                    "source_type": source_type,
-                    "source": source,
-                    "type": "sensenova_sdxl_chimera",
-                    "is_v_prediction": False,
-                    "model_hash": "",
-                    "understanding_source": manifest["understanding"]["locator"],
-                    "understanding_verified": True,
-                    "sdxl_donor": manifest["sdxl_donor"]["provenance"],
-                    "unet_initialization": manifest["unet"]["initialization"],
-                    "unet_parameter_count": manifest["unet"]["parameter_count"],
-                    "bridge_state": manifest["conditioning"]["bridge_state"],
-                    "context_length": manifest["conditioning"]["context_length"],
-                    "latent_channels": manifest["vae"]["latent_channels"],
-                    "vae_identity": manifest["vae"],
-                }
-                self.current_model_info.update(
-                    self._fold_component_latent_identity(model_result, "sensenova_sdxl_chimera"))
-                self._save_last_model(source_type, source, pipeline_type)
-                print("[Pipeline] SenseNova SDXL Chimera model loaded successfully")
                 return
 
             # Check if SenseNova-U1.5-8B-MoT (Qwen3-8B-as-flow-matching-denoiser,
@@ -4496,9 +4445,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
     def generate_img2txt(self, params: Dict[str, Any], image: Image.Image,
                          progress_callback=None) -> tuple[str, int, Dict[str, float]]:
         """Generate text from an image with a loaded SenseNova model."""
-        if self.is_sensenova_sdxl_chimera_model:
-            return self._generate_img2txt_sensenova_sdxl_chimera(
-                params, image, progress_callback=progress_callback)
         if not self.is_sensenova_model:
             raise RuntimeError("img2txt requires a loaded SenseNova model")
         return self._generate_img2txt_sensenova(
@@ -4581,11 +4527,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         # SenseNova-U1.5-8B-MoT (Qwen3-8B-as-flow-matching-denoiser, pixel-space)
         if self.is_sensenova_model:
             return self._generate_txt2img_sensenova(params, progress_callback, step_callback)
-
-        if self.is_sensenova_sdxl_chimera_model:
-            return self._generate_txt2img_sensenova_sdxl_chimera(
-                params, progress_callback, step_callback
-            )
 
         # LTX-2.3 is a video model — image endpoints must not run it (P1b adds
         # /generate/txt2vid, /generate/img2vid).
@@ -5098,7 +5039,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             or self.is_lens_model or self.is_ideogram4_model or self.is_minit2i_model
             or self.is_krea2_model or self.is_ltx2_model or self.is_sensenova_model
             or self.is_qwen_image_21_model
-            or self.is_sensenova_sdxl_chimera_model
         ):
             from api.error_handlers import ValidationError
             raise ValidationError(
@@ -5145,11 +5085,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         # SenseNova-U1.5-8B-MoT (SDEdit over the flow-matching denoise loop)
         if self.is_sensenova_model:
             return self._generate_img2img_sensenova(params, init_image, progress_callback, step_callback)
-
-        if self.is_sensenova_sdxl_chimera_model:
-            return self._generate_img2img_sensenova_sdxl_chimera(
-                params, init_image, progress_callback, step_callback
-            )
 
         # LTX-2.3 is a video model — image endpoints must not run it (P1b adds
         # /generate/txt2vid, /generate/img2vid).
@@ -5789,11 +5724,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         # SenseNova-U1.5-8B-MoT (RePaint over the flow-matching denoise loop)
         if self.is_sensenova_model:
             return self._generate_inpaint_sensenova(params, init_image, mask_image, progress_callback, step_callback)
-
-        if self.is_sensenova_sdxl_chimera_model:
-            return self._generate_inpaint_sensenova_sdxl_chimera(
-                params, init_image, mask_image, progress_callback, step_callback
-            )
 
         # LTX-2.3 is a video model — image endpoints must not run it (P1b adds
         # /generate/txt2vid, /generate/img2vid).

@@ -290,7 +290,6 @@ $$
 | ACE-Step 1.5 | なし。turbo / guidance-distilled の1枝 | 現行 trainer は vendor の training-only CFG dropout を迂回 | 非適用。空 caption は missing-caption 条件の学習であり、learned null 条件でも CFG 枝でもない |
 | MiniMax Music 3 | AR logit CFG と flow velocity CFG | training 非対応 | 推論機構はあるが現行 repo では無条件 fine-tuning を監査・実行できない |
 | Ideogram 4 | separate conditional / unconditional transformer | 同一 batch の全項目で両 transformer を同時学習 | separate-branch 版として適用。`cfg_uncond_drop_rate` による標本選択は不要 |
-| SenseNova SDXL Chimera | 共有 U-Net の2枝 | `cfg_uncond_drop_rate` で空 caption の prefix を encode | 両枝で同一 bridge を利用 |
 
 ### 7.2 SDXL
 
@@ -791,7 +790,7 @@ states を選ぶ condition dropout が必要になる。
 ## 10. 実装監査箇所
 
 2026-09-22の配線では、SD1.5、SDXL、Z-Image、Anima、FLUX.2 base、Krea2 base、
-Qwen-Image 2.1、LTX-2.3、SenseNova SDXL Chimeraが`caption` stageを宣言する。
+Qwen-Image 2.1、LTX-2.3が`caption` stageを宣言する。
 各項目のCFG-null drawで推論側と同じ空captionを選び、通常のモデル別encodeと
 cache/swap経路を通す。既定率は0.0で、自動的には学習分布を変更しない。
 蒸留FLUX.2/Krea2 checkpointおよびZ-Image Turboは非ゼロ率を拒否する。

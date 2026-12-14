@@ -709,8 +709,8 @@ unit-variance coefficient. Actual full/LoRA optimizer resumes transition from
 uniform to logit-normal over three applied MNT updates, retain checkpoint update
 position 3, complete at 6 and export the new checkpoint. This does not accept all
 morph curves, mixture interpolation, mid-morph resume, accumulation or fused
-combinations. Nested adaptive sampling currently has a shared Chimera-only
-preflight refusal; Iris adaptive support remains ongoing work.
+combinations. Nested adaptive sampling is currently refused for every
+architecture by a shared preflight; Iris adaptive support remains ongoing work.
 
 Frontend static review checks optional request types, four noise-mode choices,
 alpha range, conditional stratification display and existing request/YAML runner

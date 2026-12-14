@@ -124,7 +124,7 @@ F6 (16 vs 32 forwards) and F7 (first window 256 vs 768). The `abc` default also 
 | LM (nanovllm) | `nanovllm/*` | torch + triton kernels (decode attention, GDN step, gated norm, silu_mul, int4/int8 GEMV) | fla, causal_conv1d, compressed_tensors | imports (CONFIRMED); validated upstream on ROCm gfx1200 only (`backend/README.md:88-118`) |
 | DiT | `dit.py`, `dit_tower.py`, `dit_model.py` | transformers Qwen3.5 layers | fla (GDN chunk), causal_conv1d, flash_attn (backbone + refiner), bitsandbytes (encoders at 4/8 bit), torch.compile | imports (CONFIRMED); `fla`/`causal_conv1d` absent → torch fallbacks (`dit_tower.py:37-51`) |
 | Decoder | `audio_decoder*.py` | torch | Inductor | CPU decode OK (CONFIRMED, A.3) |
-| Language ID | `conditions.py` | `py3langid<0.4` | — | not installed |
+| Language ID | `conditions.py` | `py3langid<0.4` | — | installed (0.3.0, owner approved 2026-12-15; `backend/requirements.txt`) |
 | Cover transcription | SheetSage2 + MERT-v2 | separate env, CC BY-NC 4.0 | — | external |
 
 GDN speed: upstream measured a 768-frame DiT window at 2.1 s on the torch path vs 1.35 s with fla on an RTX 3080 (CLAIM, `backend/README.md:45`).
@@ -314,7 +314,7 @@ Decisions taken in P2 (owner may revisit):
 - The windowed render assembles the full latent and **decodes it once**. Upstream streams each window through the decoder and crossfades PCM over the 256-frame overlap. The single decode makes `decode(sidecar latent)` equal the saved audio, which P3 edits rely on.
 - `ace_music_listening_master` (default on) applies the release listening export (`acemusic/audio_output.py`: BS.1770 gain to -16 LUFS, 4x-oversampled exponential soft knee). Without it the decoder output is clipped to [-1, 1]. The gain is recorded in the sidecar.
 - `audio_duration` is the requested length by default; `ace_music_auto_duration` makes it the ceiling and lets the plan choose (upstream `duration` vs `max_duration`).
-- The language model's plan often omits `language` or writes `unknown`. With words in the lyrics the DiT then needs py3langid (§10 Q3), which is not installed. The request fails with a 400 naming `ace_music_language` rather than guessing a language.
+- The language model's plan often omits `language` or writes `unknown`. With words in the lyrics the DiT then needs py3langid (§10 Q3), now installed; on a server without it the request fails with a 400 naming `ace_music_language` before any generation rather than guessing a language.
 - P3 edits run only on songs with a sidecar (`backend/core/models/ace_music/edit.py`):
   - `rerender` locks every DiT row outside `[s, e)` to the saved latent (a two-sided generalisation of the release prefix lock), uses `redo` blend frames inside each edge, decodes the range with 64-frame margins, applies the song's own master gain and splices with 10 ms crossfades; samples outside the range are the original file's.
   - `retake` follows `Session.fork`: keep the LM ids up to an even frame, sample the music stage with the request seed, re-render from the cut behind a 256-frame lock with redo 0, and crossfade old to new audio over up to 256 frames.

@@ -28,6 +28,9 @@ soundfile>=0.12.1  # primary FLAC writer + aud2aud reference-audio loader (ACE-S
 torchaudio>=2.1.0  # aud2aud reference-audio load/resample fallback (ACE-Step); note: 2.x .save(flac) needs torchcodec, so ffmpeg is the reliable FLAC fallback
 loguru>=0.7.0  # logging dep of the vendored ACE-Step turbo DiT (DCW correction module, imported unconditionally)
 
+# ACE Music V1 Flash
+py3langid>=0.3.0,<0.4  # lyrics language for the DiT when the language model's plan omits it
+
 # Image Processing
 numpy>=1.24.0
 Pillow>=10.2.0

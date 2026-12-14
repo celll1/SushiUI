@@ -185,7 +185,15 @@ class QwenImage21Mixin:
         width = _aligned(params.get("width", 1024) or 1024, vae_scale_factor * 2)
         height = _aligned(params.get("height", 1024) or 1024, vae_scale_factor * 2)
         cfg_scale = float(params.get("cfg_scale", 1.0) or 1.0)
-        negative_prompt = (params.get("negative_prompt") or "") if cfg_scale > 1 else None
+        from core.inference.negative_attention import routing_alpha, routing_enabled
+        negative_text = params.get("negative_prompt") or ""
+        negative_attention = None
+        if routing_enabled(params):
+            alpha = routing_alpha(params)
+            if alpha > 0 and negative_text.strip():
+                negative_attention = dict(alpha=alpha, prompt=negative_text)
+            negative_text = ""
+        negative_prompt = negative_text if cfg_scale > 1 else None
 
         def _flag(item, name):
             if isinstance(item, dict):
@@ -261,6 +269,11 @@ class QwenImage21Mixin:
                 params["dit_rewiring_actual"] = {"spec": topology, "spec_sha256": digest(topology), "kv_cache": False}
             else:
                 params.pop("dit_rewiring_actual", None)
+            if negative_attention is not None and (plan is not None or topology is not None):
+                from api.error_handlers import ValidationError
+                raise ValidationError(
+                    "Negative attention routing on Qwen-Image 2.1 requires full-frame generation with the "
+                    "plain transformer (no partition, no residual U-Net topology)")
             partition_kwargs = {}
             before_step = self._qwen21_lora_session.set_step
             if plan is not None:
@@ -326,6 +339,7 @@ class QwenImage21Mixin:
                 style_transfers=style_transfers,
                 style_combine_mode=str(params.get("style_combine_mode", "stack") or "stack"),
                 before_step_callback=before_step,
+                negative_attention=negative_attention,
                 **partition_kwargs,
             ).images[0]
         finally:

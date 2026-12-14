@@ -10,11 +10,13 @@
   ],
   "negative_attention_routing": [
     "anima",
+    "qwen_image_21",
     "sd15",
     "sdxl"
   ],
   "negative_attention_scale": [
     "anima",
+    "qwen_image_21",
     "sd15",
     "sdxl"
   ],

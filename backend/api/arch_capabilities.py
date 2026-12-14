@@ -210,7 +210,7 @@ FEATURE_LABELS: Dict[str, str] = {
     "sensenova_mot_phase_eviction": "sensenova_mot_phase_eviction (SenseNova U1.5 per-phase weight-half CPU eviction)",
     "sensenova_kv_cache_streaming": "sensenova_kv_cache_streaming (SenseNova U1.5 per-layer prefix KV cache CPU streaming)",
     "cross_attention_kv_cache": "fixed cross-attention K/V cache (SD1.5/SDXL/Anima)",
-    "negative_attention_routing": "negative_attention_routing (negative prompt as cross-attention subtraction)",
+    "negative_attention_routing": "negative_attention_routing (negative prompt as attention subtraction)",
     "yue2_nar_kv_cache": "YuE2 NAR fixed AR-prefix cache",
     "qwen_image_21_kv_cache": "qwen_image_21_kv_cache (Qwen-Image 2.1 condition KV cache)",
     "moss_image_options": "MOSS-Image native sampling",
@@ -1085,9 +1085,10 @@ for _a in [a for a in _ALL_ARCHS if a != "ming_image_01"]:
 
 for _a in [a for a in _ALL_ARCHS if a not in ("sd15", "sdxl", "anima")]:
     _add(_a, "cross_attention_kv_cache", "Fixed cross-attention K/V reuse is implemented for SD1.5, SDXL and Anima only")
+for _a in [a for a in _ALL_ARCHS if a not in ("sd15", "sdxl", "anima", "qwen_image_21")]:
     _add(_a, "negative_attention_routing",
-         "Negative attention routing subtracts attention over a fixed text context; it is implemented for the "
-         "cross-attention models SD1.5, SDXL and Anima only")
+         "Negative attention routing is implemented for SD1.5, SDXL, Anima (cross-attention) and Qwen-Image 2.1 "
+         "(cached text prefix) only")
 for _a in [a for a in _ALL_ARCHS if a != "yue2"]:
     _add(_a, "yue2_nar_kv_cache", "NAR fixed AR-prefix caching is a YuE2 generation control")
 

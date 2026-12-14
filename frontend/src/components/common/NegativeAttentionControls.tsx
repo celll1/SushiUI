@@ -41,7 +41,7 @@ export default function NegativeAttentionControls({
           }
           className="h-3.5 w-3.5 rounded border-gray-600 bg-gray-700 text-blue-500 focus:ring-2 focus:ring-blue-500"
         />
-        <span className="font-medium text-gray-200">Apply Negative Prompt via cross-attention subtraction</span>
+        <span className="font-medium text-gray-200">Apply Negative Prompt via attention subtraction</span>
       </label>
       {enabled && (
         <div className="space-y-1.5 pl-5">
@@ -76,10 +76,10 @@ export default function NegativeAttentionControls({
             />
           </div>
           <p className="text-[11px] text-gray-400">
-            CFG&apos;s unconditional branch uses the empty prompt. In each cross-attention of the conditional
-            pass, the Negative Prompt&apos;s output minus the empty prompt&apos;s output is subtracted, capped per
-            token relative to the positive output. Adds two attention calls per cross-attention layer; also
-            applies with CFG off.
+            CFG&apos;s unconditional branch uses the empty prompt. In each attention where the image reads the
+            text in the conditional pass, the Negative Prompt&apos;s output minus the empty prompt&apos;s output is
+            subtracted, capped per token relative to the positive output. Each such layer also attends the
+            negative and empty-prompt texts; also applies with CFG off.
           </p>
         </div>
       )}

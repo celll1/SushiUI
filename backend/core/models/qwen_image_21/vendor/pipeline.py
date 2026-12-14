@@ -565,9 +565,13 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
         style_combine_mode: str = "stack",
         before_step_callback: Callable[[int, int], None] | None = None,
         partition_executor=None,
+        negative_attention: dict[str, Any] | None = None,
     ):
         r"""
         Function invoked when calling the pipeline for generation.
+
+        `negative_attention` (`{"alpha", "prompt"}`) applies `prompt` as negative_attention_routing in the conditional
+        pass; see `core.inference.negative_attention_qwen_image_21`.
 
         Args:
             prompt (`str` or `list[str]`, *optional*):
@@ -733,6 +737,18 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
                 device=device,
                 num_images_per_prompt=num_images_per_prompt,
             )
+        routed_conditions = None
+        if negative_attention is not None:
+            if partition_executor is not None:
+                raise ValueError("Qwen-Image 2.1 negative attention routing does not support partitioned generation")
+            routed_conditions = [
+                self.encode_prompt(image=input_images, prompt=negative_attention["prompt"], device=device,
+                                   num_images_per_prompt=num_images_per_prompt),
+                (negative_prompt_embeds, negative_prompt_embeds_mask, negative_image_pad_mask)
+                if do_true_cfg and negative_prompt == "" else
+                self.encode_prompt(image=input_images, prompt="", device=device,
+                                   num_images_per_prompt=num_images_per_prompt),
+            ]
 
         # 3. Prepare latents
         num_channels_latents = self.latent_channels
@@ -838,6 +854,9 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
         )
         cond_cache = QwenImage21KVCache(num_blocks) if cache_enabled else None
         neg_cache = QwenImage21KVCache(num_blocks) if cache_enabled and do_true_cfg else None
+        routing_state = None
+        if routed_conditions is not None and not self.transformer.config.causal_condition:
+            raise ValueError("Qwen-Image 2.1 negative attention routing requires causal_condition")
 
         # 5. Denoising loop
         self.scheduler.set_begin_index(0)
@@ -860,6 +879,28 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
                     latent_model_input = torch.cat([input_images_latents, latent_model_input], dim=1)
 
                 timestep = t.expand(latents.shape[0]).to(latents.dtype)
+                if routed_conditions is not None and (routing_state is None or not cache_enabled):
+                    # After this step's LoRA state is set, at the same cadence as the positive prefix.
+                    from core.inference.negative_attention_qwen_image_21 import QwenNegativeAttention
+                    target_frame = self.transformer.target_frame(img_shapes, image_pad_mask)
+                    caches = []
+                    for embeds, embeds_mask, pad_mask in routed_conditions:
+                        caches.append(QwenImage21KVCache(num_blocks))
+                        self.transformer(
+                            **noise_kwargs(self.transformer, alignment_noise),
+                            hidden_states=latent_model_input,
+                            timestep=timestep / 1000,
+                            encoder_hidden_states=embeds,
+                            encoder_hidden_states_mask=embeds_mask,
+                            img_shapes=img_shapes,
+                            img_mask=append_target_slots(pad_mask),
+                            attention_kwargs=self.attention_kwargs,
+                            kv_cache=caches[-1],
+                            kv_cache_mode="prefix",
+                            prefix_target_frame=target_frame,
+                            return_dict=False,
+                        )
+                    routing_state = QwenNegativeAttention(negative_attention["alpha"], *caches)
                 active_style_stores = []
                 if prepared_styles:
                     from core.inference.reference_style import StyleContext
@@ -919,6 +960,9 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
                         )
 
                 self.transformer._style_ctx = inject_context
+                if routing_state is not None:
+                    from core.inference.negative_attention_qwen_image_21 import arm
+                    arm(self.transformer, routing_state)
                 try:
                     with self.transformer.cache_context("cond"):
                         if partition_executor is None:
@@ -946,6 +990,8 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
                             )
                 finally:
                     self.transformer._style_ctx = None
+                    if routing_state is not None:
+                        arm(self.transformer, None)
                 noise_pred = noise_pred[:, -latents.size(1) :]
 
                 if do_true_cfg:

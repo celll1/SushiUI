@@ -59,6 +59,7 @@ scale 2 is still bounded.
 |---|---|
 | Anima | Patched `Block.cross_attn.forward` that NAG and NegPip also use (`nag_anima._patched_cross_attn_forward`). The routing step runs after NegPip's V scaling and before NAG. |
 | SD1.5 / SDXL | `attn2` NegPip and NAG processors. Routing installs the NegPip processors even when there are no signed weights. |
+| Qwen-Image 2.1 | `QwenImage21AttnProcessor` target-image rows, in both the cached decode and the segmented prefill path (see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -66,10 +67,59 @@ Every other architecture declares the feature unsupported in
 - the parameters are pruned, and
 - the request gets an `unsupported_param` warning.
 
-The joint-attention DiTs (FLUX.2, Z-Image, Lens, Ideogram4, MiniT2I, Krea2,
-MOSS, Iris) update text tokens inside every block. There, the negative and empty
-contexts would have to run as extra text batch groups through every block, as
-NAG does. That is not implemented.
+The other joint-attention DiTs (FLUX.2, Z-Image, Lens, Ideogram4, MiniT2I,
+Krea2, MOSS, Iris) update text tokens inside every block. There, the negative and
+empty contexts would also have to carry their own text streams through every
+block. That is not implemented.
+
+## Joint attention: log-sum-exp split (Qwen-Image 2.1)
+
+Qwen-Image 2.1 target queries attend one softmax over `[prefix ; target]`. The
+prefix is text plus condition images. Prefix tokens never attend to the target
+and modulate from t=0, so their K/V do not change across steps. The target keys
+are the same for the positive, negative and empty contexts.
+
+Running three full attentions would compute target×target three times. Instead,
+per layer:
+
+- target×target is attended once with its log-sum-exp (`core/attention/lse.py`;
+  flash-attn package, the aten memory-efficient kernel, or fp32 math on CPU).
+- Each prefix is attended separately.
+- The parts are merged exactly:
+  `z_c = o_target + sigmoid(l_c - l_target) * (o_c - o_target)`.
+- The merge and the subtraction run in one Triton pass
+  (`core/inference/negative_attention_triton.py`). The PyTorch fallback is the
+  reference used by the tests.
+
+The negative and empty prefixes are extracted with `kv_cache_mode="prefix"`.
+This runs the prefix layers only and leaves `QwenImage21KVCache.key_valid` set.
+
+The target's frame-axis rotary position is the length of the text before it, so
+it differs between the positive layout and each context's layout. Extraction
+therefore shifts the context prefix on the frame axis by
+`prefix_target_frame - (its own target frame)`. The target–prefix distances then
+equal the context's own forward. Height and width are not shifted, since text
+tokens carry the same position on all three axes.
+
+Extraction runs after the LoRA step hook and on the same schedule as the positive
+prefix: once at step 0 with the KV cache on, every step without it. Style-transfer
+reference keys sit after the target keys and are treated as image keys. With
+`cfg_scale > 1`, the CFG empty-prompt encoding is reused as the null context.
+
+Refused with routing on Qwen-Image 2.1: partitioned generation and residual U-Net
+topologies.
+
+Per-layer attention time, RTX 6000 Ada, bf16, 32 heads × 128, positive /
+negative / empty prefixes of 256 / 128 / 64 tokens, random tensors:
+
+| Target tokens | Single attention | Three full attentions | Split + fused merge |
+|---|---|---|---|
+| 4096 | 1.26 ms | 5.06 ms (4.03×) | 1.57 ms (1.25×) |
+| 8192 | 6.58 ms | 20.36 ms (3.09×) | 7.70 ms (1.17×) |
+
+The split matches three full attentions within bf16 rounding (max abs
+difference 5e-4 to 1e-3). In the unfused PyTorch merge, the elementwise fp32
+work took 3.3 ms at 4096 tokens, which is why the merge runs as a kernel.
 
 ## Encoding
 
@@ -87,7 +137,13 @@ NAG does. That is not implemented.
 - They are carried in `SDConditioning.routed` / `.null`.
 - The vision-encoder suffix is not appended to either.
 
-**Both architectures:**
+**Qwen-Image 2.1** (`vendor/pipeline.py`):
+
+- The negative text and `""` are encoded with the same condition images as the
+  positive prompt.
+- With `cfg_scale > 1`, true CFG runs with the empty prompt.
+
+**SD and Anima:**
 
 - Signed NegPip weights inside the negative prompt scale `V` of the negative
   context.
@@ -143,3 +199,17 @@ the `euler` sampler and a fixed `ancestral_seed` keep the noise matched.
 | Time per image | 7.2–7.7 s | 7.7–7.9 s |
 
 On SDXL, scale 0 is pixel-identical to an empty-negative CFG image.
+
+**Qwen-Image 2.1** (original weights, 1024×1024, 28 steps, KV cache on; negative
+"black dress, dark clothes"):
+
+| Configuration | Dress | Time per image |
+|---|---|---|
+| CFG 1, no negative | Black | 27.9 s |
+| CFG 1, routing at scale 1 | Blue | 27.3 s |
+| CFG 1, routing at scale 2 | Pink | 27.3 s |
+| CFG 4, true-CFG negative | Light blue | 49.7 s |
+| CFG 4 with routing | Light blue | 49.4 s |
+
+A prompt that names a "wide red hat" keeps the hat under both true CFG and
+routing.

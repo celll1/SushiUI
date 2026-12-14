@@ -79,6 +79,8 @@ class QwenImage21KVCache:
 
     def __init__(self, num_layers: int):
         self.layer_caches = [QwenImage21KVLayerCache() for _ in range(num_layers)]
+        # `(batch_size, num_prefix_tokens)` bool, set by `kv_cache_mode="prefix"`; None when nothing is padded.
+        self.key_valid: torch.Tensor | None = None
 
     def get_layer(self, layer_idx: int) -> QwenImage21KVLayerCache:
         return self.layer_caches[layer_idx]
@@ -674,7 +676,13 @@ class QwenImage21AttnProcessor:
             attention_mask = F.pad(
                 attention_mask, (0, key.shape[1] - attention_mask.shape[-1]), value=True)
 
-        if segments is None:
+        routing = attn._negative_attention
+        if segments is None and routing is not None:
+            hidden_states = routing.target_output(
+                attn.block_idx, query, key, value, key.shape[1] - query.shape[1],
+                attention_mask[:, 0, 0] if isinstance(attention_mask, torch.Tensor) else None,
+            )
+        elif segments is None:
             # decode: full attention over [cached prefix, target]
             hidden_states = dispatch_attention_fn(
                 query,
@@ -734,7 +742,11 @@ class QwenImage21AttnProcessor:
                 )
             target_end = query.shape[1]
             chunk = int(getattr(self, "_target_query_chunk_tokens", 0) or 0)
-            chunk = target_end - prefix_len if chunk <= 0 else chunk
+            chunk = max(target_end - prefix_len, 1) if chunk <= 0 else chunk
+            if routing is not None and target_end > prefix_len:
+                outputs.append(routing.target_output(
+                    attn.block_idx, query[:, prefix_len:], key, value, prefix_len, key_valid))
+                target_end = prefix_len
             for start in range(prefix_len, target_end, chunk):
                 end = min(target_end, start + chunk)
                 if backend == "flash":
@@ -783,6 +795,8 @@ class QwenImage21Attention(torch.nn.Module, AttentionModuleMixin):
     _available_processors = [QwenImage21AttnProcessor, QwenImage21FlexAttnProcessor]
     _style_ctx = None
     block_idx = None
+    # Set only during the conditional pass by negative_attention_routing (QwenImage21AttnProcessor only).
+    _negative_attention = None
 
     def __init__(self, dim: int, heads: int, dim_head: int, eps: float = 1e-6, processor: Any | None = None):
         super().__init__()
@@ -898,12 +912,24 @@ class QwenImage21Rope(nn.Module):
         freqs = torch.outer(index, 1.0 / torch.pow(theta, torch.arange(0, dim, 2).to(torch.float32).div(dim)))
         return torch.polar(torch.ones_like(freqs), freqs)
 
+    @staticmethod
+    def target_frame(img_shapes: list[tuple[int, int, int]], image_pad_mask: torch.Tensor) -> int:
+        """Frame-axis position of the last (target) image block."""
+        cursor, position = 0, 0
+        is_image_token = image_pad_mask.tolist()
+        for _, height, width in img_shapes[:-1]:
+            block_start = is_image_token.index(True, cursor)
+            position += block_start - cursor + max(height, width)
+            cursor = block_start + height * width
+        return position + is_image_token.index(True, cursor) - cursor
+
     def forward(
         self,
         img_shapes: list[tuple[int, int, int]],
         image_pad_mask: torch.Tensor,
         device: torch.device,
         target_spatial_position_ids: torch.Tensor | None = None,
+        frame_offset: int = 0,
     ) -> torch.Tensor:
         self.freqs = [freq.to(device) for freq in self.freqs]
 
@@ -944,6 +970,8 @@ class QwenImage21Rope(nn.Module):
         width_index = frame_index.clone()
         height_index[image_pad_mask] = torch.tensor(image_height_index, dtype=torch.long, device=device)
         width_index[image_pad_mask] = torch.tensor(image_width_index, dtype=torch.long, device=device)
+        # Frame axis only: text tokens also carry their position on height/width, which must not move.
+        frame_index = frame_index + frame_offset
 
         return torch.cat([self.freqs[0][frame_index], self.freqs[1][height_index], self.freqs[2][width_index]], dim=-1)
 
@@ -1042,6 +1070,11 @@ class QwenImage21Transformer2DModel(
 
         self.gradient_checkpointing = False
 
+    def target_frame(self, img_shapes: list[list[tuple[int, int, int]]], img_mask: torch.Tensor) -> int:
+        """Frame-axis rotary position of the target image for this joint layout."""
+        repeats = torch.where(img_mask, _IMG_TOKENS_PER_SLOT, 1)[0]
+        return self.pos_embed.target_frame(img_shapes[0], torch.repeat_interleave(img_mask[0], repeats))
+
     @staticmethod
     def build_token_metadata(
         image_pad_mask: torch.Tensor, img_shapes: list[tuple[int, int, int]]
@@ -1098,6 +1131,7 @@ class QwenImage21Transformer2DModel(
         kv_cache: QwenImage21KVCache | None = None,
         kv_cache_mode: str | None = None,
         return_dict: bool = True,
+        prefix_target_frame: int | None = None,
     ) -> torch.Tensor | Transformer2DModelOutput:
         r"""
         Args:
@@ -1148,9 +1182,9 @@ class QwenImage21Transformer2DModel(
                 "kv_cache requires `causal_condition=True`. The cache is only valid because text and condition-image "
                 "tokens modulate from t=0, which makes their activations independent of the denoising step."
             )
-        if kv_cache is not None and kv_cache_mode not in ("extract", "cached"):
+        if kv_cache is not None and kv_cache_mode not in ("extract", "cached", "prefix"):
             raise ValueError(
-                f"kv_cache_mode must be 'extract' or 'cached' when kv_cache is provided, got {kv_cache_mode!r}."
+                f"kv_cache_mode must be 'extract', 'cached' or 'prefix' when kv_cache is provided, got {kv_cache_mode!r}."
             )
         if kv_cache is None and kv_cache_mode is not None:
             raise ValueError(f"kv_cache_mode is {kv_cache_mode!r} but no kv_cache was passed to hold the prefix.")
@@ -1227,6 +1261,37 @@ class QwenImage21Transformer2DModel(
         for block_index, block in enumerate(self.transformer_blocks):
             block.attn.block_idx = block_index
             block.attn._style_ctx = style_ctx
+
+        if kv_cache_mode == "prefix":
+            # Prefix-only extraction: prefix tokens never attend to the target, so the target is dropped after the
+            # full layout has fixed the rotary positions. `prefix_target_frame` moves the prefix on the frame axis so
+            # its distance to a target at that frame matches this layout's own. Returns None; the cache holds K/V.
+            if any(not isinstance(block.attn.processor, QwenImage21AttnProcessor) for block in self.transformer_blocks):
+                raise ValueError("Qwen-Image 2.1 prefix extraction requires QwenImage21AttnProcessor")
+            if getattr(self, "_residual_unet_spec", None) is not None or style_ctx is not None:
+                raise ValueError("Qwen-Image 2.1 prefix extraction requires the plain transformer without style")
+            if prefix_target_frame is not None:
+                rotary_emb = self.pos_embed(
+                    img_shapes[0], image_pad_mask, device=hidden_states.device,
+                    target_spatial_position_ids=target_spatial_position_ids,
+                    frame_offset=prefix_target_frame - self.pos_embed.target_frame(img_shapes[0], image_pad_mask),
+                )
+            kv_cache.key_valid = None if joint_key_valid is None else joint_key_valid[:, :prefix_len]
+            segments = _qwenimage21_prefix_segments(image_ids, prefix_len)
+            prefix_hidden_states = joint_hidden_states[:, :prefix_len]
+            for index_block, block in enumerate(self.transformer_blocks):
+                prefix_hidden_states = block(
+                    hidden_states=prefix_hidden_states,
+                    modulation=modulation,
+                    rotary_emb=rotary_emb[:prefix_len],
+                    target_token_mask=modulation_mask[:prefix_len],
+                    layer_cache=kv_cache.get_layer(index_block),
+                    kv_cache_mode="extract",
+                    cache_write_slice=slice(0, prefix_len),
+                    segments=segments,
+                    key_valid=kv_cache.key_valid,
+                )
+            return None
 
         if kv_cache_mode == "cached":
             # decode: only the target image's queries are recomputed. The block-causal mask degenerates to full

@@ -22999,13 +22999,15 @@ components:
         negative_attention_routing:
           type: boolean
           description: |
-            SD1.5, SDXL and Anima (cross-attention models). Moves the Negative Prompt out of CFG's unconditional
-            branch, which then uses the empty prompt, and subtracts it inside every cross-attention of the
-            conditional pass instead: z = z_pos - clamp_norm(alpha * (z_neg - z_null), 0.9 * ||z_pos||), where
-            z_pos / z_neg / z_null are the attention outputs of the same image queries against the positive,
-            negative and empty-prompt contexts and alpha = 0.5 * negative_attention_scale. The clamp is per image
-            token. Applies with CFG off as well. Prompt schedules, NegPip weights and NAG compose with it; NAG is
-            applied after the subtraction.
+            SD1.5, SDXL, Anima and Qwen-Image 2.1. Moves the Negative Prompt out of CFG's unconditional
+            branch, which then uses the empty prompt, and subtracts it inside every attention where image queries
+            read the text in the conditional pass instead: z = z_pos - clamp_norm(alpha * (z_neg - z_null),
+            0.9 * ||z_pos||), where z_pos / z_neg / z_null are the attention outputs of the same image queries
+            against the positive, negative and empty-prompt contexts and alpha = 0.5 * negative_attention_scale.
+            The clamp is per image token. Applies with CFG off as well. On Qwen-Image 2.1 the image-to-image part
+            of the joint attention is computed once and merged with each text prefix through the softmax
+            log-sum-exp; partitioned generation and residual U-Net topologies are refused there. Prompt schedules,
+            NegPip weights and NAG compose with it on SD/Anima; NAG is applied after the subtraction.
           default: false
           example: false
         negative_attention_scale:

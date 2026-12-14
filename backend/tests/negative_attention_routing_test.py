@@ -376,6 +376,182 @@ def test_sd_encode_schedule_encodes_routed_and_null_on_their_own():
     assert calls == [("1girl", "hat")]
 
 
+# ---------------------------------------------------------------- joint attention (LSE split)
+
+def test_lse_split_equals_one_softmax_over_all_keys():
+    from core.attention.lse import attention_with_lse, merge_attention
+
+    torch.manual_seed(12)
+    q, image_k, image_v = torch.randn(2, 9, 3, 8), torch.randn(2, 11, 3, 8), torch.randn(2, 11, 3, 8)
+    text_k, text_v = torch.randn(2, 5, 3, 8), torch.randn(2, 5, 3, 8)
+    valid = torch.tensor([[True, True, True, False, False], [True] * 5])
+
+    def fused(keys, values, mask):
+        out = torch.nn.functional.scaled_dot_product_attention(
+            q.transpose(1, 2), keys.transpose(1, 2), values.transpose(1, 2), attn_mask=mask[:, None, None, :])
+        return out.transpose(1, 2)
+
+    full_mask = torch.cat((valid, torch.ones(2, 11, dtype=torch.bool)), dim=1)
+    expected = fused(torch.cat((text_k, image_k), 1), torch.cat((text_v, image_v), 1), full_mask)
+    merged, _ = merge_attention([attention_with_lse(q, image_k, image_v), attention_with_lse(q, text_k, text_v, valid)])
+    torch.testing.assert_close(merged, expected, atol=1e-5, rtol=1e-5)
+
+
+@pytest.mark.skipif(__import__("os").environ.get("SUSHI_NEGATIVE_ATTENTION_GPU") != "1",
+                    reason="Explicit idle-GPU check (fused CUDA kernel)")
+def test_fused_routed_combine_matches_reference_math():
+    from core.attention.lse import attention_with_lse, merge_attention
+    from core.inference.negative_attention_triton import routed_combine
+
+    torch.manual_seed(13)
+    q = torch.randn(2, 300, 4, 32, device="cuda", dtype=torch.bfloat16)
+    image = attention_with_lse(q, torch.randn_like(q), torch.randn_like(q))
+    parts = [attention_with_lse(q, torch.randn(2, n, 4, 32, device="cuda", dtype=torch.bfloat16) * s,
+                                torch.randn(2, n, 4, 32, device="cuda", dtype=torch.bfloat16) * s)
+             for n, s in ((7, 1.0), (5, 6.0), (3, 1.0))]
+    for alpha in (0.25, 3.0):
+        z = [merge_attention((image, part))[0] for part in parts]
+        expected = null_centered_subtract(*z, alpha, feature_dims=(-2, -1))
+        torch.testing.assert_close(routed_combine(image, *parts, alpha, DELTA_CAP).float(), expected,
+                                   atol=2e-2, rtol=2e-2)
+
+
+def _tiny_qwen():
+    from core.models.qwen_image_21.vendor.transformer import QwenImage21Transformer2DModel
+    torch.manual_seed(31)
+    return QwenImage21Transformer2DModel(
+        in_channels=8, out_channels=8, num_layers=2, attention_head_dim=16, num_attention_heads=2,
+        context_in_dim=32, mlp_ratio=2, axes_dims_rope=(4, 6, 6)).eval()
+
+
+def _qwen_kwargs(text, mask=None):
+    hidden = torch.randn(1, 16, 8, generator=torch.Generator().manual_seed(5))
+    image_mask = torch.cat([torch.zeros(1, text.shape[1], dtype=torch.bool), torch.ones(1, 4, dtype=torch.bool)], 1)
+    return dict(hidden_states=hidden, timestep=torch.tensor([0.4]), encoder_hidden_states=text,
+                encoder_hidden_states_mask=torch.ones(1, text.shape[1], dtype=torch.long) if mask is None else mask,
+                img_shapes=[[(1, 4, 4)]], img_mask=image_mask, return_dict=False)
+
+
+def _prefix_cache(model, text, mask=None, target_frame=None):
+    from core.models.qwen_image_21.vendor.transformer import QwenImage21KVCache
+    cache = QwenImage21KVCache(len(model.transformer_blocks))
+    assert model(**_qwen_kwargs(text, mask), kv_cache=cache, kv_cache_mode="prefix",
+                 prefix_target_frame=target_frame) is None
+    return cache
+
+
+def test_qwen_prefix_shift_reproduces_the_contexts_own_layout():
+    model = _tiny_qwen()
+    positive, negative = torch.randn(1, 3, 32), torch.randn(1, 8, 32)
+    pos_kwargs = dict(_qwen_kwargs(positive), encoder_hidden_states_mask=None)
+    frame = model.target_frame(pos_kwargs["img_shapes"], pos_kwargs["img_mask"])
+    with torch.no_grad():
+        own = model(**dict(_qwen_kwargs(negative), encoder_hidden_states_mask=None))[0][:, -16:]
+        shifted = model(**pos_kwargs, kv_cache=_prefix_cache(model, negative, target_frame=frame),
+                        kv_cache_mode="cached")[0]
+        unshifted = model(**pos_kwargs, kv_cache=_prefix_cache(model, negative), kv_cache_mode="cached")[0]
+    torch.testing.assert_close(shifted, own, atol=1e-5, rtol=1e-5)
+    assert not torch.allclose(unshifted, own, atol=1e-3)
+
+
+def test_qwen_prefix_extraction_matches_full_prefill():
+    from core.models.qwen_image_21.vendor.transformer import QwenImage21KVCache
+    model = _tiny_qwen()
+    text = torch.randn(1, 4, 32)
+    mask = torch.tensor([[1, 1, 1, 0]])
+    with torch.no_grad():
+        full = QwenImage21KVCache(2)
+        model(**_qwen_kwargs(text, mask), kv_cache=full, kv_cache_mode="extract")
+        prefix = _prefix_cache(model, text, mask)
+    assert prefix.key_valid.tolist() == [[True, True, True, False]]
+    for a, b in zip(full.layer_caches, prefix.layer_caches):
+        torch.testing.assert_close(b.k, a.k, atol=1e-6, rtol=1e-6)
+        torch.testing.assert_close(b.v, a.v, atol=1e-6, rtol=1e-6)
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_qwen_routing_is_identity_when_negative_is_empty_and_moves_otherwise(cached):
+    from core.inference.negative_attention_qwen_image_21 import QwenNegativeAttention, arm
+    from core.models.qwen_image_21.vendor.transformer import QwenImage21KVCache
+
+    model = _tiny_qwen()
+    positive, empty = torch.randn(1, 3, 32), torch.randn(1, 2, 32)
+    negative, negative_mask = 4 * torch.randn(1, 5, 32), torch.tensor([[1, 1, 1, 1, 0]])
+
+    def run(state):
+        cache = None
+        if cached:
+            cache = QwenImage21KVCache(2)
+            model(**_qwen_kwargs(positive), kv_cache=cache, kv_cache_mode="extract")
+        arm(model, state)
+        try:
+            return model(**_qwen_kwargs(positive), **(dict(kv_cache=cache, kv_cache_mode="cached") if cached else {}))[0]
+        finally:
+            arm(model, None)
+
+    kwargs = _qwen_kwargs(positive)
+    frame = model.target_frame(kwargs["img_shapes"], kwargs["img_mask"])
+    with torch.no_grad():
+        null_cache = _prefix_cache(model, empty, target_frame=frame)
+        plain = run(None)
+        identity = run(QwenNegativeAttention(1.0, _prefix_cache(model, empty, target_frame=frame), null_cache))
+        moved = run(QwenNegativeAttention(
+            1.0, _prefix_cache(model, negative, negative_mask, target_frame=frame), null_cache))
+    torch.testing.assert_close(identity, plain, atol=2e-5, rtol=2e-5)
+    assert not torch.allclose(moved, plain, atol=1e-3)
+    assert all(block.attn._negative_attention is None for block in model.transformer_blocks)
+
+
+def _qwen_harness(captured):
+    from core.pipeline_backends.qwen_image_21 import QwenImage21Mixin
+
+    class _Pipe:
+        def __call__(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(images=[object()])
+
+    class _Session:
+        def set_step(self, _step, _total):
+            pass
+
+    class _Harness(QwenImage21Mixin):
+        cancel_requested = False
+        qwen_image_21_components = {"transformer": SimpleNamespace()}
+        _qwen21_lora_session_instance = _Session()
+
+        def _qwen_image_21_pipe(self):
+            return _Pipe()
+
+        def _load_lora_qwen21(self, _configs):
+            return 0
+
+        def _unload_lora_qwen21(self):
+            return 0
+
+    return _Harness()
+
+
+def test_qwen_backend_routes_negative_and_refuses_partition():
+    from api.error_handlers import ValidationError
+
+    base = {"prompt": "a cat", "negative_prompt": "hat", "steps": 2, "seed": 3,
+            "negative_attention_routing": True, "negative_attention_scale": 1.5}
+    for cfg, cfg_negative in ((1.0, None), (4.0, "")):
+        captured = {}
+        _qwen_harness(captured)._qwen_image_21_run({**base, "cfg_scale": cfg})
+        assert captured["negative_attention"] == {"alpha": 0.75, "prompt": "hat"}
+        assert captured["negative_prompt"] == cfg_negative and captured["true_cfg_scale"] == cfg
+
+    captured = {}
+    _qwen_harness(captured)._qwen_image_21_run({**base, "cfg_scale": 4.0, "negative_attention_routing": False})
+    assert captured["negative_attention"] is None and captured["negative_prompt"] == "hat"
+
+    with pytest.raises(ValidationError, match="full-frame"):
+        _qwen_harness({})._qwen_image_21_run(
+            {**base, "width": 1024, "height": 1024,
+             "qwen_image_21_partition": {"version": 1, "mode": "auto", "max_target_tokens": 1024, "halo_tokens": 0}})
+
+
 # ---------------------------------------------------------------- API contract
 
 def test_contract_scope_openapi_and_capabilities():
@@ -384,9 +560,9 @@ def test_contract_scope_openapi_and_capabilities():
     for defaults in (GENERATION_DEFAULTS, OUTPAINT_DEFAULTS):
         assert defaults["negative_attention_routing"] is False and defaults["negative_attention_scale"] == 1.0
     for key in ("negative_attention_routing", "negative_attention_scale"):
-        assert IMAGE_PARAMETER_ARCHITECTURES[key] == ("anima", "sd15", "sdxl")
+        assert IMAGE_PARAMETER_ARCHITECTURES[key] == ("anima", "qwen_image_21", "sd15", "sdxl")
 
-    for arch, kept in (("sdxl", True), ("anima", True), ("flux2", False)):
+    for arch, kept in (("sdxl", True), ("anima", True), ("qwen_image_21", True), ("flux2", False)):
         params = {"negative_attention_routing": True, "negative_attention_scale": 1.2}
         prune_image_parameters(params, arch)
         assert ("negative_attention_routing" in params) is kept

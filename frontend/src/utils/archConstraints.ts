@@ -371,6 +371,7 @@ const ARCH_DISPLAY_NAMES: Record<string, string> = {
   minimax_h3: "MiniMax H3",
   minimax_music3: "MiniMax Music 3",
   yue2: "YuE2",
+  ace_music: "ACE Music V1 Flash",
 };
 
 export function imageDefaultsArchKey(arch: string | undefined, profile?: string): string | undefined {

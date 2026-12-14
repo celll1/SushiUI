@@ -1,10 +1,10 @@
 # Add a Model Architecture
 
-SushiUI currently supports 19 architectures: 14 image (SD1.5, SDXL, Z-Image,
+SushiUI currently supports 20 architectures: 14 image (SD1.5, SDXL, Z-Image,
 Flux2, Anima, Lens, Krea2, Qwen-Image 2.1, Ideogram4, MiniT2I, SenseNova U1.5,
 Ming-Image 0.1, Iris-3B, MOSS-Image), 2 video that
-also generate audio jointly (LTX-2.3, MiniMax-H3) and 3 audio (ACE-Step 1.5,
-MiniMax Music 3, YuE2). `ModelType` in `backend/core/model_loader.py` is the
+also generate audio jointly (LTX-2.3, MiniMax-H3) and 4 audio (ACE-Step 1.5,
+MiniMax Music 3, YuE2, ACE Music V1 Flash). `ModelType` in `backend/core/model_loader.py` is the
 authoritative *generation* list — check it rather than this sentence if the
 two ever disagree. `ARCH_REGISTRY` in `backend/core/training/arch/__init__.py`
 is the authoritative *training-capable* list; it has 18 entries, including MOSS. MiniMax Music

@@ -29,6 +29,7 @@ import { useStartup } from "@/contexts/StartupContext";
 import { mossImageOptionsFromMetadata } from "@/utils/mossImageOptions";
 import ImageViewer from "../common/ImageViewer";
 import PartitionImage from "../common/PartitionImage";
+import { AceMusicAttribution } from "../generation/AceMusicAudioControls";
 
 export default function ImageGrid() {
   const router = useRouter();
@@ -702,6 +703,16 @@ export default function ImageGrid() {
         }
         txt2imgParams.yue2_guidance_scale = p.guidance_scale;
         txt2imgParams.audio_defaults_arch = "yue2";
+      }
+      if (image.parameters?.ace_music_plan) {
+        const p = image.parameters;
+        for (const key of ["audio_duration", "ace_music_auto_duration", "ace_music_abc", "ace_music_score",
+          "ace_music_bpm", "ace_music_keyscale", "ace_music_timesignature", "ace_music_language", "ace_music_sampler",
+          "ace_music_steps", "ace_music_render_mode", "ace_music_redo", "ace_music_loop_depth",
+          "ace_music_decoder_half", "ace_music_listening_master", "ace_music_penalty_window", "temperature", "top_p", "top_k", "repetition_penalty"]) {
+          if (p[key] !== undefined) txt2imgParams[key] = p[key];
+        }
+        txt2imgParams.audio_defaults_arch = "ace_music";
       }
     }
 
@@ -1414,6 +1425,28 @@ export default function ImageGrid() {
                           <span className="text-gray-400">Lyrics:</span>
                           <p className="text-gray-100 break-words whitespace-pre-wrap">{selectedImage.parameters.lyrics}</p>
                         </div>
+                      )}
+                      {selectedImage.parameters?.ace_music_plan && (
+                        <>
+                          <details className="text-xs text-gray-300">
+                            <summary>ACE Music plan</summary>
+                            <pre className="whitespace-pre-wrap break-words mt-2">{selectedImage.parameters.ace_music_plan}</pre>
+                          </details>
+                          {selectedImage.parameters.ace_music_abc_text && (
+                            <details className="text-xs text-gray-300">
+                              <summary>ABC score</summary>
+                              <pre className="whitespace-pre-wrap break-words mt-2">{selectedImage.parameters.ace_music_abc_text}</pre>
+                            </details>
+                          )}
+                          <details className="text-xs text-gray-300">
+                            <summary>ACE Music effective settings</summary>
+                            <pre className="whitespace-pre-wrap break-words mt-2">{JSON.stringify({
+                              condition: selectedImage.parameters.ace_music_condition,
+                              settings: selectedImage.parameters.ace_music_effective_config,
+                              timings: selectedImage.parameters.ace_music_timings,
+                            }, null, 2)}</pre>
+                          </details>
+                        </>
                       )}
                       {selectedImage.parameters?.yue2_cot && (
                         <details className="text-xs text-gray-300">
@@ -2568,6 +2601,7 @@ export default function ImageGrid() {
                       className="w-full"
                       controls
                     />
+                    {selectedImage.parameters?.ace_music_plan && <AceMusicAttribution />}
                   </div>
                 ) : (
                   // Sized WebP preview when there's no post-edit flatten in progress;

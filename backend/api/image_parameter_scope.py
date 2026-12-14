@@ -3,7 +3,7 @@
 from api.arch_capabilities import ARCH_UNSUPPORTED, ARCH_SUPPORTED_VALUES
 from api.param_defaults import GENERATION_DEFAULTS
 
-MEDIA_ARCHITECTURES = dict(video=('ltx2', 'minimax_h3'), audio=('acestep', 'minimax_music3', 'yue2'))
+MEDIA_ARCHITECTURES = dict(video=('ltx2', 'minimax_h3'), audio=('acestep', 'minimax_music3', 'yue2', 'ace_music'))
 IMAGE_ARCHITECTURES = tuple(arch for arch in ARCH_UNSUPPORTED
     if arch not in MEDIA_ARCHITECTURES['video'] + MEDIA_ARCHITECTURES['audio'])
 
@@ -54,7 +54,12 @@ AUDIO_PARAMETER_ARCHITECTURES = {
     **dict.fromkeys(("num_inference_steps", "flow_guidance_scale", "music3_repaint_mode"), ("minimax_music3",)),
     "guidance_scale": ("acestep", "yue2"),
     **dict.fromkeys(("yue2_nar_kv_cache", "yue2_cot", "yue2_abc", "yue2_abc_max_tokens",
-                    "temperature", "top_p", "top_k", "repetition_penalty", "vae_decode_mode", "vae_tile_frames"), ("yue2",)),
+                    "vae_decode_mode", "vae_tile_frames"), ("yue2",)),
+    **dict.fromkeys(("temperature", "top_p", "top_k", "repetition_penalty"), ("yue2", "ace_music")),
+    **dict.fromkeys(("ace_music_auto_duration", "ace_music_abc", "ace_music_score", "ace_music_bpm",
+                    "ace_music_keyscale", "ace_music_timesignature", "ace_music_language", "ace_music_sampler",
+                    "ace_music_steps", "ace_music_render_mode", "ace_music_redo", "ace_music_loop_depth",
+                    "ace_music_decoder_half", "ace_music_listening_master", "ace_music_penalty_window"), ("ace_music",)),
 }
 
 for _modality, _table in (('video', VIDEO_PARAMETER_ARCHITECTURES), ('audio', AUDIO_PARAMETER_ARCHITECTURES)):

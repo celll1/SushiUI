@@ -38,7 +38,7 @@ from core.inference.sd_prompt_schedule import SDConditioning, sd_img2img_start_s
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.generation_timing import generation_timer
-from core.pipeline_backends import Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, YuE2Mixin
+from core.pipeline_backends import Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, YuE2Mixin, AceMusicMixin
 
 LAST_MODEL_CONFIG_FILE = Path("last_model.json")
 
@@ -63,6 +63,7 @@ ARCH_COMPONENT_SETS = (
     ("minimax_music3_components", "MiniMax Music 3", "is_minimax_music3_model"),
     ("sensenova_components", "SenseNova", "is_sensenova_model"),
     ("yue2_components", "YuE2", "is_yue2_model"),
+    ("ace_music_components", "ACE Music V1 Flash", "is_ace_music_model"),
 )
 
 # Pipeline attributes that hold an nn.Module worth offloading.
@@ -149,7 +150,7 @@ def offload_component_to_cpu(name: str, component, released: List[tuple]) -> int
     return nbytes
 
 
-class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, YuE2Mixin):
+class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, YuE2Mixin, AceMusicMixin):
     def __init__(self):
         self.txt2img_pipeline: Optional[StableDiffusionPipeline] = None
         self.img2img_pipeline: Optional[StableDiffusionImg2ImgPipeline] = None
@@ -234,6 +235,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         self.is_acestep_model: bool = False
         self.yue2_components: Optional[Dict[str, Any]] = None
         self.is_yue2_model: bool = False
+        self.ace_music_components: Optional[Dict[str, Any]] = None
+        self.is_ace_music_model: bool = False
 
         # MiniMax-H3 components (pruned joint video+audio DiT + Qwen3-VL-32B text
         # encoder + a 24ch video VAE and a 32ch audio VAE). Video model; flow
@@ -335,6 +338,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             return "acestep"
         if self.is_yue2_model:
             return "yue2"
+        if self.is_ace_music_model:
+            return "ace_music"
         if self.is_minimax_h3_model:
             return "minimax_h3"
         if self.is_minimax_music3_model:
@@ -424,6 +429,11 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             if text_encoder_file or clip_projection_file or kwargs.get("vae_path") or kwargs.get("text_encoder_path"):
                 raise ValueError("YuE2 currently loads its bundled tokenizer and VAE only")
             preflight_yue2(source, require_runtime=True)
+        from core.models.ace_music.loader import is_ace_music_root, preflight_ace_music
+        if is_ace_music_root(source):
+            if text_encoder_file or clip_projection_file or kwargs.get("vae_path") or kwargs.get("text_encoder_path"):
+                raise ValueError("ACE Music V1 Flash loads its own language model, DiT and decoder only")
+            preflight_ace_music(source)
         hybrid_preflight = None
         if hybrid is not None:
             # HEADER-ONLY, and before anything is torn down: a refused hybrid
@@ -655,6 +665,21 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                     weight_license=model_result["model_identity"].get("license"),
                     weight_source=model_result["model_identity"].get("source"))
                 self.current_model_info.update(residual_info)
+                self._save_last_model(source_type, source, pipeline_type)
+                return
+
+            if isinstance(model_result, dict) and model_result.get("type") == "ace_music":
+                from core.models.components.wiring import ACE_MUSIC_WIRING
+                self.ace_music_components = model_result
+                self.is_ace_music_model = True
+                self.current_model = model_id
+                self.current_attention_type = "normal"
+                self._sushi_wiring = ACE_MUSIC_WIRING
+                identity = model_result["model_identity"]
+                self.current_model_info = dict(source_type=source_type, source=source, type="ace_music",
+                    is_audio=True, is_v_prediction=False, model_hash=identity["release_digest"],
+                    sample_rate=48000, frame_rate=25, latent_frame_rate=25, latent_channels=128,
+                    weight_license=identity["license"], weight_source=identity["source"])
                 self._save_last_model(source_type, source, pipeline_type)
                 return
 
@@ -3929,12 +3954,14 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             return self._generate_txt2aud_minimax_music3(params, progress_callback, step_callback)
         if self.is_yue2_model:
             return self._generate_txt2aud_yue2(params, progress_callback, step_callback)
+        if self.is_ace_music_model:
+            return self._generate_txt2aud_ace_music(params, progress_callback, step_callback)
 
         from api.error_handlers import ValidationError
         raise ValidationError(
-            "Text-to-audio generation requires an ACE-Step, MiniMax Music 3, or YuE2 model",
+            "Text-to-audio generation requires an ACE-Step, MiniMax Music 3, YuE2 or ACE Music model",
             detail="The currently loaded model is not an audio model. Load an ACE-Step, MiniMax "
-                   "Music 3, or YuE2 model to use /generate/txt2aud.",
+                   "Music 3, YuE2 or ACE Music V1 Flash model to use /generate/txt2aud.",
         )
 
     @sparse_generation

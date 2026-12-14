@@ -24,7 +24,7 @@ def test_all_generation_architectures_match_the_authoritative_registry_and_trans
     from core.model_loader import ModelType
     expected = set(get_args(ModelType))
     actual = set(IMAGE_ARCHITECTURES) | set(MEDIA_ARCHITECTURES['video']) | set(MEDIA_ARCHITECTURES['audio'])
-    assert actual == expected and len(expected) == 19
+    assert actual == expected and len(expected) == 20
     fixture = json.loads((ROOT/'frontend/tests/fixtures/generation-parameter-architectures.json').read_text())
     assert fixture['policy'] == json.loads(json.dumps(GENERATION_PARAMETER_ARCHITECTURES))
     assert fixture['architectures'] == json.loads(json.dumps(dict(image=IMAGE_ARCHITECTURES, **MEDIA_ARCHITECTURES)))

@@ -299,6 +299,21 @@ Proposed request fields (namespace `ace_music_*`; every default lives in `param_
 11. Optional probe: does Flash's 25 Hz / 32,768 codebook coincide with YuE2's (`backend/core/models/yue2/vendor/protocol.py:13`)? It is testable by rendering a YuE2 sidecar's codes with the Flash DiT.
 12. Attribution placement in the API/help output (license §3 item 4).
 
+## 11. Implementation status
+
+| Phase | State | Evidence |
+|---|---|---|
+| P1a vendor | done | A.5, A.6 |
+| P1b loader | done | A.7 |
+| P2 txt2music | done (API, sidecar, UI controls, gallery) | A.8 |
+
+Decisions taken in P2 (owner may revisit):
+- The windowed render assembles the full latent and **decodes it once**. Upstream streams each window through the decoder and crossfades PCM over the 256-frame overlap. The single decode makes `decode(sidecar latent)` equal the saved audio, which P3 edits rely on.
+- `ace_music_listening_master` (default on) applies the release listening export (`acemusic/audio_output.py`: BS.1770 gain to -16 LUFS, 4x-oversampled exponential soft knee). Without it the decoder output is clipped to [-1, 1]. The gain is recorded in the sidecar.
+- `audio_duration` is the requested length by default; `ace_music_auto_duration` makes it the ceiling and lets the plan choose (upstream `duration` vs `max_duration`).
+- The language model's plan often omits `language` or writes `unknown`. With words in the lyrics the DiT then needs py3langid (§10 Q3), which is not installed. The request fails with a 400 naming `ace_music_language` rather than guessing a language.
+- Music-stage sampling is exposed through the shared `temperature`/`top_p`/`top_k`/`repetition_penalty` fields and `ace_music_penalty_window`; the plan and ABC stages keep the release recipe.
+
 ## Appendix A — probes run (CPU / header only)
 - A.1 Imported `acemusic.backend.pytorch.{dit_tower,dit_model,dit,lm_transformers,nanovllm}` and `acemusic.lm.{stages,conditions}` from a scratch clone in the venv: all OK; CUDA not initialised. 111 upstream files `ast.parse(feature_version=3.11)`: 0 failures.
 - A.2 Built `Qwen3_5ForCausalLM` (LM text config) and `Qwen3_5DecoderLayer` stacks (DiT `tower`, `text_tower`) on meta in transformers 5.17 and compared them with the safetensors headers (range-fetched): LM 0 missing / 0 unexpected / 0 shape mismatches; DiT towers 0 missing, extras = 18 refiner tensors.
@@ -308,3 +323,17 @@ Proposed request fields (namespace `ace_music_*`; every default lives in `param_
 - A.6 (P1a) CPU parity of `backend/core/models/ace_music/vendor/` against the upstream clone:
   - bit-equal: seeded noise, all samplers, chat prompt, plan/ABC helpers, condition text, window plan, decoder on the real weights (200 frames, full and suffix), text tower, and the DiT forward with refiner and reversed scans (real widths, random bf16 weights);
   - LM with the real tokenizer and a random 24-layer tiny tower: plan, ABC and music stage token sequences identical over 60/60/80 tokens; prefill logits within 1.1e-5 (fp32).
+- A.7 (P1b) Real release, NVIDIA RTX 6000 Ada (48 GB), bf16, upstream run in the same venv (`ACEMUSIC_ENCODER_BITS=0`, compile off):
+  - loader: preflight 1.0 s; memory-mapped load 4.6 s at 2.1 GiB RSS; the 5.88 GB DiT file reads on Windows with torch 2.10;
+  - tokenizers: `AutoTokenizer` ids equal `tokenizers.Tokenizer.from_file(tokenizer.json)` ids for both tokenizers on mixed-script prompts, ABC and music tokens;
+  - LM: prefill argmax agreement 100 %, logits rel. diff 5.8e-3; greedy plan tokens identical 96/96; sampled plan identical for 70 tokens, then bf16 drift;
+  - DiT: 256-frame window cos 0.99998, 600-frame continuation cos 0.999993, locked rows bit-equal; 1.56 s vs upstream 2.03 s per window (32 forwards);
+  - decoder: max |Δ| 1.8e-7 in fp32 and fp16 modes.
+- A.8 (P2) `generate()` and `/generate/txt2aud` on the same GPU (LM ~28-30 tok/s is the bottleneck):
+
+  | Song | Total | LM | DiT | Decode | Peak VRAM |
+  |---|---|---|---|---|---|
+  | 30 s instrumental, no ABC | 43 s | 34 s (plan 175 + music 750 tokens) | 5.2 s (2 windows) | 1.8 s | 3.9 GiB |
+  | 45 s lyrics + ABC | 76 s | 64 s (plan 159, ABC 589, music 1121) | 7.2 s (3 windows) | 2.6 s | 4.1 GiB |
+
+  The API run saved the FLAC, waveform PNG and the `.acemusic.json`/`.npz` sidecar; the sidecar round-trips, and gallery deletion removes it.

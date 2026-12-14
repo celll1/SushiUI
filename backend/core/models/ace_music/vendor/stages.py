@@ -1,6 +1,7 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash commit 6a0c54cd3d9c, Apache-2.0:
 # acemusic/lm/stages.py (LMStages.run_stages) and acemusic/backend/pytorch/lm_transformers.py (sampling).
-# Modifications: synchronous single-song driver without the worker protocol, pause or resume events.
+# Modifications: synchronous single-song driver without the worker protocol, pause or resume events;
+# forced plan re-prefills are bounded and count as a failed plan attempt.
 """Plan, optional ABC score and music-token stages of the ACE Music language model."""
 from __future__ import annotations
 
@@ -179,7 +180,7 @@ class StageRunner:
         if o.get("duration"):
             given["duration"] = format(min(o["duration"], maximum), ".15g")
         timings, warnings = {}, []
-        prefix, ids, attempt = self.encode(chat), [], 0
+        prefix, ids, attempt, forced_passes = self.encode(chat), [], 0, 0
 
         def timed(stage, result):
             entry = timings.setdefault(stage, {"tokens": 0, "seconds": 0.0, "prefill_seconds": 0.0, "passes": 0})
@@ -202,6 +203,9 @@ class StageRunner:
                     raise ValueError("The language model did not close the plan")
                 forced = p.given_plan_prefix(plan, given)
                 if forced is not None:
+                    forced_passes += 1
+                    if forced_passes > len(given):
+                        raise ValueError("The plan did not keep the given field values")
                     ids = self.encode(forced)
                     continue
                 meta = p.parse_cot_metadata(plan)
@@ -212,7 +216,7 @@ class StageRunner:
                     raise ValueError(f"ACE Music plan failed after 5 attempts: {error}") from error
                 if log is not None:
                     log(f"plan retry {attempt}: {error}")
-                ids = []
+                ids, forced_passes = [], 0
                 continue
             break
         duration = min(duration, maximum)

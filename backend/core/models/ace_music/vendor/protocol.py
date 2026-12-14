@@ -310,10 +310,15 @@ class LanguageUnavailable(RuntimeError):
 _identifier = None
 
 
+def lyric_words(lyrics: str) -> str:
+    """The lyrics without ``[section]`` tags; empty for an instrumental."""
+    return re.sub(r"\[[^\]]*\]", " ", lyrics or "").strip()
+
+
 def dit_language(planned: Any, lyrics: str) -> str:
     """One language code: ``zxx`` for tag-only lyrics, else the plan's, else py3langid's."""
     global _identifier
-    words = re.sub(r"\[[^\]]*\]", " ", lyrics or "").strip()
+    words = lyric_words(lyrics)
     if not words:
         return "zxx"
     first = str(planned or "").split(",")[0].strip()

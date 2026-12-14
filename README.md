@@ -4,13 +4,15 @@ SushiUI は、画像・動画・音声の生成と学習をひとつのローカ
 
 ## 対応アーキテクチャ
 
-生成側の正本は `backend/core/model_loader.py` の `ModelType`、学習側の正本は `backend/core/training/arch/__init__.py` の `ARCH_REGISTRY` です。現在は 15 の生成アーキテクチャを扱います。
+生成側の正本は `backend/core/model_loader.py` の `ModelType`、学習側の正本は `backend/core/training/arch/__init__.py` の `ARCH_REGISTRY` です。現在は 20 の生成アーキテクチャを扱います。
 
 | 種別 | アーキテクチャ |
 |---|---|
-| 画像 | SD 1.5、SDXL、Z-Image、Flux2、Anima、Lens、Krea2、Ideogram4、MiniT2I、SenseNova U1.5 |
+| 画像 | SD 1.5、SDXL、Z-Image、Flux2、Anima、Lens、Krea2、Ideogram4、MiniT2I、SenseNova U1.5、Qwen-Image 2.1、Ming-Image 0.1、Iris-3B、MOSS-Image |
 | 動画＋音声 | LTX-2.3、MiniMax-H3 |
-| 音声 | ACE-Step 1.5、MiniMax Music 3、YuE2 |
+| 音声 | ACE-Step 1.5、MiniMax Music 3、YuE2、ACE Music V1 Flash |
+
+ACE Music V1 Flash は [ACE Music](https://acemusic.ai) のモデルで、重みは ACE Music v1 Flash Community License に従います（このリポジトリには含まれません）。
 
 学習レジストリには 14 アーキテクチャが登録されています。MiniMax Music 3 は生成専用で、YuE2 の学習は Phase-A ABC-planner LoRA に限定されます。方式や重み形式、CFG、VAE、attention、学習可否などの詳細は [Model facts](docs/guides/MODEL_FACTS.md) と [アーキテクチャ別リファレンス](docs/reference/architectures/README.md) を参照してください。
 

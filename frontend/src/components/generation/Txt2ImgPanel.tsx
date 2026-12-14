@@ -73,6 +73,7 @@ import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
 import IrisCompileNotice from "./IrisCompileNotice";
 import IrisTextEncoderQuantizationSelect from "./IrisTextEncoderQuantizationSelect";
 import Yue2AudioControls from "./Yue2AudioControls";
+import AceMusicAudioControls from "./AceMusicAudioControls";
 import VideoFrameCountSlider from "../common/VideoFrameCountSlider";
 import VideoChainConfirmDialog, { VideoChainPlanInput } from "../common/VideoChainConfirmDialog";
 import ChainDriftPauseDialog from "../common/ChainDriftPauseDialog";
@@ -612,6 +613,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
   const isMusic3 = loadedArch === "minimax_music3";
   const isYue2 = loadedArch === "yue2";
   const yue2Defaults = generationDefaults?.audio_arch_overlays?.yue2 as Partial<Txt2AudParams> | undefined;
+  const isAceMusic = loadedArch === "ace_music";
+  const aceMusicDefaults = generationDefaults?.audio_arch_overlays?.ace_music as Partial<Txt2AudParams> | undefined;
   // Applies a LoRA's own declared recommended settings (from its file
   // metadata) to params, like any ordinary user edit -- writes through the
   // normal params state so it flows through the same request/DB/metadata
@@ -709,6 +712,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         Object.assign(next, overlay, { guidance_scale: prev.guidance_scale });
         next.yue2_guidance_scale = undefined;
       }
+      if (loadedArch === "ace_music") Object.assign(next, overlay);
       return next;
     });
   }, [isAudio, loadedArch, generationDefaults, params.audio_defaults_arch]);
@@ -2067,6 +2071,9 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
       const freshAudioArch = modality.modelInfo?.type as string | undefined;
       const freshIsMusic3 = freshAudioArch === "minimax_music3";
       const freshIsYue2 = freshAudioArch === "yue2";
+      const freshIsAceMusic = freshAudioArch === "ace_music";
+      // YuE2 and ACE Music take none of the shared LoRA/quantization/block-swap controls.
+      const ownAudioControls = freshIsYue2 || freshIsAceMusic;
       // `params.audio_defaults_arch` is the marker the arch-overlay effect
       // (above, near `loadedArch`) writes once it has resolved `params` for
       // an architecture. If it does not match the FRESH arch, `params` may
@@ -2113,13 +2120,15 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         return;
       }
 
+      const aceSource = (freshIsAceMusic ? (audioParamsStale ? freshAudioOverlay : params) : undefined) as
+        Partial<Txt2AudParams> | undefined;
       const audioParams: Txt2AudParams = {
         prompt: processedPrompt,
         lyrics: params.lyrics,
         audio_duration: resolvedAudioDuration,
         seed: params.seed,
         // ACE-Step controls must not leak into another architecture's request.
-        ...(freshIsMusic3 || freshIsYue2 ? {} : {
+        ...(freshIsMusic3 || ownAudioControls ? {} : {
           inference_steps: params.inference_steps,
           guidance_scale: params.guidance_scale,
           shift: params.shift,
@@ -2144,22 +2153,43 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           vae_decode_mode: yue2Params?.vae_decode_mode,
           vae_tile_frames: yue2Params?.vae_tile_frames,
         } : {}),
+        ...(aceSource ? {
+          ace_music_auto_duration: aceSource.ace_music_auto_duration,
+          ace_music_abc: aceSource.ace_music_abc,
+          ace_music_score: aceSource.ace_music_score,
+          ace_music_bpm: aceSource.ace_music_bpm,
+          ace_music_keyscale: aceSource.ace_music_keyscale,
+          ace_music_timesignature: aceSource.ace_music_timesignature,
+          ace_music_language: aceSource.ace_music_language,
+          ace_music_sampler: aceSource.ace_music_sampler,
+          ace_music_steps: aceSource.ace_music_steps,
+          ace_music_render_mode: aceSource.ace_music_render_mode,
+          ace_music_redo: aceSource.ace_music_redo,
+          ace_music_loop_depth: aceSource.ace_music_loop_depth,
+          ace_music_decoder_half: aceSource.ace_music_decoder_half,
+          ace_music_listening_master: aceSource.ace_music_listening_master,
+          ace_music_penalty_window: aceSource.ace_music_penalty_window,
+          temperature: aceSource.temperature,
+          top_p: aceSource.top_p,
+          top_k: aceSource.top_k,
+          repetition_penalty: aceSource.repetition_penalty,
+        } : {}),
         // LoRA is not applied on MiniMax Music 3 (arch_capabilities "lora";
         // the UI hides the selector for it below), but the field is still
         // carried through unconditionally: on ACE-Step it is the real
         // generation-time LoRA list, and on Music 3 an empty/hidden selector
         // means `params.loras` is always [] there anyway.
-        loras: freshIsYue2 ? [] : params.loras,
+        loras: ownAudioControls ? [] : params.loras,
         // Weight-only quantization (both axes). The panel controls are rendered
         // from arch capabilities, and `acestep` is now in runtime_int8_archs +
         // quantized_linear_archs, so these must be carried into the audio
         // params or the UI value is silently dropped. MiniMax Music 3 does not
         // honor either (phase 1 loads BF16/FP16 only; arch_capabilities warns).
-        unet_quantization: freshIsYue2 ? undefined : params.unet_quantization,
-        quantized_gemm_mode: freshIsYue2 ? undefined : params.quantized_gemm_mode,
-        blocks_to_swap: !freshIsYue2 && params.enable_block_swap ? params.blocks_to_swap : 0,
-        use_pinned_memory: freshIsYue2 ? undefined : params.use_pinned_memory,
-        block_swap_ring_size: freshIsYue2 ? undefined : params.block_swap_ring_size,
+        unet_quantization: ownAudioControls ? undefined : params.unet_quantization,
+        quantized_gemm_mode: ownAudioControls ? undefined : params.quantized_gemm_mode,
+        blocks_to_swap: !ownAudioControls && params.enable_block_swap ? params.blocks_to_swap : 0,
+        use_pinned_memory: ownAudioControls ? undefined : params.use_pinned_memory,
+        block_swap_ring_size: ownAudioControls ? undefined : params.block_swap_ring_size,
       };
       addToQueue({
         type: "txt2aud",
@@ -3544,7 +3574,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
       )}
       <Textarea
         label="Lyrics"
-        placeholder={isYue2 ? "Required structured lyrics, with section labels such as [Verse] and [Chorus]." : isMusic3 ? "Required. Instrumental tracks: describe them in Caption instead." : "Enter lyrics (optional)..."}
+        placeholder={isYue2 ? "Required structured lyrics, with section labels such as [Verse] and [Chorus]." : isAceMusic ? "Optional. Section tags such as [Verse] on their own lines; leave empty for an instrumental." : isMusic3 ? "Required. Instrumental tracks: describe them in Caption instead." : "Enter lyrics (optional)..."}
         rows={3}
         resizeStorageKey={GENERATION_LYRICS_HEIGHT_KEY}
         value={params.lyrics ?? ""}
@@ -4081,7 +4111,11 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           <Yue2AudioControls params={params} defaults={yue2Defaults} onChange={setParams} />
         )}
 
-        {isAudio && !isMusic3 && !isYue2 && (
+        {isAudio && isAceMusic && aceMusicDefaults && (
+          <AceMusicAudioControls params={params} defaults={aceMusicDefaults} onChange={setParams} />
+        )}
+
+        {isAudio && !isMusic3 && !isYue2 && !isAceMusic && (
           <Card title="Audio Settings">
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
@@ -4173,7 +4207,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           </Card>
         )}
 
-        {isAudio && !isMusic3 && !isYue2 && visibility.lora && (
+        {isAudio && !isMusic3 && !isYue2 && !isAceMusic && visibility.lora && (
           <LoRASelector
             value={params.loras || []}
             onChange={(loras) => {

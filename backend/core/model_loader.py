@@ -9,7 +9,7 @@ from pathlib import Path
 from core.models.components.latent_adapter import backbone_width as alignment_backbone_width
 
 ModelSource = Literal["safetensors", "diffusers", "huggingface", "gguf"]
-ModelType = Literal["iris_3b", "moss_image", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep", "minimax_h3", "minimax_music3", "sensenova", "yue2"]
+ModelType = Literal["iris_3b", "moss_image", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep", "minimax_h3", "minimax_music3", "sensenova", "yue2", "ace_music"]
 
 class ModelLoader:
     """Handles loading models from various sources"""
@@ -659,6 +659,10 @@ class ModelLoader:
         from core.models.ming_image_01.discovery import discover_native_package
         if discover_native_package(model_path) is not None:
             return "ming_image_01"
+
+        from core.models.ace_music.loader import is_ace_music_root
+        if is_ace_music_root(model_path):
+            return "ace_music"
 
         if os.path.isdir(model_path):
             qwen_manifest = os.path.join(model_path, "manifest.json")
@@ -2907,6 +2911,10 @@ class ModelLoader:
         if model_type == "yue2":
             from core.models.yue2.loader import load_yue2_from_path
             return load_yue2_from_path(model_path, torch.bfloat16)
+
+        if model_type == "ace_music":
+            from core.models.ace_music.loader import load_ace_music_from_path
+            return load_ace_music_from_path(model_path, torch.bfloat16)
 
         is_v_prediction = ModelLoader.detect_v_prediction(model_path)
 

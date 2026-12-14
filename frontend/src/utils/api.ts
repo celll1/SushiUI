@@ -495,7 +495,7 @@ export interface ModelInfo {
   loaded_video_constraints?: VideoConstraints;
   source_type: string;
   source: string;
-  type: "iris_3b" | "moss_image" | "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2";
+  type: "iris_3b" | "moss_image" | "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2" | "ace_music";
   is_v_prediction: boolean;
   generation_available?: boolean;
   profile?: "generation_edit" | "layer_decompose";
@@ -779,7 +779,26 @@ export interface MossImageOptions {
   slg_stop: number;
 }
 
-export interface GenerationParams {
+// ACE Music V1 Flash request controls (backend AUDIO_GEN_ARCH_OVERLAYS["ace_music"]).
+export interface AceMusicParams {
+  ace_music_auto_duration?: boolean;
+  ace_music_abc?: boolean;
+  ace_music_score?: string;
+  ace_music_bpm?: number | null;
+  ace_music_keyscale?: string;
+  ace_music_timesignature?: string;
+  ace_music_language?: string;
+  ace_music_sampler?: "midpoint" | "ab3" | "euler16" | "euler50" | "euler";
+  ace_music_steps?: number | null;
+  ace_music_render_mode?: "windowed" | "whole";
+  ace_music_redo?: 12 | 16 | 32;
+  ace_music_loop_depth?: 1 | 2 | 3;
+  ace_music_decoder_half?: boolean;
+  ace_music_listening_master?: boolean;
+  ace_music_penalty_window?: number;
+}
+
+export interface GenerationParams extends AceMusicParams {
   prompt: string;
   batch_size?: number;
   developer_mode?: boolean;
@@ -1813,7 +1832,7 @@ export interface MiniMaxH3References {
 // concept beyond the fields below).
 // ---------------------------------------------------------------------------
 
-export interface Txt2AudParams {
+export interface Txt2AudParams extends AceMusicParams {
   yue2_nar_kv_cache?: boolean;
   yue2_cot?: "full" | "melody" | "off";
   yue2_abc?: string;
@@ -4196,6 +4215,21 @@ export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: Ge
     repetition_penalty: params.repetition_penalty,
     vae_decode_mode: params.vae_decode_mode,
     vae_tile_frames: params.vae_tile_frames,
+    ace_music_auto_duration: params.ace_music_auto_duration,
+    ace_music_abc: params.ace_music_abc,
+    ace_music_score: params.ace_music_score,
+    ace_music_bpm: params.ace_music_bpm,
+    ace_music_keyscale: params.ace_music_keyscale,
+    ace_music_timesignature: params.ace_music_timesignature,
+    ace_music_language: params.ace_music_language,
+    ace_music_sampler: params.ace_music_sampler,
+    ace_music_steps: params.ace_music_steps,
+    ace_music_render_mode: params.ace_music_render_mode,
+    ace_music_redo: params.ace_music_redo,
+    ace_music_loop_depth: params.ace_music_loop_depth,
+    ace_music_decoder_half: params.ace_music_decoder_half,
+    ace_music_listening_master: params.ace_music_listening_master,
+    ace_music_penalty_window: params.ace_music_penalty_window,
     loras: params.loras,
     // `=== "none" -> null` mirrors every other sender: "none" is the UI's
     // spelling of "no quantization", and sending it as a value would come back

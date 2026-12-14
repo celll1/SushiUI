@@ -1583,6 +1583,7 @@ def resolve_audio_defaults(params: Dict[str, Any], provided_keys, arch: Optional
 # warn on a frame-count snap rather than truncating without comment).
 _AUDIO_DURATION_MAX_SECONDS: Dict[str, float] = {
     "minimax_music3": 360.0,
+    "ace_music": 600.0,
 }
 
 # Architecture -> minimum accepted `num_inference_steps`. MiniMax Music 3's
@@ -1667,6 +1668,78 @@ def validate_yue2_request(params: Dict[str, Any], supplied: Dict[str, Any],
                 "num_inference_steps", "flow_guidance_scale"):
         if key in supplied and supplied[key] is not None and supplied[key] != defaults.get(key):
             raise ValidationError(f"{key} is not a YuE2 generation control")
+
+
+def validate_ace_music_request(params: Dict[str, Any], supplied: Dict[str, Any],
+                               defaults: Dict[str, Any]) -> None:
+    """Validate ACE Music V1 Flash controls and refuse inputs it does not consume, before GPU work."""
+    import importlib.util
+    import math
+    import re
+    from api.error_handlers import ValidationError
+    from core.models.ace_music.vendor import protocol
+
+    controls = ("ace_music_auto_duration", "ace_music_abc", "ace_music_score", "ace_music_keyscale",
+                "ace_music_timesignature", "ace_music_language", "ace_music_sampler", "ace_music_render_mode",
+                "ace_music_redo", "ace_music_loop_depth", "ace_music_decoder_half", "ace_music_listening_master",
+                "ace_music_penalty_window",
+                "temperature", "top_p", "top_k", "repetition_penalty")
+    supported = {"prompt", "lyrics", "audio_duration", "seed", "ace_music_bpm", "ace_music_steps", *controls}
+    ignored = {"inference_steps", "guidance_scale", "shift", "sampler_mode", "vocal_language",
+               "num_inference_steps", "flow_guidance_scale", "yue2_nar_kv_cache", "yue2_cot", "yue2_abc",
+               "yue2_abc_max_tokens", "vae_decode_mode", "vae_tile_frames"}
+    refused = {"negative_prompt", "loras", "unet_quantization", "quantized_gemm_mode", "blocks_to_swap",
+               "use_pinned_memory", "block_swap_ring_size", "reference_audio", "reference_audio_path",
+               "reference_audio_enable", "is_cover", "denoising_strength", "controlnets", "nag_enable",
+               "spectrum_enable", "fbcache_enable", "tread_enable", "blockskip_enable", "enable_block_swap",
+               "use_torch_compile"}
+    unknown = set(supplied) - supported - ignored - refused
+    if unknown:
+        raise ValidationError(f"ACE Music V1 Flash does not support request field(s): {sorted(unknown)}")
+    for key in refused:
+        value = supplied.get(key)
+        if value not in (None, False, 0, "", "none", [], {}) and value != defaults.get(key):
+            raise ValidationError(f"ACE Music V1 Flash does not support {key}")
+    for key in ignored:
+        if key in supplied and supplied[key] is not None and supplied[key] != defaults.get(key):
+            raise ValidationError(f"{key} is not an ACE Music V1 Flash generation control")
+    for key in controls:
+        if params.get(key) is None:
+            raise ValidationError(f"{key} cannot be null for ACE Music; omit it to use the default")
+    caption = (params.get("prompt") or "").strip()
+    if not caption:
+        raise ValidationError("ACE Music V1 Flash requires a caption (prompt)")
+    if len(caption) + len((params.get("lyrics") or "").strip()) > 4096:
+        raise ValidationError("ACE Music caption and lyrics must fit 4096 characters together")
+    duration = float(params["audio_duration"])
+    if not math.isfinite(duration) or duration < 0.08:
+        raise ValidationError("ACE Music audio_duration must be at least 0.08 seconds")
+    try:
+        protocol.validate_sampling({"music": {"temperature": params["temperature"], "top_k": params["top_k"],
+                                              "top_p": params["top_p"], "penalty": params["repetition_penalty"],
+                                              "window": params["ace_music_penalty_window"]}})
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+    language = params["ace_music_language"].strip()
+    if language and language not in protocol.TRAINING_LANGUAGES:
+        raise ValidationError(f"ACE Music language must be one of its training languages, got {language!r}")
+    if (not language and protocol.lyric_words(params.get("lyrics") or "")
+            and importlib.util.find_spec("py3langid") is None):
+        raise ValidationError(
+            "Set ace_music_language for lyrics",
+            detail="The language model's plan often omits the lyrics language and py3langid, which identifies it "
+                   "then, is not installed; choose the lyrics language explicitly.")
+    keyscale = params["ace_music_keyscale"].strip()
+    if keyscale and not re.fullmatch(r"[A-G][#b♭♯]? +(major|minor)", keyscale):
+        raise ValidationError(f"ACE Music key must look like 'C major' or 'B♭ minor', got {keyscale!r}")
+    timesignature = params["ace_music_timesignature"].strip()
+    if timesignature and not re.fullmatch(r"[1-9][0-9]?", timesignature):
+        raise ValidationError(f"ACE Music time signature is the metre numerator (for example 4), got {timesignature!r}")
+    score = params["ace_music_score"].strip()
+    if score and not protocol.completed_abc_prefix(score + "\n"):
+        raise ValidationError("The ACE Music score needs a K: header and at least one complete bar")
+    if params["seed"] != -1 and not 0 <= params["seed"] < 2**63:
+        raise ValidationError("ACE Music seed must be -1 or an integer from 0 through 2^63-1")
 
 
 def validate_audio_params(params: Dict[str, Any], arch: Optional[str]) -> List[str]:

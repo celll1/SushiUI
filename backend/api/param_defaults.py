@@ -2178,6 +2178,33 @@ AUDIO_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "vae_decode_mode": "tiled",
         "vae_tile_frames": 1024,
     },
+    "ace_music": {
+        # The requested length; with ace_music_auto_duration it is the ceiling
+        # and the language model's plan chooses the length (at least 30 s).
+        "audio_duration": 60.0,
+        "ace_music_auto_duration": False,
+        "ace_music_abc": False,
+        "ace_music_score": "",
+        "ace_music_bpm": None,
+        "ace_music_keyscale": "",
+        "ace_music_timesignature": "",
+        "ace_music_language": "",
+        "ace_music_sampler": "midpoint",
+        # None = the sampler's release default (16 intervals; ab3 15, euler50 50).
+        "ace_music_steps": None,
+        "ace_music_render_mode": "windowed",
+        "ace_music_redo": 16,
+        "ace_music_loop_depth": 2,
+        "ace_music_decoder_half": False,
+        # The release listening master: -16 LUFS track gain and an oversampled soft knee.
+        "ace_music_listening_master": True,
+        "ace_music_penalty_window": 50,
+        # Music-stage sampling; the plan and score stages keep the release recipe.
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 100,
+        "repetition_penalty": 1.2,
+    },
     "minimax_music3": {
         # An UPPER BOUND, not a target: the autoregressive stage's language
         # model may emit its end-of-audio token before this is reached

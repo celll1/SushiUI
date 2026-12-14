@@ -21,6 +21,7 @@ from core.pipeline_backends.minimax_h3 import MiniMaxH3Mixin
 from core.pipeline_backends.minimax_music3 import MiniMaxMusic3Mixin
 from core.pipeline_backends.sensenova import SenseNovaMixin
 from core.pipeline_backends.yue2 import YuE2Mixin
+from core.pipeline_backends.ace_music import AceMusicMixin
 
 __all__ = [
     "Iris3BMixin",
@@ -40,6 +41,7 @@ __all__ = [
     "MiniMaxMusic3Mixin",
     "SenseNovaMixin",
     "YuE2Mixin",
+    "AceMusicMixin",
 ]
 
 from core.pipeline_backends.moss_image import MossImageMixin

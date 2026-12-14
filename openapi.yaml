@@ -1519,6 +1519,17 @@ paths:
                         audio_duration: 60.0
                         num_inference_steps: 30
                         flow_guidance_scale: 1.7
+                      ace_music:
+                        audio_duration: 60.0
+                        ace_music_abc: false
+                        ace_music_sampler: midpoint
+                        ace_music_render_mode: windowed
+                        ace_music_redo: 16
+                        ace_music_loop_depth: 2
+                        temperature: 1.0
+                        top_p: 0.95
+                        top_k: 100
+                        repetition_penalty: 1.2
                   aud2aud_arch_overlays:
                     type: object
                     description: Architecture name -> the `aud2aud`-only default keys that differ from the base ones on that
@@ -2315,10 +2326,13 @@ paths:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
-      summary: Generate music/audio from a text caption (ACE-Step 1.5, MiniMax Music 3, or YuE2)
+      summary: Generate music/audio from a text caption (ACE-Step 1.5, MiniMax Music 3, YuE2 or ACE Music V1 Flash)
       description: "Text-to-audio (music) generation using a loaded ACE-Step 1.5 (turbo)\nmodel, MiniMax Music 3, or YuE2\
-        \ model. Produces a lossless FLAC\nfile and a gallery row.\n\n**Requirements:**\n- An ACE-Step, MiniMax Music 3, or\
-        \ YuE2 model must be loaded (otherwise 400).\n\n**YuE2:** requires a non-empty style prompt and structured lyrics,\
+        \ model. Produces a lossless FLAC\nfile and a gallery row.\n\n**Requirements:**\n- An ACE-Step, MiniMax Music 3,\
+        \ YuE2 or ACE Music V1 Flash model must be loaded (otherwise 400).\n\n**ACE Music V1 Flash** (ACE Music,\
+        \ https://acemusic.ai): see `Txt2AudRequest` for the `ace_music_*` controls. `audio_duration` is 0.08-600\
+        \ seconds (longer values are clamped with a warning) and is the requested length unless\
+        \ `ace_music_auto_duration` makes it a ceiling.\n\n**YuE2:** requires a non-empty style prompt and structured lyrics,\
         \ and supports full/melody/off\nsymbolic planning, caller-supplied ABC, semantic sampling controls,\nand explicit\
         \ full/tiled VAE decode. Duration defaults to a 360-second\nupper bound subject to available context. Supplied ABC\
         \ with off is\nrejected. Saves 48 kHz stereo FLAC plus ABC IDs, semantic tokens,\nlatents, effective settings, timings,\
@@ -26684,12 +26698,136 @@ components:
           example: 3
     Txt2AudRequest:
       type: object
-      description: Audio generation using the loaded ACE-Step, MiniMax Music 3, or YuE2 architecture. YuE2 requires non-empty
-        structured lyrics; duration is an upper bound (default 360 seconds), constrained by prompt/context length. YuE2 rejects
-        negative prompts, reference audio, block swapping, runtime quantization, and unknown request fields. Stage-scoped
-        ordinary LoRA adapters may affect ABC planning and are unloaded before semantic and NAR generation. Its acoustic sampler
-        uses the fixed official 32 midpoint steps.
+      description: Audio generation using the loaded ACE-Step, MiniMax Music 3, YuE2 or ACE Music V1 Flash architecture. YuE2
+        requires non-empty structured lyrics; duration is an upper bound (default 360 seconds), constrained by prompt/context
+        length. YuE2 rejects negative prompts, reference audio, block swapping, runtime quantization, and unknown request fields.
+        Stage-scoped ordinary LoRA adapters may affect ABC planning and are unloaded before semantic and NAR generation. Its
+        acoustic sampler uses the fixed official 32 midpoint steps. ACE Music V1 Flash ("ACE Music", https://acemusic.ai) writes
+        a plan, an optional ABC score and 25 Hz music tokens with its language model, renders them with its DiT without guidance
+        and decodes 48 kHz stereo; the caption is required, lyrics are optional, and the response's saved song carries an
+        `.acemusic.json`/`.acemusic.npz` sidecar with the plan, score, tokens and latents. ACE Music refuses negative prompts,
+        LoRA, reference audio, block swapping and runtime quantization.
       properties:
+        ace_music_auto_duration:
+          type: boolean
+          nullable: true
+          description: ACE Music only. False makes `audio_duration` the requested length; true makes it a ceiling and lets the
+            plan choose the length (at least 30 seconds). Omitted resolves to false.
+          example: false
+        ace_music_abc:
+          type: boolean
+          nullable: true
+          description: ACE Music only. Write an ABC score between the plan and the music tokens. Omitted resolves to false.
+          example: false
+        ace_music_score:
+          type: string
+          nullable: true
+          description: ACE Music only. A given ABC score (cover); it needs a K header and one complete bar, enables the score
+            stage and supplies key, metre and tempo unless they are set. Omitted resolves to empty.
+          example: 'X:1
+
+            M:4/4
+
+            Q:1/4=120
+
+            K:C
+
+            C2 E2 G2 c2|'
+        ace_music_bpm:
+          type: number
+          nullable: true
+          minimum: 0.08
+          maximum: 300
+          description: ACE Music only. Tempo written into the plan; omitted or null lets the plan choose.
+          example: 120
+        ace_music_keyscale:
+          type: string
+          nullable: true
+          pattern: ^([A-G][#b♭♯]? +(major|minor))?$
+          description: ACE Music only. Key written into the plan, spelled like "C major" or "B♭ minor"; empty lets the plan
+            choose.
+          example: C major
+        ace_music_timesignature:
+          type: string
+          nullable: true
+          pattern: ^([1-9][0-9]?)?$
+          description: ACE Music only. Metre numerator written into the plan (for example "4" or "3"); empty lets the plan
+            choose.
+          example: '4'
+        ace_music_language:
+          type: string
+          nullable: true
+          description: ACE Music only. Lyrics language code given to the DiT (one of its 50 training languages); empty uses
+            the plan's language, or py3langid when installed. Instrumental lyrics always use zxx. Without py3langid on the
+            server, a request whose lyrics contain words must set it (400 otherwise, before any generation).
+          example: en
+        ace_music_sampler:
+          type: string
+          nullable: true
+          enum:
+          - midpoint
+          - ab3
+          - euler16
+          - euler50
+          - euler
+          description: ACE Music only. DiT flow solver; omitted resolves to midpoint (two network forwards per interval).
+          example: midpoint
+        ace_music_steps:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 100
+          description: ACE Music only. Solver intervals per window; omitted or null uses the sampler's release default (16,
+            ab3 15, euler50 50).
+          example: 16
+        ace_music_render_mode:
+          type: string
+          nullable: true
+          enum:
+          - windowed
+          - whole
+          description: ACE Music only. windowed renders 256 then 768-frame windows with 256 frames of overlap (the release
+            streaming recipe); whole renders every frame in one DiT pass. Omitted resolves to windowed.
+          example: windowed
+        ace_music_redo:
+          type: integer
+          nullable: true
+          enum:
+          - 12
+          - 16
+          - 32
+          description: ACE Music only. Overlap frames re-sampled and blended at each window seam; omitted resolves to 16.
+          example: 16
+        ace_music_loop_depth:
+          type: integer
+          nullable: true
+          enum:
+          - 1
+          - 2
+          - 3
+          description: ACE Music only. Visits of the language model's 8 core layers per token; omitted resolves to 2, the
+            release default.
+          example: 2
+        ace_music_decoder_half:
+          type: boolean
+          nullable: true
+          description: ACE Music only. Run the audio decoder in float16 (its inverse STFT stays float32); omitted resolves
+            to false.
+          example: false
+        ace_music_listening_master:
+          type: boolean
+          nullable: true
+          description: ACE Music only. Apply the release listening master (BS.1770 gain to -16 LUFS and an oversampled
+            soft knee below 0 dBFS) to the saved audio; false saves the decoder output clipped to [-1, 1]. The applied gain is
+            saved in the sidecar. Omitted resolves to true.
+          example: true
+        ace_music_penalty_window:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: ACE Music only. Music-stage repetition-penalty window in tokens; 0 disables it. Omitted resolves to 50.
+          example: 50
         yue2_cot:
           type: string
           nullable: true
@@ -26729,7 +26867,8 @@ components:
           nullable: true
           minimum: 0
           maximum: 5
-          description: YuE2 semantic sampling temperature; omitted resolves to 1.0.
+          description: YuE2 semantic and ACE Music music-stage sampling temperature (ACE Music accepts 0.05-2); omitted
+            resolves to 1.0.
           example: 1.0
         top_p:
           type: number
@@ -26737,21 +26876,24 @@ components:
           minimum: 0
           exclusiveMinimum: true
           maximum: 1
-          description: YuE2 semantic nucleus probability; omitted resolves to 0.95.
+          description: YuE2 semantic and ACE Music music-stage nucleus probability (ACE Music accepts 0.01-1); omitted
+            resolves to 0.95.
           example: 0.95
         top_k:
           type: integer
           nullable: true
           minimum: 0
           maximum: 32768
-          description: YuE2 semantic top-k sampling; zero disables filtering, omitted resolves to 100.
+          description: YuE2 semantic and ACE Music music-stage top-k sampling; zero disables filtering on YuE2 (ACE Music
+            accepts 1-1000), omitted resolves to 100.
           example: 100
         repetition_penalty:
           type: number
           nullable: true
           minimum: 0
           exclusiveMinimum: true
-          description: YuE2 semantic repetition penalty; omitted resolves to 1.2.
+          description: YuE2 semantic and ACE Music music-stage repetition penalty (ACE Music accepts 1-2, applied over
+            `ace_music_penalty_window`); omitted resolves to 1.2.
           example: 1.2
         vae_decode_mode:
           type: string

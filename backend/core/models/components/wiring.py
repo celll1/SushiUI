@@ -382,6 +382,12 @@ YUE2_WIRING = ComponentWiringSpec(
     vae_scale_factor=1920, vae_norm="identity",
 )
 
+ACE_MUSIC_WIRING = ComponentWiringSpec(
+    te_out_dim=1024, te_pooled_dim=None, te_seq_packing="llm", added_cond=None,
+    latent_channels=128, latent_ndim=3, latent_packing="none",
+    vae_scale_factor=1920, vae_norm="identity",
+)
+
 # SenseNova-U1.5-8B-MoT: a Qwen3-8B LLM used directly as a flow-matching
 # denoiser in raw RGB pixel space -- no VAE (latent_channels=0, the same
 # pixel-space sentinel MiniT2I uses) and no separate text encoder (the prompt

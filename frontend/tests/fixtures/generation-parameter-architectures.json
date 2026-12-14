@@ -617,16 +617,20 @@
         "yue2"
       ],
       "temperature": [
-        "yue2"
+        "yue2",
+        "ace_music"
       ],
       "top_p": [
-        "yue2"
+        "yue2",
+        "ace_music"
       ],
       "top_k": [
-        "yue2"
+        "yue2",
+        "ace_music"
       ],
       "repetition_penalty": [
-        "yue2"
+        "yue2",
+        "ace_music"
       ],
       "vae_decode_mode": [
         "yue2"
@@ -639,6 +643,51 @@
       ],
       "quantized_gemm_mode": [
         "acestep"
+      ],
+      "ace_music_auto_duration": [
+        "ace_music"
+      ],
+      "ace_music_abc": [
+        "ace_music"
+      ],
+      "ace_music_score": [
+        "ace_music"
+      ],
+      "ace_music_bpm": [
+        "ace_music"
+      ],
+      "ace_music_keyscale": [
+        "ace_music"
+      ],
+      "ace_music_timesignature": [
+        "ace_music"
+      ],
+      "ace_music_language": [
+        "ace_music"
+      ],
+      "ace_music_sampler": [
+        "ace_music"
+      ],
+      "ace_music_steps": [
+        "ace_music"
+      ],
+      "ace_music_render_mode": [
+        "ace_music"
+      ],
+      "ace_music_redo": [
+        "ace_music"
+      ],
+      "ace_music_loop_depth": [
+        "ace_music"
+      ],
+      "ace_music_decoder_half": [
+        "ace_music"
+      ],
+      "ace_music_listening_master": [
+        "ace_music"
+      ],
+      "ace_music_penalty_window": [
+        "ace_music"
       ]
     }
   },
@@ -666,7 +715,8 @@
     "audio": [
       "acestep",
       "minimax_music3",
-      "yue2"
+      "yue2",
+      "ace_music"
     ]
   }
 }

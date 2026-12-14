@@ -1,6 +1,6 @@
 # Third-party code notices
 
-- `lm.py`, `dit.py`, `sampling.py`, `decoder.py`, `protocol.py` and `stages.py` are adapted from
+- `lm.py`, `dit.py`, `sampling.py`, `decoder.py`, `protocol.py`, `stages.py` and `audio_output.py` are adapted from
   ACE-Music/ACE-Music-V1-Flash commit `6a0c54cd3d9c`, Apache-2.0. Full text: `LICENSE`.
 - `decoder.py` also derives from Eps-Acoustic-Revolution-Lab/EAR_VAE2 revision
   `a0a2f6537037e86391c63e72915913c3d1c4d2ce`, Copyright 2026 Epsilon Acoustic Revolution Lab,

@@ -227,7 +227,7 @@ FEATURE_LABELS: Dict[str, str] = {
 # effect on that architecture.
 # ---------------------------------------------------------------------------
 _DIT_ARCHS = ["iris_3b", "moss_image", "zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep",
-              "minimax_h3", "minimax_music3", "sensenova", "yue2"]
+              "minimax_h3", "minimax_music3", "sensenova", "yue2", "ace_music"]
 # Both Spectrum and FBCache are wired for every image DiT arch through the
 # same shared pattern (spectrum_params=params -> build_output_forecaster() /
 # fbcache_active()+build_fbcache() inside each arch's *_pipeline_ops.py denoise
@@ -1098,7 +1098,7 @@ for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
 for _a in [a for a in _ALL_ARCHS if a != "anima"]:
     _add(_a, "inpaint_soft_edge", "the inpaint soft edge is only wired for Anima")
 
-for _a in ("ltx2", "acestep", "minimax_h3", "minimax_music3", "yue2"):
+for _a in ("ltx2", "acestep", "minimax_h3", "minimax_music3", "yue2", "ace_music"):
     _add(_a, "initial_noise_lowfreq", "the low-frequency starting-noise field is wired for image architectures only")
 
 for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
@@ -1116,7 +1116,7 @@ for _a in [a for a in _ALL_ARCHS if a not in ('sd15','sdxl','moss_image')]:
     _add(_a, 'outpaint_commit_front', 'commit-front is not wired for this architecture')
     _add(_a, 'outpaint_reference', 'B3 known-image attention reference is not wired for this architecture')
 
-for _a in ('ltx2','minimax_h3','acestep','minimax_music3','yue2'):
+for _a in ('ltx2','minimax_h3','acestep','minimax_music3','yue2','ace_music'):
     _add(_a, 'outpaint_reconciliation', 'image outpaint reconciliation is not wired for this architecture')
 
 # MOSS applies the shared pixel correction in its native flow coordinates.
@@ -2441,6 +2441,16 @@ _add("yue2", "block_swap",
      "YuE2 uses stage-aware offload; block swapping is not implemented")
 _add("yue2", "vae_tiling",
      "YuE2 uses vae_decode_mode and vae_tile_frames instead of image VAE tiling controls")
+
+# ACE Music V1 Flash: the evaluated PyTorch recipe runs the DiT without guidance.
+for _feature in FEATURE_PARAMS:
+    _add("ace_music", _feature, "ACE Music V1 Flash does not implement this shared generation control")
+_add("ace_music", "negative_prompt",
+     "ACE Music V1 Flash has no negative-text conditioning; its DiT runs without guidance")
+_add("ace_music", "lora", "generation-time LoRA is not implemented for ACE Music V1 Flash")
+_add("ace_music", "block_swap", "ACE Music V1 Flash stages its language model, DiT and decoder; block swapping is not implemented")
+_add("ace_music", "vae_tiling", "ACE Music V1 Flash decodes in fixed 128-frame chunks; image VAE tiling does not apply")
+_add("ace_music", "vae_override", "the ACE Music decoder is specific to its 128-channel latent")
 
 
 for _initial_arch in ARCH_UNSUPPORTED:

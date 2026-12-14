@@ -574,6 +574,22 @@ class Txt2AudRequest(BaseModel):
     repetition_penalty: Optional[float] = Field(YUE2_REQUEST_DEFAULT, gt=0, allow_inf_nan=False)
     vae_decode_mode: Optional[Literal["tiled", "full"]] = YUE2_REQUEST_DEFAULT
     vae_tile_frames: Optional[int] = Field(YUE2_REQUEST_DEFAULT, ge=1)
+    # ACE Music V1 Flash; omitted fields resolve from its audio overlay.
+    ace_music_auto_duration: Optional[bool] = None
+    ace_music_abc: Optional[bool] = None
+    ace_music_score: Optional[str] = None
+    ace_music_bpm: Optional[float] = Field(None, ge=0.08, le=300, allow_inf_nan=False)
+    ace_music_keyscale: Optional[str] = None
+    ace_music_timesignature: Optional[str] = None
+    ace_music_language: Optional[str] = None
+    ace_music_sampler: Optional[Literal["midpoint", "ab3", "euler16", "euler50", "euler"]] = None
+    ace_music_steps: Optional[int] = Field(None, ge=1, le=100)
+    ace_music_render_mode: Optional[Literal["windowed", "whole"]] = None
+    ace_music_redo: Optional[Literal[12, 16, 32]] = None
+    ace_music_loop_depth: Optional[Literal[1, 2, 3]] = None
+    ace_music_decoder_half: Optional[bool] = None
+    ace_music_listening_master: Optional[bool] = None
+    ace_music_penalty_window: Optional[int] = Field(None, ge=0, le=100)
 
 
 class GenerationParams(BaseModel):
@@ -914,6 +930,11 @@ def _reject_if_audio_model(endpoint: str = "/generate/txt2img"):
             "YuE2 supports text-to-audio generation only; use /generate/txt2aud",
             detail=f"The loaded YuE2 model cannot serve {endpoint}.",
         )
+    if getattr(pipeline_manager, "is_ace_music_model", False):
+        raise CustomValidationError(
+            "ACE Music V1 Flash produces music, not images; use the audio routes",
+            detail=f"The loaded ACE Music V1 Flash model cannot serve {endpoint}.",
+        )
     if getattr(pipeline_manager, "is_acestep_model", False):
         replacement = _AUDIO_ROUTE_FOR_IMAGE_ROUTE.get(endpoint, "/generate/txt2aud")
         raise CustomValidationError(
@@ -1152,6 +1173,7 @@ _PEAK_VRAM_GB_BY_KIND = {
     "acestep": 8.0,    # 2B DiT + Oobleck VAE + Qwen3-Embedding-0.6B TE, sequential CPU/GPU staging
     "minimax_music3": 24.0,  # model card: <24GB bf16 w/ auto CPU offload; LM+depth decoder co-resident for the AR stage
     "yue2": 16.0,      # staged INT8 MoT; maximum-context two-branch KV alone is about 5.6 GiB
+    "ace_music": 8.0,  # staged LM (3.6 GiB) / DiT (5.5 GiB) / decoder; measured 4.1 GiB peak for 45 s windowed
     "sensenova": 40.0,  # bf16 unified model plus VQA activations/KV cache
     "unknown": 14.0,   # safe default
 }
@@ -3674,10 +3696,12 @@ async def generate_txt2aud(
     _reject_if_video_model_on_audio_route("/generate/txt2aud")
     _is_music3 = getattr(pipeline_manager, "is_minimax_music3_model", False)
     _is_yue2 = getattr(pipeline_manager, "is_yue2_model", False)
-    if not (getattr(pipeline_manager, "is_acestep_model", False) or _is_music3 or _is_yue2):
+    _is_ace_music = getattr(pipeline_manager, "is_ace_music_model", False)
+    if not (getattr(pipeline_manager, "is_acestep_model", False) or _is_music3 or _is_yue2 or _is_ace_music):
         raise CustomValidationError(
             "No audio model loaded",
-            detail="Load an ACE-Step 1.5, MiniMax Music 3, or YuE2 model before calling /generate/txt2aud.",
+            detail="Load an ACE-Step 1.5, MiniMax Music 3, YuE2 or ACE Music V1 Flash model before calling "
+                   "/generate/txt2aud.",
         )
 
     _gen_id = start_generation("txt2aud")
@@ -3691,6 +3715,9 @@ async def generate_txt2aud(
         if _is_yue2:
             from api.generation_utils import validate_yue2_request
             validate_yue2_request(params, await raw_request.json(), _aud_defaults)
+        if _is_ace_music:
+            from api.generation_utils import validate_ace_music_request
+            validate_ace_music_request(params, await raw_request.json(), _aud_defaults)
         # Arch-specific bounds (audio_duration ceiling, num_inference_steps
         # floor) -- BEFORE the GPU coordinator reserves a slot below, so an
         # out-of-range step count is a fast 400 rather than a 500 minutes
@@ -3758,6 +3785,22 @@ async def generate_txt2aud(
                 "yue2_timings": _gen_result.timings,
                 "yue2_model_identity": _gen_result.model_identity,
             })
+        elif _is_ace_music:
+            waveform = _gen_result.waveform
+            sample_rate = _gen_result.sample_rate
+            actual_seed = _gen_result.seed
+            _song = _gen_result.song
+            for _message in _song.warnings:
+                add_warning(_message, code="ace_music_language_model")
+            params.update({
+                "ace_music_plan": _song.plan,
+                "ace_music_metadata": _song.metadata,
+                "ace_music_condition": _song.condition.to_dict(),
+                "ace_music_abc_text": _song.abc,
+                "ace_music_effective_config": _gen_result.effective_config,
+                "ace_music_timings": _gen_result.timings,
+                "ace_music_model_identity": _gen_result.model_identity,
+            })
         elif _is_music3:
             waveform = _gen_result.waveform
             sample_rate = _gen_result.sample_rate
@@ -3797,6 +3840,20 @@ async def generate_txt2aud(
             except Exception as exc:
                 add_warning(
                     f"YuE2 audio was saved, but its token/latent sidecar could not be written: {exc}",
+                    code="sidecar_write_failed",
+                )
+        if _is_ace_music:
+            from core.models.ace_music.artifacts import write_ace_music_sidecar
+            try:
+                await asyncio.to_thread(
+                    write_ace_music_sidecar,
+                    os.path.join(settings.outputs_dir, filename),
+                    _gen_result,
+                    media_sha256=_media_hash,
+                )
+            except Exception as exc:
+                add_warning(
+                    f"ACE Music audio was saved, but its token/latent sidecar could not be written ({exc}).",
                     code="sidecar_write_failed",
                 )
 
@@ -9658,6 +9715,8 @@ def _generated_image_file_paths(image: "GeneratedImage") -> Dict[str, str]:
     paths["yue2_tokens_latents"] = os.path.join(settings.outputs_dir, f"{base_name}.yue2.npz")
     paths["yue2_sidecar"] = os.path.join(settings.outputs_dir, f"{base_name}.yue2.json")
     paths["yue2_score"] = os.path.join(settings.outputs_dir, f"{base_name}.abc")
+    paths["ace_music_tokens_latents"] = os.path.join(settings.outputs_dir, f"{base_name}.acemusic.npz")
+    paths["ace_music_sidecar"] = os.path.join(settings.outputs_dir, f"{base_name}.acemusic.json")
     paths["media"] = media_path
     return paths
 
@@ -9854,6 +9913,12 @@ def get_models(db: Session = Depends(get_gallery_db), force_rescan: bool = COMPO
         if _qwen21_variants:
             models.extend(_qwen21_variants)
             continue
+        from core.models.ace_music.loader import is_ace_music_root
+        if is_ace_music_root(models_dir):
+            models.append({"name": os.path.basename(os.path.normpath(models_dir)), "path": models_dir,
+                           "type": "diffusers", "source_type": "diffusers", "source_dir": models_dir,
+                           "architecture": "ace_music"})
+            continue
 
         for item in os.listdir(models_dir):
             item_path = os.path.join(models_dir, item)
@@ -9930,7 +9995,8 @@ def get_models(db: Session = Depends(get_gallery_db), force_rescan: bool = COMPO
                 # Music3's official/ tree uses modular_model_index.json, not
                 # model_index.json, so it fails this check too.
                 is_valid = ModelLoader.is_valid_diffusers_directory(item_path)
-                if not is_valid and architecture not in ("anima", "lens", "krea2", "qwen_image_21", "ming_image_01", "minimax_music3"):
+                if not is_valid and architecture not in ("anima", "lens", "krea2", "qwen_image_21", "ming_image_01", "minimax_music3",
+                                                         "ace_music"):
                     continue
                 native_profile = {}
                 if architecture == "ming_image_01":

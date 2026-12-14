@@ -1,10 +1,10 @@
 # AGENTS.md
 
 SushiUI is a Stable-Diffusion-style web UI: a FastAPI backend (`backend/`)
-driving 19 generation architectures — 14 image (SD1.5, SDXL, Z-Image, Flux2,
+driving 20 generation architectures — 14 image (SD1.5, SDXL, Z-Image, Flux2,
 Anima, Lens, Krea2, Qwen-Image 2.1, Ideogram4, MiniT2I, SenseNova U1.5, Ming-Image 0.1, Iris-3B, MOSS-Image), 2 video (LTX-2.3,
-MiniMax-H3, both of which also generate audio jointly) and 3 audio (ACE-Step
-1.5, MiniMax Music 3, YuE2) — plus LoRA / full-parameter / tagger / VAE-decoder
+MiniMax-H3, both of which also generate audio jointly) and 4 audio (ACE-Step
+1.5, MiniMax Music 3, YuE2, ACE Music V1 Flash) — plus LoRA / full-parameter / tagger / VAE-decoder
 training, and a Next.js frontend (`frontend/`). The authoritative *generation*
 list is `ModelType` in `backend/core/model_loader.py`; the authoritative
 *training-capable* list is `ARCH_REGISTRY` in

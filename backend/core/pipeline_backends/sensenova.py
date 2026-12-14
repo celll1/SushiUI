@@ -316,12 +316,22 @@ class SenseNovaMixin:
         from core.inference.fbcache import fbcache_active
         from core.prompts.prompt_parser import prompt_has_negative_weight
         from core.models.sensenova.latent_space import token_pixel_width
+        if cfg.get("negative_attention") is not None:
+            from core.models.sensenova.negative_attention import require_default_rope
+            layers = self.sensenova_components["transformer"].language_model.model.layers
+            try:
+                require_default_rope(layers[0].self_attn)
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
         self._unload_lora_sensenova()
         files = self._sensenova_lora_session.parse(params.get("loras") or [])
         topology = self._sensenova_adapter_topology(files)
         if topology is None:
             params.pop("dit_rewiring_actual", None)
             return files
+        if cfg.get("negative_attention") is not None:
+            raise ValidationError(
+                "Negative attention routing on SenseNova U1.5 requires the plain decoder (no residual U-Net topology)")
         if params.get("style_transfer") or params.get("style_transfers"):
             raise ValidationError("SenseNova residual U-Net does not support style injection")
         if fbcache_active(params):
@@ -670,12 +680,17 @@ class SenseNovaMixin:
                 float(cfg_schedule_max) if cfg_schedule_max is not None else cfg_scale,
             )
 
+        from core.inference.negative_attention import routed_negative_prompt, routing_alpha, routing_enabled
+        routed = routed_negative_prompt(params)
+
         return {
             "seed": seed,
             "prompt": params.get("prompt", ""),
             # Feeds the CFG uncond branch in encode_prompt(); None/empty falls
             # back to the original empty-string uncond (see MODEL_FACTS.md).
-            "negative_prompt": params.get("negative_prompt") or None,
+            # With negative_attention_routing the uncond branch keeps "".
+            "negative_prompt": None if routing_enabled(params) else (params.get("negative_prompt") or None),
+            "negative_attention": None if routed is None else {"prompt": routed, "alpha": routing_alpha(params)},
             "num_inference_steps": int(params.get("steps") or SENSENOVA_GENERATION_DEFAULTS["steps"]),
             "cfg_scale": cfg_scale,
             "cfg_branch_scale": cfg_branch_scale,
@@ -852,6 +867,7 @@ class SenseNovaMixin:
                 transformer, tokenizer, cfg["prompt"], cfg["height"], cfg["width"], cfg["cfg_branch_scale"],
                 prefill_callback=_prefill_note, negative_prompt=cfg["negative_prompt"],
                 ref_images=cfg["ref_images"], img_cfg_scale=cfg["img_cfg_scale"],
+                negative_attention=cfg["negative_attention"],
             )
 
             # Training-free reference-style transfer. OFF by default
@@ -982,6 +998,7 @@ class SenseNovaMixin:
                 transformer, tokenizer, cfg["prompt"], cfg["height"], cfg["width"], cfg["cfg_branch_scale"],
                 prefill_callback=_prefill_note, negative_prompt=cfg["negative_prompt"],
                 ref_images=cfg["ref_images"], img_cfg_scale=cfg["img_cfg_scale"],
+                negative_attention=cfg["negative_attention"],
             )
 
             # Training-free reference-style transfer -- same wiring as txt2img.
@@ -1095,6 +1112,7 @@ class SenseNovaMixin:
                 transformer, tokenizer, cfg["prompt"], cfg["height"], cfg["width"], cfg["cfg_branch_scale"],
                 prefill_callback=_prefill_note, negative_prompt=cfg["negative_prompt"],
                 ref_images=cfg["ref_images"], img_cfg_scale=cfg["img_cfg_scale"],
+                negative_attention=cfg["negative_attention"],
             )
 
             # Training-free reference-style transfer -- same wiring as txt2img.

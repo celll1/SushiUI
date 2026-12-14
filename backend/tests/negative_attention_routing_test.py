@@ -748,16 +748,16 @@ def test_contract_scope_openapi_and_capabilities():
     for key in ("negative_attention_routing", "negative_attention_scale"):
         assert IMAGE_PARAMETER_ARCHITECTURES[key] == (
             "iris_3b", "zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21",
-            "moss_image", "sd15", "sdxl")
+            "sensenova", "moss_image", "sd15", "sdxl")
 
     for arch, kept in (("sdxl", True), ("anima", True), ("qwen_image_21", True), ("moss_image", True),
                        ("iris_3b", True), ("krea2", True), ("ideogram4", True), ("flux2", True), ("lens", True),
-                       ("zimage", True), ("minit2i", True), ("sensenova", False)):
+                       ("zimage", True), ("minit2i", True), ("sensenova", True), ("ltx2", False)):
         params = {"negative_attention_routing": True, "negative_attention_scale": 1.2}
         prune_image_parameters(params, arch)
         assert ("negative_attention_routing" in params) is kept
     with patch("api.generation_status.add_warning"):
-        warned = check_arch_capabilities({"negative_attention_routing": True}, "sensenova")
+        warned = check_arch_capabilities({"negative_attention_routing": True}, "ltx2")
     assert any("negative_attention_routing" in w["message"] for w in warned)
 
     routes = (ROOT / "backend/api/routes.py").read_text(encoding="utf-8")

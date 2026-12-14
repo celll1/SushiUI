@@ -68,6 +68,7 @@ scale 2 is still bounded.
 | Lens | Packed `[positive ; negative]` text stream with routed joint attention; the empty prompt has no tokens (`core/models/lens/negative_attention.py`; see below). |
 | Z-Image | Packed unified rows with routed main-layer attention and per-caption frame re-rotation (`core/models/zimage_negative_attention.py`; see below). |
 | MiniT2I | Packed text stream with routed double-stream blocks; the empty prompt is the learned mask-token text (`core/models/minit2i/negative_attention.py`; see below). |
+| SenseNova U1.5 | Cached negative and empty prefixes read by the generation-branch image queries (`core/models/sensenova/negative_attention.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -319,6 +320,37 @@ dropout.
 
 Refused with routing on MiniT2I: NAG, style transfer, residual U-Net topologies
 and patched joint blocks.
+
+## Cached prefix with a prefix-dependent image frame (SenseNova U1.5)
+
+SenseNova's generation-branch image queries attend one softmax over `[text
+prefix ; image]`. The prefix K/V come from an understanding-branch pass that
+never sees the image and are cached per generation. The RoPE splits head_dim
+into a frame axis (first half) and height/width quarters. Text tokens take
+frames 0..L−1 at height and width 0; the image takes the frame after its
+prefix, so its frame depends on the prefix length.
+
+- The negative and empty contexts are built the way CFG would build the
+  negative today. Text-only, or with an unconditional branch: the
+  unconditional template (empty system message, no reference images). With
+  reference images and no unconditional branch: the image-conditioning
+  template (reference images plus the text). An existing unconditional or
+  image-conditioning prefix is reused as the empty context.
+- Each context's cached post-RoPE keys are rotated on the frame axis by
+  `P − L_c`, so each context keeps its own distance to the image.
+- Image queries take the log-sum-exp split. Style-transfer reference keys
+  follow the image keys and count as image keys. Only the conditional pass is
+  routed; style capture, image-CFG and unconditional passes stay plain. With
+  routing on, the negative prompt applies at any `cfg_scale`, including the
+  single-branch 8-step operating point.
+- The routed contexts hold their own K/V on the GPU for the generation: about
+  4 KiB per token per layer (bf16, 8 KV heads × 128). With reference images,
+  each 1-megapixel reference adds about 1024 tokens to both contexts, about
+  336 MiB across 42 layers.
+- The image-query path bypasses the selected `attention_type`.
+
+Refused with routing on SenseNova U1.5: residual U-Net topologies (from the
+checkpoint or a LoRA) and a scaled RoPE.
 
 ## Encoding
 

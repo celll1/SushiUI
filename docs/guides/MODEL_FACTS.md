@@ -2706,7 +2706,9 @@ Paths below are relative to `backend/core/training/`.
     (`sensenova_negative_prompt_no_cfg`, in `encode_prompt()`), and is a
     function of `cfg_scale` alone, not of whether a LoRA happens to be
     loaded — a LoRA run at `cfg_scale>1` still gets a real uncond branch and
-    a working negative prompt.
+    a working negative prompt. With `negative_attention_routing` on, the
+    negative prompt applies inside the conditional pass at any `cfg_scale`
+    (see NEGATIVE_ATTENTION_ROUTING.md).
   - **Measured, RTX 6000 Ada 48 GB, int8, SDPA**: 2048x2048, 50 steps, CFG
     (two prefix-KV-cache branches) — 5.488 s/step, 275.1 s wall, prefill
     0.74 s, peak 24.51 GiB. 2048x2048, 8 steps, `cfg_scale=1.0`, distillation

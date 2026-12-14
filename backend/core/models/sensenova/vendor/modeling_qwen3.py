@@ -32,6 +32,10 @@
 #     (`core.models.sensenova.kv_cache_streaming.SenseNovaKVCacheStreamer`) in
 #     place of the preallocated `layer.flash_k_cache`/`flash_v_cache` when
 #     attached; absent (the default), this path is byte-for-byte unchanged.
+#   * `Qwen3Attention._negative_attention` (None unless armed for the
+#     conditional pass by `core.models.sensenova.negative_attention`): the flash
+#     path's image queries then take the routed output instead of
+#     `_flash_or_sdpa`; the eager and packed paths refuse it.
 
 from dataclasses import dataclass
 from typing import Callable, Optional, Union
@@ -555,6 +559,8 @@ class Qwen3Attention(nn.Module):
     # inactive, taking the byte-identical original path. Keyed by
     # ``self.layer_idx``, so no separate ``block_idx`` attribute.
     _style_ctx = None
+    # negative_attention_routing state, set per instance for the conditional pass only.
+    _negative_attention = None
 
     def __init__(self, config: Qwen3Config, layer_idx: int):
         super().__init__()
@@ -925,6 +931,8 @@ class Qwen3Attention(nn.Module):
         update_cache = kwargs.get("update_cache", True)
 
         if packed_gen is not None:
+            if self._negative_attention is not None:
+                raise RuntimeError("SenseNova negative attention routing is not implemented for packed generation")
             if self._style_ctx is not None:
                 raise RuntimeError(
                     "SenseNova reference-style KV injection is not implemented for the "
@@ -1046,6 +1054,8 @@ class Qwen3Attention(nn.Module):
             else:
                 k = k_cur
                 v = v_cur
+            # Prefix keys end here; style references are appended after the image keys.
+            image_start = k.shape[1] - q.shape[1]
 
             # Reference-style inject. Unlike the sibling archs, ``q`` covers only
             # the current tokens while ``k``/``v`` cover ``prefix + current``, so
@@ -1145,15 +1155,18 @@ class Qwen3Attention(nn.Module):
             assert k.shape[2] == v.shape[2], (k.shape, v.shape)
             assert q.shape[3] == k.shape[3] == v.shape[3], (q.shape, k.shape, v.shape)
 
-            attn_output = _flash_or_sdpa(
-                q,
-                k,
-                v,
-                dropout_p=0.0 if not self.training else self.attention_dropout,
-                softmax_scale=self.scaling,
-                causal=False,
-                attn_module=self,
-            )  # [B, S_q, H_q, D]
+            if self._negative_attention is not None:
+                attn_output = self._negative_attention.image_output(self.layer_idx, q, k, v, image_start)
+            else:
+                attn_output = _flash_or_sdpa(
+                    q,
+                    k,
+                    v,
+                    dropout_p=0.0 if not self.training else self.attention_dropout,
+                    softmax_scale=self.scaling,
+                    causal=False,
+                    attn_module=self,
+                )  # [B, S_q, H_q, D]
 
             attn_output = attn_output.reshape(*input_shape, -1).contiguous()
             attn_output = self.o_proj_mot_gen(attn_output)
@@ -1166,6 +1179,8 @@ class Qwen3Attention(nn.Module):
         # today (the denoise loop always passes {"full_attention": None}, so
         # attention_mask is None per layer); raise rather than let a future
         # caller silently lose the effect here.
+        if self._negative_attention is not None:
+            raise RuntimeError("SenseNova negative attention routing requires the mask-free flash path")
         ctx = self._style_ctx
         if ctx is not None and ctx.active_for_block(self.layer_idx):
             raise RuntimeError(

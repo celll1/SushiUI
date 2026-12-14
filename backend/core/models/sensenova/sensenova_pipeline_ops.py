@@ -35,6 +35,7 @@ from core.inference.schedule_utils import snapshot_schedule_scalars
 from .latent_space import decode as latent_decode
 from .latent_space import encode as latent_encode
 from .latent_space import gen_geometry, resolution_band_mp, token_pixel_width
+from .negative_attention import armed as armed_negative_attention
 from .vendor.modeling_neo_chat import clear_flash_kv_cache, optimized_scale, prepare_flash_kv_cache
 from .vendor.utils import SYSTEM_MESSAGE_FOR_GEN, load_image_native
 
@@ -262,6 +263,8 @@ class SenseNovaPrefix:
     # equal scales != 1 with references build an uncond branch and no img_cond.
     has_reference_images: bool = False
     consumed: bool = False
+    # negative_attention_routing state for the cond branch (negative_attention.py).
+    negative_attention: Optional[Any] = None
 
 
 def clear_prefix_caches(prefix: SenseNovaPrefix) -> None:
@@ -281,6 +284,7 @@ def clear_prefix_caches(prefix: SenseNovaPrefix) -> None:
         clear_flash_kv_cache(prefix.uncond_past_key_values)
     if prefix.img_cond_past_key_values is not None:
         clear_flash_kv_cache(prefix.img_cond_past_key_values)
+    prefix.negative_attention = None
     prefix.consumed = True
 
 
@@ -406,6 +410,35 @@ def _finalize_prefix_caches(transformer, caches, batch_size: int, token_h: int, 
             _zero_uninitialized_flash_cache_tail(cache)
 
 
+def _uncond_prefix(transformer, tokenizer, text: str, token_h: int, token_w: int, reference: bool):
+    """``encode_prompt``'s uncond branch for ``text``: ``(past_key_values, indexes_image)``.
+    ``reference`` selects the reference path's it2i input builder. Mirrors those
+    lines rather than replacing them: cfg_null_sensenova_test pins their source."""
+    query = transformer._build_t2i_query(text, append_text="<img>")
+    if reference:
+        input_embeds, indexes, attn_prefix = transformer._build_it2i_inputs(tokenizer, query)
+        indexes_image = transformer._build_t2i_image_indexes(
+            token_h, token_w, indexes[0].max() + 1, device=input_embeds.device)
+        return transformer._it2i_prefix_forward(input_embeds, indexes, attn_prefix)[0], indexes_image
+    input_ids, indexes, attn_prefix = transformer._build_t2i_text_inputs(tokenizer, query)
+    indexes_image = transformer._build_t2i_image_indexes(token_h, token_w, indexes.shape[1], device=input_ids.device)
+    return transformer._t2i_prefix_forward(input_ids, indexes, attn_prefix)[0], indexes_image
+
+
+def _img_cond_prefix(transformer, tokenizer, text: str, pixel_values, grid_hw, token_h: int, token_w: int):
+    """``encode_prompt``'s img_cond branch carrying ``text`` (``""``: the references alone):
+    ``(past_key_values, indexes_image)``."""
+    count = grid_hw.shape[0]
+    query_text = _splice_reference_image_tokens("<image>" * count, count, grid_hw, transformer.downsample_ratio)
+    if text:
+        query_text = f"{query_text}\n{text}"
+    query = transformer._build_t2i_query(query_text, append_text="<img>")
+    input_embeds, indexes, attn_prefix = transformer._build_it2i_inputs(tokenizer, query, pixel_values, grid_hw)
+    indexes_image = transformer._build_t2i_image_indexes(
+        token_h, token_w, indexes[0].max() + 1, device=input_embeds.device)
+    return transformer._it2i_prefix_forward(input_embeds, indexes, attn_prefix)[0], indexes_image
+
+
 @torch.no_grad()
 @time_phase("text_encode")
 def encode_prompt(
@@ -421,6 +454,7 @@ def encode_prompt(
     negative_prompt: Optional[str] = None,
     ref_images: Optional[Sequence[Image.Image]] = None,
     img_cfg_scale: float = 1.0,
+    negative_attention: Optional[Dict[str, Any]] = None,
 ) -> SenseNovaPrefix:
     """Build the prefix KV cache(s): the tokenizer + chat-template + prefix-
     forward stage. Resolution-DEPENDENT (the image token indexes bake in
@@ -455,6 +489,12 @@ def encode_prompt(
     rides the uncond branch when one exists, and otherwise the img_cond branch
     (the blend's baseline at the default ``img_cfg_scale=1``) -- SushiUI's own
     extension, upstream conditions img_cond on the images alone.
+
+    ``negative_attention`` (``{"prompt", "alpha"}``) builds the
+    negative_attention_routing contexts, ``prompt`` and ``""``, in the template
+    the negative prompt rides without routing: the uncond branch, or with
+    references and no uncond branch, the img_cond branch. That branch's cache is
+    reused as the null when it exists. ``negative_prompt`` must then be empty.
     """
     align = token_pixel_width(transformer)
     if height % align != 0 or width % align != 0:
@@ -475,6 +515,8 @@ def encode_prompt(
     geometry = gen_geometry(transformer)
     ref_images = list(ref_images) if ref_images else []
     negative_prompt = (negative_prompt or "").strip()
+    if negative_attention is not None and negative_prompt:
+        raise ValueError(f"{LABEL}: with negative attention routing the CFG negative must be the empty prompt")
     sys_msg = SYSTEM_MESSAGE_FOR_GEN if system_message is None else system_message
     token_h = height // align
     token_w = width // align
@@ -606,6 +648,35 @@ def encode_prompt(
                 past_kv_uncond, _ = transformer._it2i_prefix_forward(
                     input_embeds_uncond, indexes_uncond, attn_prefix_uncond)
 
+        routing_state = None
+        if negative_attention is not None:
+            # Before _finalize_prefix_caches: still in the prefix phase, and KV streaming
+            # has not yet moved the uncond keys off the device.
+            from .negative_attention import SenseNovaNegativeAttention, context_layers
+            # The contexts take the template the negative prompt itself rides without routing:
+            # the uncond branch, or with references and no uncond branch, the img_cond branch.
+            in_img_cond = bool(ref_images) and past_kv_uncond is None
+
+            def routing_prefix(text):
+                if in_img_cond:
+                    return _img_cond_prefix(transformer, tokenizer, text, pixel_values, grid_hw, token_h, token_w)
+                return _uncond_prefix(transformer, tokenizer, text, token_h, token_w, bool(ref_images))
+
+            target_frame = int(indexes_image_cond[0, 0])
+            raise_if_cancelled()
+            negative_kv, negative_index = routing_prefix(negative_attention["prompt"].strip())
+            raise_if_cancelled()
+            # Either CFG baseline was built from "" here, so it is exactly the null context.
+            null_kv, null_index = ((past_kv_img_cond, indexes_image_img_cond) if in_img_cond
+                                   else (past_kv_uncond, indexes_image_uncond))
+            if null_kv is None:
+                null_kv, null_index = routing_prefix("")
+            routing_state = SenseNovaNegativeAttention(
+                negative_attention["alpha"],
+                context_layers(transformer, negative_kv, int(negative_index[0, 0]), target_frame),
+                context_layers(transformer, null_kv, int(null_index[0, 0]), target_frame))
+            del negative_kv, null_kv
+
         raise_if_cancelled()
         _finalize_prefix_caches(
             transformer, [past_kv_cond, past_kv_img_cond, past_kv_uncond], batch_size, token_h, token_w)
@@ -641,6 +712,7 @@ def encode_prompt(
         img_cond_attention_mask={"full_attention": None} if past_kv_img_cond is not None else None,
         encode_img_cfg_scale=img_cfg_scale,
         has_reference_images=bool(ref_images),
+        negative_attention=routing_state,
     )
 
 
@@ -709,7 +781,7 @@ def _build_step_context(transformer, prefix: SenseNovaPrefix, image_prediction: 
 @torch.no_grad()
 def _predict_v_branch(transformer, prefix: SenseNovaPrefix, image_embeds: torch.Tensor,
                       timestep_embeddings: torch.Tensor, z: torch.Tensor, t: torch.Tensor,
-                      noise_scale: float, branch: str = "cond") -> torch.Tensor:
+                      noise_scale: float, branch: str = "cond", negative_attention=None) -> torch.Tensor:
     """One ``_t2i_predict_v`` call against the cond/img_cond/uncond prefix KV
     cache, reusing the embeds ``_build_step_context`` already built for this
     step (see that function's docstring).
@@ -718,7 +790,12 @@ def _predict_v_branch(transformer, prefix: SenseNovaPrefix, image_embeds: torch.
     ring streamer (when attached) is shared across ALL branches, and each
     branch has a different prefix, so it must be told which branch's masters
     to stream on every call -- never skipped on a repeated layer index (see
-    ``kv_cache_streaming.py``'s safety condition 3)."""
+    ``kv_cache_streaming.py``'s safety condition 3).
+
+    ``negative_attention`` (the prefix's routing state) is armed for this
+    forward only, and only on the cond branch."""
+    if negative_attention is not None and branch != "cond":
+        raise ValueError(f"{LABEL}: negative attention routing applies to the cond branch only, not {branch!r}")
     streamer = getattr(transformer, "_kv_cache_streamer", None)
     if streamer is not None:
         streamer.begin_branch(branch)
@@ -736,13 +813,14 @@ def _predict_v_branch(transformer, prefix: SenseNovaPrefix, image_embeds: torch.
         attn_mask = prefix.cond_attention_mask
         past_kv = prefix.cond_past_key_values
 
-    return transformer._t2i_predict_v(
-        image_embeds, indexes_image, attn_mask, past_kv, t, z,
-        image_token_num=prefix.token_h * prefix.token_w,
-        timestep_embeddings=timestep_embeddings, image_size=prefix.image_size,
-        token_hw=(prefix.token_h, prefix.token_w),
-        noise_scale=noise_scale,
-    )
+    with armed_negative_attention(transformer, negative_attention):
+        return transformer._t2i_predict_v(
+            image_embeds, indexes_image, attn_mask, past_kv, t, z,
+            image_token_num=prefix.token_h * prefix.token_w,
+            timestep_embeddings=timestep_embeddings, image_size=prefix.image_size,
+            token_hw=(prefix.token_h, prefix.token_w),
+            noise_scale=noise_scale,
+        )
 
 
 # Armed only inside collect_guidance_metrics(). When it is None -- which is
@@ -1058,6 +1136,8 @@ def _euler_run(
     patch = gen_geometry(transformer).patch
     gen_w, gen_h = prefix.gen_size
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
+    # The routed cond forwards only; the style capture and the other branches stay plain.
+    routed = {} if prefix.negative_attention is None else {"negative_attention": prefix.negative_attention}
     try:
         for j, i in enumerate(range(start_idx, n)):
             raise_if_cancelled()
@@ -1136,7 +1216,8 @@ def _euler_run(
                     Qwen3Attention._style_ctx = inject_ctx
                     try:
                         v_cond = _predict_v_branch(
-                            transformer, prefix, image_embeds, timestep_embeddings, z, t, noise_scale, branch="cond")
+                            transformer, prefix, image_embeds, timestep_embeddings, z, t, noise_scale, branch="cond",
+                            **routed)
                         if inject_all:
                             # Armed window MUST span img_cond/uncond too: the
                             # finally below empties the capture stores, so a
@@ -1153,7 +1234,8 @@ def _euler_run(
                         v_pred = _combine_branches(v_cond)
                 else:
                     v_pred = _combine_branches(_predict_v_branch(
-                        transformer, prefix, image_embeds, timestep_embeddings, z, t, noise_scale, branch="cond"))
+                        transformer, prefix, image_embeds, timestep_embeddings, z, t, noise_scale, branch="cond",
+                        **routed))
             elif style_active and style_cfg.is_step_active(j, total):
                 from core.inference.reference_style import StyleContext
                 from .vendor.modeling_qwen3 import Qwen3Attention
@@ -1166,7 +1248,8 @@ def _euler_run(
                 Qwen3Attention._style_ctx = inject_ctx
                 try:
                     v_cond = _predict_v_branch(
-                        transformer, prefix, image_embeds, timestep_embeddings, z, t, noise_scale, branch="cond")
+                        transformer, prefix, image_embeds, timestep_embeddings, z, t, noise_scale, branch="cond",
+                        **routed)
                     if inject_all:
                         v_pred = _combine_branches(v_cond)
                 finally:
@@ -1177,7 +1260,8 @@ def _euler_run(
                     v_pred = _combine_branches(v_cond)
             else:
                 v_pred = _combine_branches(
-                    _predict_v_branch(transformer, prefix, image_embeds, timestep_embeddings, z, t, noise_scale, branch="cond"))
+                    _predict_v_branch(transformer, prefix, image_embeds, timestep_embeddings, z, t, noise_scale, branch="cond",
+                                      **routed))
 
             pred_x0 = None
             if step_callback is not None:

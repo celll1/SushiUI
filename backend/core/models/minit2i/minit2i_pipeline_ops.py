@@ -9,6 +9,8 @@ Arbitrary resolution (multiples of 16) is supported by the generalized MMJiT.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+from functools import partial
 from typing import List, Optional
 
 import numpy as np
@@ -285,7 +287,8 @@ def _build_minit2i_fbcache(net, spectrum, spectrum_params, style_active: bool = 
 
     MiniT2I runs ONE BATCHED transformer forward per step (cond+uncond concatenated in
     _predict_x0_cfg; NAG expands the batch inside a single forward too), so a SINGLE
-    FirstBlockCache instance is correct. Mutually exclusive with:
+    FirstBlockCache instance is correct. Negative attention routing runs the CFG pair as two
+    forwards and keeps one instance per branch. Mutually exclusive with:
       (a) Spectrum -- both target the same trajectory redundancy; combining compounds error.
       (b) Block Swap -- a cache hit skips double_blocks[1:], desyncing the swap rotation
           (the offloader expects every block to run each step).
@@ -325,9 +328,30 @@ def _cleanup_minit2i_fbcache(net, fbcache):
             net._fbcache_step = None
 
 
-def _predict_x0_cfg(transformer, x, t, text, mask, neg_text, neg_mask, cfg_scale, cfg_interval, t_val):
-    """CFG x0 prediction. neg_* may be None -> mask-zeroed pure uncond."""
+def _routed_forward(transformer, net, routed, banks, positive, x, t, text, mask):
+    """One CFG branch as its own forward; only the positive one is routed."""
+    if banks is not None:
+        net._fbcache = banks[positive]
+    with routed.armed(net) if positive else nullcontext():
+        return transformer(x, t, text, mask)
+
+
+def _predict_x0_cfg(transformer, x, t, text, mask, neg_text, neg_mask, cfg_scale, cfg_interval, t_val,
+                    negative_attention=None, net=None, fbcache_banks=None):
+    """CFG x0 prediction. neg_* may be None -> mask-zeroed pure uncond.
+
+    ``negative_attention`` (a ``negative_attention.RoutedText``) routes the positive branch;
+    the unconditional branch is then the mask-zeroed empty prompt.
+    """
     use_cfg = (cfg_scale != 1.0) and (cfg_interval[0] <= t_val <= cfg_interval[1])
+    if negative_attention is not None:
+        # Routed rows carry extra text tokens, so the CFG pair runs as two forwards.
+        branch = partial(_routed_forward, transformer, net, negative_attention, fbcache_banks)
+        cond = branch(True, x, t, text, mask)
+        if not use_cfg:
+            return cond
+        uncond = branch(False, x, t, text, torch.zeros_like(mask))
+        return uncond + (cond - uncond) * cfg_scale
     if not use_cfg:
         return transformer(x, t, text, mask)
 
@@ -357,8 +381,13 @@ def _euler_run(transformer, x, ts, text, mask, neg_text, neg_mask, cfg_scale, cf
                clamp_output=True, spectrum_params=None,
                style_cfg=None, style_ref_x0=None, style_eps_ref=None,
                style_refs=None, style_combine_mode="stack", alignment_noise=None,
-               conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None):
+               conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None,
+               negative_attention=None):
     """Shared Euler loop from ts[start_idx] -> 1.
+
+    ``negative_attention`` (``core.models.minit2i.negative_attention.RoutedText``) routes the
+    Negative Prompt through attention: it holds the segment's negative and NegPip rows,
+    ``neg_text`` must be None, and schedule segments update it in place.
 
     Returns the final tensor. clamp_output=True clamps to [-1,1] (pixel RGB);
     latent-space callers pass clamp_output=False (latents are not bounded to [-1,1]).
@@ -397,11 +426,23 @@ def _euler_run(transformer, x, ts, text, mask, neg_text, neg_mask, cfg_scale, cf
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     style_multi_active = style_refs is not None and len(style_refs) > 1
     style_any_active = style_active or style_multi_active
-    # FBCache: single instance (batched CFG). None when inactive/guarded (Spectrum/Block Swap/Style).
+    # FBCache: one instance (batched CFG), one per branch when routing. None when inactive/guarded (Spectrum/Block Swap/Style).
     _fb_net = _unwrap_minit2i_net(transformer)
+    if negative_attention is not None:
+        from core.models.minit2i.negative_attention import validate
+        validate(_fb_net, nag=nag_wrapper is not None, style=style_any_active,
+                 negpip_wrapper=negpip_wrapper is not None)
+        if neg_text is not None:
+            raise ValueError("MiniT2I negative attention routing uses the empty prompt as CFG's unconditional branch")
     fbcache = _build_minit2i_fbcache(_fb_net, spectrum, spectrum_params, style_active=style_any_active)
     if fbcache is not None and _fb_net is not None:
         _fb_net._fbcache = fbcache
+    # Routed and plain forwards never share a first-block cache.
+    fbcache_banks = None
+    if negative_attention is not None and fbcache is not None:
+        from core.inference.fbcache import build_fbcache
+        fbcache_banks = {True: fbcache, False: build_fbcache(spectrum_params, label="MiniT2I")}
+    uncond_fbcache = None if fbcache_banks is None else fbcache_banks[False]
 
     _style_saved = None
     if style_any_active:
@@ -419,10 +460,13 @@ def _euler_run(transformer, x, ts, text, mask, neg_text, neg_mask, cfg_scale, cf
     try:
         for j, i in enumerate(range(start_idx, n)):
             raise_if_cancelled()
-            if conditioning is not None and conditioning.advance(j, spectrum, fbcache):
+            if conditioning is not None and conditioning.advance(j, spectrum, fbcache, uncond_fbcache):
                 (text, mask, neg_text, neg_mask, nag_text, nag_mask), weights = move_conditioning(
                     conditioning.current, x.device,
                 )
+                if negative_attention is not None:
+                    negative_attention.update(neg_text, neg_mask, weights)
+                    neg_text = neg_mask = None
                 if nag_wrapper is not None:
                     nag_wrapper.nag_neg_text, nag_wrapper.nag_neg_mask = nag_text, nag_mask
                 if negpip_wrapper is not None:
@@ -474,6 +518,7 @@ def _euler_run(transformer, x, ts, text, mask, neg_text, neg_mask, cfg_scale, cf
                 pred_x0 = _predict_x0_cfg(
                     transformer, x, t, text, mask, neg_text, neg_mask,
                     cfg_now, cfg_interval, t_val,
+                    negative_attention=negative_attention, net=_fb_net, fbcache_banks=fbcache_banks,
                 )
                 if spectrum is not None:
                     spectrum.record(j, pred_x0)
@@ -490,6 +535,8 @@ def _euler_run(transformer, x, ts, text, mask, neg_text, neg_mask, cfg_scale, cf
             from core.inference.style_minit2i import restore_minit2i_style_blocks
             restore_minit2i_style_blocks(_fb_net, _style_saved)
         _cleanup_minit2i_fbcache(_fb_net, fbcache)
+        if uncond_fbcache is not None:
+            _cleanup_minit2i_fbcache(_fb_net, uncond_fbcache)
     return x.clamp(-1, 1) if clamp_output else x
 
 
@@ -501,7 +548,7 @@ def denoise_loop(transformer, text, mask, height, width, num_inference_steps, cf
                  clamp_output: bool = True, spectrum_params=None,
                  style_cfg=None, style_ref_x0=None, style_eps_ref=None,
                  style_refs=None, style_combine_mode="stack",
-                 conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None):
+                 conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None, negative_attention=None):
     """txt2img: start from pure noise, integrate t:0->1.
 
     Pixel: channels=3, noise_scale=2, height/width = image dims, clamp_output=True.
@@ -517,7 +564,8 @@ def denoise_loop(transformer, text, mask, height, width, num_inference_steps, cf
                       style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                       style_refs=style_refs, style_combine_mode=style_combine_mode,
                       conditioning_schedule=conditioning_schedule,
-                      nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper)
+                      nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
+                      negative_attention=negative_attention)
 
 
 @torch.no_grad()
@@ -527,7 +575,7 @@ def denoise_loop_img2img(transformer, init_image, denoising_strength, text, mask
                          progress_callback=None, noise_scale: float = NOISE_SCALE, clamp_output: bool = True, spectrum_params=None,
                          style_cfg=None, style_ref_x0=None, style_eps_ref=None,
                          style_refs=None, style_combine_mode="stack",
-                         conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None):
+                         conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None, negative_attention=None):
     """img2img (SDEdit): start at t_start = 1 - strength with the noised init.
 
     init_image is the working tensor: pixel RGB [1,3,H,W] or (latent) a normalized
@@ -545,7 +593,8 @@ def denoise_loop_img2img(transformer, init_image, denoising_strength, text, mask
                       style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                       style_refs=style_refs, style_combine_mode=style_combine_mode,
                       conditioning_schedule=conditioning_schedule,
-                      nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper)
+                      nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
+                      negative_attention=negative_attention)
 
 
 def prepare_mask(mask_image: Image.Image, height, width, device, dtype) -> torch.Tensor:
@@ -563,7 +612,7 @@ def denoise_loop_inpaint(transformer, init_image, mask_latent, denoising_strengt
                          noise_scale: float = NOISE_SCALE, clamp_output: bool = True, spectrum_params=None,
                          style_cfg=None, style_ref_x0=None, style_eps_ref=None,
                          style_refs=None, style_combine_mode="stack",
-                         conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None):
+                         conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None, negative_attention=None):
     """inpaint (repaint): keep non-masked pixels pinned to the noised init each step.
 
     init_image is the working tensor (pixel RGB or normalized VAE latent); mask_latent
@@ -584,4 +633,5 @@ def denoise_loop_inpaint(transformer, init_image, mask_latent, denoising_strengt
                       style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                       style_refs=style_refs, style_combine_mode=style_combine_mode,
                       conditioning_schedule=conditioning_schedule,
-                      nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper)
+                      nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
+                      negative_attention=negative_attention)

@@ -8,6 +8,12 @@ unchanged; the forward path is generalized from square-only to arbitrary
 
 Pixel space: in_channels = 3 (RGB), no VAE. Images in [-1, 1]; flow
 x_t = images*t + noise*(1-t) with noise_scale 2; model predicts x0.
+
+SushiUI adaptation for negative attention routing: text masking/embedding and the
+text preamble are factored into ``MMJiT._embed_text`` / ``_text_preamble`` (upstream
+code, moved). An armed ``_minit2i_negative_attention`` state (one inference forward)
+appends the negative and empty-prompt texts and takes over ``DoubleStreamDiTBlock``
+attention; unarmed forwards retain native behavior.
 """
 
 import math
@@ -251,6 +257,9 @@ class DoubleStreamDiTBlock(nn.Module):
         self.txt_mlp = SwiGLUMlp(txt_hidden_size, int(txt_hidden_size * mlp_ratio))
 
     def forward(self, x, txt, vec, grid_h: int, grid_w: int):
+        routed = self.__dict__.get("_minit2i_negative_attention")
+        if routed is not None:
+            return routed.double_block(self, x, txt, grid_h, grid_w)
         b, li, _ = x.shape
         lt = txt.shape[1]
         x_norm = self.img_norm1(x)
@@ -381,23 +390,35 @@ class MMJiT(nn.Module):
         x = torch.einsum("nhwpqc->nchpwq", x)
         return x.reshape(b, c, grid_h * p, grid_w * p)
 
+    def _embed_text(self, context, attn_mask):
+        """Masked text rows -> ``mask_token``; returns ``(masked context, embedded text)``."""
+        attn_mask = attn_mask.to(device=context.device)
+        context = torch.where(attn_mask[:, :, None] > 0.5, context, self.mask_token.to(dtype=context.dtype))
+        # Use a wrapping-agnostic dtype (txt_embedder / pooled_embedder may be
+        # wrapped by a LoRALinearLayer during training, which has no `.weight`).
+        txt_dtype = next(self.txt_embedder.parameters()).dtype
+        return context, self.txt_embedder(context.to(dtype=txt_dtype))
+
+    def _text_preamble(self, txt, use_ckpt):
+        for block in self.txt_preamble_blocks:
+            if use_ckpt:
+                txt = torch.utils.checkpoint.checkpoint(block, txt, use_reentrant=False)
+            else:
+                txt = block(txt)
+        return txt
+
     def forward(self, img, t, context, attn_mask):
         if getattr(self, "_residual_unet_spec", None) is not None:
             from core.models.minit2i.residual_unet import run_rewired_minit2i
             return run_rewired_minit2i(self, img, t, context, attn_mask)
         if img.ndim == 4 and img.shape[1] != self.cfg.in_channels:
             img = img.permute(0, 3, 1, 2)
-        attn_mask = attn_mask.to(device=context.device)
-        context = torch.where(attn_mask[:, :, None] > 0.5, context, self.mask_token.to(dtype=context.dtype))
+        context, txt = self._embed_text(context, attn_mask)
         x, gh, gw = self.img_embedder(img)
         pos = get_2d_sincos_pos_embed(self.cfg.hidden_size, gh, gw, x.device, x.dtype)
         x = x + pos[None]
         t_vec = self.t_embedder(t)
-        # Use a wrapping-agnostic dtype (txt_embedder / pooled_embedder may be
-        # wrapped by a LoRALinearLayer during training, which has no `.weight`).
-        txt_dtype = next(self.txt_embedder.parameters()).dtype
         pooled_dtype = next(self.pooled_embedder.parameters()).dtype
-        txt = self.txt_embedder(context.to(dtype=txt_dtype))
         pooled_text = context.mean(dim=1)
         vec = t_vec + self.pooled_embedder(pooled_text.to(dtype=pooled_dtype))
         use_ckpt = self.gradient_checkpointing and self.training and torch.is_grad_enabled()
@@ -419,11 +440,11 @@ class MMJiT(nn.Module):
         for _blk in self.double_blocks:
             _blk._attn_backend = _attn_backend
             _blk._attn_mode = _attn_mode
-        for block in self.txt_preamble_blocks:
-            if use_ckpt:
-                txt = torch.utils.checkpoint.checkpoint(block, txt, use_reentrant=False)
-            else:
-                txt = block(txt)
+        txt = self._text_preamble(txt, use_ckpt)
+        # SushiUI negative attention routing appends its negative and empty texts.
+        routed = self.__dict__.get("_minit2i_negative_attention")
+        if routed is not None:
+            txt = routed.pack(self, txt, context, attn_mask)
         self._repa_tap_out = None
         # First Block Cache (FBCache): OFF by default (_fbcache is None -> byte-identical,
         # including the block-swap wait/submit path below). When a FirstBlockCache is attached

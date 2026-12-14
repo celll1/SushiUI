@@ -67,17 +67,13 @@ scale 2 is still bounded.
 | FLUX.2 | Packed text stream with routed dual- and single-stream attention processors (`core/inference/negative_attention_flux2.py`; see below). |
 | Lens | Packed `[positive ; negative]` text stream with routed joint attention; the empty prompt has no tokens (`core/models/lens/negative_attention.py`; see below). |
 | Z-Image | Packed unified rows with routed main-layer attention and per-caption frame re-rotation (`core/models/zimage_negative_attention.py`; see below). |
+| MiniT2I | Packed text stream with routed double-stream blocks; the empty prompt is the learned mask-token text (`core/models/minit2i/negative_attention.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
 
 - the parameters are pruned, and
 - the request gets an `unsupported_param` warning.
-
-The other joint-attention DiT (MiniT2I)
-updates text tokens inside every block. There, the negative and empty contexts
-would also have to carry their own text streams through every block. That is
-not implemented.
 
 ## Joint attention: log-sum-exp split (Qwen-Image 2.1)
 
@@ -301,6 +297,29 @@ Refused with routing on Z-Image: NAG, style transfer, SLA attention and
 residual U-Net topologies. A topology introduced by a LoRA is refused after the
 LoRA is loaded.
 
+## Mask-token empty prompt (MiniT2I)
+
+MiniT2I's double-stream blocks attend `[text ; image]` without a mask and have
+no modulation. Its CFG empty prompt is an all-zero text mask with every row
+replaced by the learned mask token, the same null as training's unconditional
+dropout.
+
+- A routed positive forward packs `[positive ; negative ; empty ; image]`. Each
+  text goes through `_embed_text` and the text preamble on its own, and the
+  text RoPE restarts per text; image positions depend on the grid alone.
+- The empty context is built from the positive's shape with an all-zero mask,
+  so it is the same representation as the CFG unconditional row.
+- Image queries take the log-sum-exp split; each text's queries attend `[own
+  text ; image]`. A head dimension that is not a multiple of 8 is zero-padded,
+  and the image queries are scaled by `sqrt(padded / original)` to keep the
+  original softmax scale.
+- A CFG pair runs as two forwards with an FBCache bank per branch. Signed
+  NegPip weights scale V per text in place of the NegPip wrapper.
+- The image-query path bypasses the selected `attention_type`.
+
+Refused with routing on MiniT2I: NAG, style transfer, residual U-Net topologies
+and patched joint blocks.
+
 ## Encoding
 
 **Anima** (`pipeline_backends/anima.py`):
@@ -351,6 +370,13 @@ LoRA is loaded.
 - With CFG on, the CFG empty-prompt encoding is also the null context. CFG off
   encodes `""` on its own.
 - List prompts are refused with routing.
+
+**MiniT2I** (`pipeline_backends/minit2i.py::_minit2i_encode_schedule`):
+
+- Each prompt-schedule segment encodes its negative with the positive prompt's
+  template; a segment with a blank negative uses the empty context, which
+  subtracts nothing.
+- The empty context needs no encoding: it is the mask-token null.
 
 **FLUX.2** (`pipeline_backends/flux2.py::_flux2_encode_schedule`):
 

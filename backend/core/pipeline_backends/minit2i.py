@@ -181,12 +181,14 @@ class MiniT2IMixin:
     @torch.no_grad()
     def _minit2i_encode_schedule(self, params, cfg, steps, device, dtype, model_key, keep_te):
         from core.inference.cancellation import raise_if_cancelled
-        from core.inference.nag_dit import nag_active
+        from core.inference.negative_attention import routed_negative_prompt, routing_enabled
         from core.inference.negpip_minit2i import build_signed_weight_vector_t5
 
-        nag = params.get("nag_negative_prompt") or ""
-        use_nag = nag_active(bool(params.get("nag_enable")), float(params.get("nag_scale", 1.0)), nag or None)
-        schedule = build_prompt_schedule(steps, cfg["prompt"], cfg["negative_prompt"] or "", nag if use_nag else "")
+        negative = cfg["negative_prompt"] or ""
+        if routing_enabled(params):
+            # The negative slot then carries the routed text; CFG's unconditional branch is the empty prompt.
+            negative = routed_negative_prompt(params) or ""
+        schedule = build_prompt_schedule(steps, cfg["prompt"], negative, self._minit2i_nag_prompt(params))
         has_nag_text = any(texts.nag_negative.strip() for texts in schedule.values)
         tokenizer = self.minit2i_components["tokenizer"]
 
@@ -207,6 +209,39 @@ class MiniT2IMixin:
             return embeddings, weights
 
         return encode_conditioning_schedule(schedule, encode)
+
+    @staticmethod
+    def _minit2i_nag_prompt(params):
+        """The NAG negative prompt when NAG is requested, else ""."""
+        from core.inference.nag_dit import nag_active
+        nag = params.get("nag_negative_prompt") or ""
+        return nag if nag_active(bool(params.get("nag_enable")), float(params.get("nag_scale", 1.0)), nag or None) else ""
+
+    def _minit2i_routing_preflight(self, params):
+        """Refuse negative attention routing where it cannot run exactly."""
+        from core.inference.negative_attention import routed_negative_prompt
+        if routed_negative_prompt(params) is None:
+            return
+        styles = [params.get("style_transfer"), *(params.get("style_transfers") or [])]
+        transformer = self.minit2i_components["transformer"]
+        conflicts = [name for name, active in (
+            ("NAG", bool(self._minit2i_nag_prompt(params).strip())),
+            ("style transfer", any(style and style.get("image") for style in styles)),
+            ("residual U-Net topology", params.get("dit_rewiring_actual") is not None
+             or getattr(transformer, "_residual_unet_spec", None) is not None),
+        ) if active]
+        if conflicts:
+            from api.error_handlers import ValidationError
+            raise ValidationError("MiniT2I negative attention routing cannot be combined with " + ", ".join(conflicts))
+
+    def _minit2i_negative_attention(self, params, conditioning, device):
+        """First-segment ``RoutedText`` when the Negative Prompt is routed, else None."""
+        from core.inference.negative_attention import routed_negative_prompt, routing_alpha
+        if routed_negative_prompt(params) is None:
+            return None
+        from core.models.minit2i.negative_attention import RoutedText
+        (_, _, negative, negative_mask, _, _), weights = move_conditioning(conditioning.values[0], device)
+        return RoutedText(routing_alpha(params), negative, negative_mask, weights)
 
     def _minit2i_encode(self, prompt, negative_prompt, prompt_length, device, dtype,
                         nag_negative_prompt=None, model_key: Optional[str] = None,
@@ -404,12 +439,13 @@ class MiniT2IMixin:
               f"alpha={params.get('nag_alpha', 0.25)}")
         return wrapper, wrapper
 
-    def _minit2i_prompt_drivers(self, params, transformer, conditioning, style_active):
+    def _minit2i_prompt_drivers(self, params, transformer, conditioning, style_active, routed=False):
         if style_active:
             return transformer, None, None
         embeddings, initial = move_conditioning(conditioning.values[0], self.device)
         call_target, nag_wrapper = self._minit2i_nag_wrap(params, transformer, *embeddings[4:])
-        if not any(weights is not None for _, weights in conditioning.values):
+        # Routing applies the NegPip rows inside its own attention.
+        if routed or not any(weights is not None for _, weights in conditioning.values):
             return call_target, nag_wrapper, None
         from core.inference.negpip_minit2i import MiniT2INegPipWrapper
         pos, neg, nag = initial or (None, None, None)
@@ -1017,6 +1053,7 @@ class MiniT2IMixin:
         dtype = torch.bfloat16
         cfg = self._minit2i_common_params(params, 512, 512)
         prepared_loras = self._minit2i_rewiring_preflight(params, cfg)
+        self._minit2i_routing_preflight(params)
         _kh_model_key, _kh_keep_te, _kh_keep_transformer, _kh_keep_vae, _kh_is_block_swapped = \
             self._minit2i_kh_setup(params)
         _kh_gen_succeeded = False
@@ -1029,6 +1066,9 @@ class MiniT2IMixin:
                 params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te,
             )
             (text, mask, neg_text, neg_mask, _, _), _ = move_conditioning(conditioning.values[0], device)
+            negative_attention = self._minit2i_negative_attention(params, conditioning, device)
+            if negative_attention is not None:
+                neg_text = neg_mask = None
             transformer = self._minit2i_stage_transformer(device, params, model_key=_kh_model_key)
             applied_lora = self._load_lora_minit2i(prepared_loras)
             style_cfg, style_ref_x0, style_eps_ref, style_refs, style_combine_mode = \
@@ -1041,7 +1081,7 @@ class MiniT2IMixin:
             # both would have one wrapper silently clobber the other's patch. Skip the
             # NAG/NegPip wrap entirely for a style-active generation.
             call_target, nag_wrapper, negpip_wrapper = self._minit2i_prompt_drivers(
-                params, transformer, conditioning, style_active,
+                params, transformer, conditioning, style_active, routed=negative_attention is not None,
             )
             try:
                 if cfg["is_latent"]:
@@ -1054,7 +1094,7 @@ class MiniT2IMixin:
                         channels=cfg["channels"], noise_scale=cfg["noise_scale"], clamp_output=False,
                         spectrum_params=params,
                         conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
-                        nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
+                        nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper, negative_attention=negative_attention,
                         style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                         style_refs=style_refs, style_combine_mode=style_combine_mode,
                     )
@@ -1066,7 +1106,7 @@ class MiniT2IMixin:
                         progress_callback=progress_callback,
                         spectrum_params=params,
                         conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
-                        nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
+                        nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper, negative_attention=negative_attention,
                         style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                         style_refs=style_refs, style_combine_mode=style_combine_mode,
                     )
@@ -1101,6 +1141,7 @@ class MiniT2IMixin:
         dtype = torch.bfloat16
         cfg = self._minit2i_common_params(params, init_image.width, init_image.height)
         prepared_loras = self._minit2i_rewiring_preflight(params, cfg)
+        self._minit2i_routing_preflight(params)
         denoising_strength = float(params.get("denoising_strength", 0.7))
         _kh_model_key, _kh_keep_te, _kh_keep_transformer, _kh_keep_vae, _kh_is_block_swapped = \
             self._minit2i_kh_setup(params)
@@ -1117,6 +1158,9 @@ class MiniT2IMixin:
                 params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te,
             )
             (text, mask, neg_text, neg_mask, _, _), _ = move_conditioning(conditioning.values[0], device)
+            negative_attention = self._minit2i_negative_attention(params, conditioning, device)
+            if negative_attention is not None:
+                neg_text = neg_mask = None
             if cfg["is_latent"]:
                 from core.keep_hot import is_resident, discard_resident
                 if not is_resident(self, "vae", _kh_model_key):
@@ -1137,7 +1181,7 @@ class MiniT2IMixin:
                     keep_vae=_kh_keep_vae)
             style_active = style_cfg is not None or style_refs is not None
             call_target, nag_wrapper, negpip_wrapper = self._minit2i_prompt_drivers(
-                params, transformer, conditioning, style_active,
+                params, transformer, conditioning, style_active, routed=negative_attention is not None,
             )
             try:
                 x = denoise_loop_img2img(
@@ -1148,7 +1192,7 @@ class MiniT2IMixin:
                     noise_scale=cfg["noise_scale"], clamp_output=not cfg["is_latent"],
                     spectrum_params=params,
                     conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
-                    nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
+                    nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper, negative_attention=negative_attention,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
                 )
@@ -1183,6 +1227,7 @@ class MiniT2IMixin:
         dtype = torch.bfloat16
         cfg = self._minit2i_common_params(params, init_image.width, init_image.height)
         prepared_loras = self._minit2i_rewiring_preflight(params, cfg)
+        self._minit2i_routing_preflight(params)
         denoising_strength = float(params.get("denoising_strength", 0.8))
         _kh_model_key, _kh_keep_te, _kh_keep_transformer, _kh_keep_vae, _kh_is_block_swapped = \
             self._minit2i_kh_setup(params)
@@ -1199,6 +1244,9 @@ class MiniT2IMixin:
                 params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te,
             )
             (text, mask, neg_text, neg_mask, _, _), _ = move_conditioning(conditioning.values[0], device)
+            negative_attention = self._minit2i_negative_attention(params, conditioning, device)
+            if negative_attention is not None:
+                neg_text = neg_mask = None
             if cfg["is_latent"]:
                 from core.keep_hot import is_resident, discard_resident
                 if not is_resident(self, "vae", _kh_model_key):
@@ -1222,7 +1270,7 @@ class MiniT2IMixin:
                     keep_vae=_kh_keep_vae)
             style_active = style_cfg is not None or style_refs is not None
             call_target, nag_wrapper, negpip_wrapper = self._minit2i_prompt_drivers(
-                params, transformer, conditioning, style_active,
+                params, transformer, conditioning, style_active, routed=negative_attention is not None,
             )
             try:
                 x = denoise_loop_inpaint(
@@ -1233,7 +1281,7 @@ class MiniT2IMixin:
                     noise_scale=cfg["noise_scale"], clamp_output=not cfg["is_latent"],
                     spectrum_params=params,
                     conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
-                    nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
+                    nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper, negative_attention=negative_attention,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
                 )

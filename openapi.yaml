@@ -22999,20 +22999,20 @@ components:
         negative_attention_routing:
           type: boolean
           description: |
-            SD1.5, SDXL, Anima, Qwen-Image 2.1, MOSS-Image, Iris-3B, Krea 2, Ideogram 4, FLUX.2, Lens and Z-Image. Moves the Negative Prompt out of CFG's unconditional
+            SD1.5, SDXL, Anima, Qwen-Image 2.1, MOSS-Image, Iris-3B, Krea 2, Ideogram 4, FLUX.2, Lens, Z-Image and MiniT2I. Moves the Negative Prompt out of CFG's unconditional
             branch, which then uses the empty prompt, and subtracts it inside every attention where image queries
             read the text in the conditional pass instead: z = z_pos - clamp_norm(alpha * (z_neg - z_null),
             0.9 * ||z_pos||), where z_pos / z_neg / z_null are the attention outputs of the same image queries
             against the positive, negative and empty-prompt contexts and alpha = 0.5 * negative_attention_scale.
             The clamp is per image token. Applies with CFG off as well. On Qwen-Image 2.1, MOSS-Image, Iris-3B,
-            Krea 2, Ideogram 4, FLUX.2, Lens and Z-Image the image-to-image part of the joint attention is computed
-            once and merged with each text through the softmax log-sum-exp. Ideogram 4's unconditional branch is a
-            text-free transformer, so there the Negative Prompt applies to the conditional transformer only. Refused
-            combinations: partitioned generation and residual U-Net topologies on Qwen-Image 2.1; NAG, style transfer
-            and residual U-Net topologies on MOSS-Image, Iris-3B, Ideogram 4, FLUX.2, Lens and Z-Image, plus
-            attention-method regional prompts, the outpaint known-image reference and spatial operators on
-            MOSS-Image, and SLA attention on Z-Image; residual U-Net topologies and block spatial operators on
-            Krea 2. Prompt schedules, NegPip weights and NAG compose with it on SD/Anima; NAG is applied after
+            Krea 2, Ideogram 4, FLUX.2, Lens, Z-Image and MiniT2I the image-to-image part of the joint attention is
+            computed once and merged with each text through the softmax log-sum-exp. Ideogram 4's unconditional
+            branch is a text-free transformer, so there the Negative Prompt applies to the conditional transformer
+            only. Refused combinations: partitioned generation and residual U-Net topologies on Qwen-Image 2.1; NAG,
+            style transfer and residual U-Net topologies on MOSS-Image, Iris-3B, Ideogram 4, FLUX.2, Lens, Z-Image
+            and MiniT2I, plus attention-method regional prompts, the outpaint known-image reference and spatial
+            operators on MOSS-Image, and SLA attention on Z-Image; residual U-Net topologies and block spatial
+            operators on Krea 2. Prompt schedules, NegPip weights and NAG compose with it on SD/Anima; NAG is applied after
             the subtraction.
           default: false
           example: false

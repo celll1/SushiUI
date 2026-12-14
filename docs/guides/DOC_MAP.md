@@ -131,6 +131,7 @@ machine-local working material.
 | [docs/guides/SPECTRUM.md](SPECTRUM.md) | Spectrum forecasting behavior and constraints. |
 | [docs/guides/MINIMAX_H3_HYBRID_LOADER_DESIGN.md](MINIMAX_H3_HYBRID_LOADER_DESIGN.md) | Current MiniMax-H3 hybrid-loader contract. |
 | [docs/guides/MINIMAX_MUSIC3_DESIGN.md](MINIMAX_MUSIC3_DESIGN.md) | Current MiniMax Music 3 integration and refusal boundary. |
+| [docs/plans/ACE_MUSIC_V1_FLASH_INTEGRATION.md](../plans/ACE_MUSIC_V1_FLASH_INTEGRATION.md) | ACE Music V1 Flash integration design: looped Qwen3.5 LM, flow-matching DiT, decoder, missing encoder/tokenizer boundary, edit algorithms, training feasibility, phased plan. |
 | [docs/guides/IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md) | Iris generation/training contracts, implementation tables, bounded evidence and remaining acceptance gates. |
 | [docs/guides/IRIS_3B_TRAINING_OPTION_CENSUS.md](IRIS_3B_TRAINING_OPTION_CENSUS.md) | Exhaustive central training-default inventory with bounded Iris evidence and outstanding individual reviews. |
 | [docs/guides/IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md) | Iris generation/training/UI plan and option feasibility evaluation. |

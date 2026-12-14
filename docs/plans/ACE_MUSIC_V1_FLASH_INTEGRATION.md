@@ -1,0 +1,306 @@
+# ACE Music V1 Flash — SushiUI integration design (Phase 0)
+
+Status: design only, nothing implemented. Investigation date 2026-12-15.
+
+Sources:
+- Upstream code `ACE-Music/ACE-Music-V1-Flash` commit `6a0c54cd3d9c` (Apache-2.0). Upstream paths start
+  with `acemusic/`, `docs/`, `src/` or `pyproject.toml`; SushiUI paths start with `backend/` or `frontend/`.
+- Weights: Hugging Face `ACE-Music/ACE-Music-V1-Flash` revision `24af681c6be5`, ACE Music v1 Flash
+  Community License (LM derived from Qwen3.5-2B-Base, Apache-2.0, Exhibit B).
+
+Evidence labels: **CONFIRMED** = read in code or weights, or reproduced by a probe in Appendix A;
+**INFERRED** = follows from code but was not executed; **UNKNOWN** = not determinable from the release;
+**CLAIM** = the upstream project's own published measurement, not measured on SushiUI hardware.
+
+## 0. Summary
+
+| # | Finding | Status |
+|---|---|---|
+| F1 | Upstream PyTorch inference modules (LM Transformers baseline, DiT, decoder, `nanovllm`) import in the SushiUI venv (Python 3.11.9, torch 2.10.0+cu130, transformers 5.17.0, triton 3.7.1); all 111 upstream Python files parse under 3.11 | CONFIRMED (A.1, A.3) |
+| F2 | LM and the three DiT towers match transformers 5.17 `Qwen3_5*` module keys and shapes exactly; the only extra DiT tensors are 18 refiner buffers on layers 18–23 | CONFIRMED (A.2) |
+| F3 | The vLLM path cannot run here: the Windows wheel is cp313 + torch 2.14 (`pyproject.toml:75-83`) | CONFIRMED |
+| F4 | The release has **no audio→latent encoder and no audio→music-token tokenizer** | CONFIRMED (HF file list) |
+| F5 | The PyTorch DiT refuses `cfg_scale != 1` (`acemusic/backend/pytorch/dit.py:377-378`); APG/CFG with learned null embeddings exists only in the MLX DiT (`acemusic/backend/mlx/dit.py:187-199,438-450`) | CONFIRMED |
+| F6 | The default DiT solver is midpoint with 16 intervals = **32 network forwards per window** (`acemusic/solver.py:9-11`, `dit.py:417-420`); `docs/HOW_IT_WORKS.md` says 16 evaluations | CONFIRMED (doc/code mismatch) |
+| F7 | The first streamed window is 256 frames, later windows are 768 frames (256 locked/redo context + 512 new) unless `fixed_window` is set (`acemusic/timeline.py:58-72`); the docs say the first window is 768 | CONFIRMED (doc/code mismatch) |
+| F8 | The loop initial-state table differs by runtime (CPU torch seed 42, device torch seed 42, MLX key 42, NumPy seed 42), so a seed does not reproduce a song across runtimes | CONFIRMED (`lm_transformers.py:93-97`, `lm_loop.py:61-73`, `flash_loop.py:61-66`, `src/cpp/convert/convert_lm.py:20-22`) |
+| F9 | Resident bf16 weights: LM 3.63 GiB + DiT 5.47 GiB + decoder 0.67 GiB (fp32); LM KV 16 KiB/token (384 MiB at the 24,576-token cap) + 24 MiB GDN state | CONFIRMED (header arithmetic) |
+| F10 | LM context is capped at 24,576 tokens (prompt + plan + ABC + music) by the loop initial-state table (`lm_transformers.py:53,394`) | CONFIRMED |
+
+Blockers:
+- **B1**: no encoder or tokenizer (F4) blocks DiT training on real audio, LM music-stage training, and repaint/extend/cover of arbitrary uploaded audio (only score-based cover is possible).
+- **B2**: license §5.3 forbids using outputs to train other models; training an encoder from Flash outputs needs an owner ruling.
+- **B3**: the GDN fast kernel (`flash-linear-attention`) is not installed; the pure-torch path works.
+- **B4**: score transcription for audio covers needs SheetSage2 (CC BY-NC 4.0), which is external.
+
+Recommended phase order: P1 vendor + loader with upstream-as-oracle parity gates → P2 txt2music + sidecar → P3 retake / extend / repaint / score-cover → P4 UI (attribution) → P5 LM decode performance → P6 feature ports → P7 LM plan+ABC LoRA training → P8 DiT training (blocked by B1).
+
+## 1. Release inventory
+
+| Folder | Files | Params / dtype | Notes |
+|---|---|---|---|
+| `lm/` | `model.safetensors` (3,896,914,424 B), tokenizer, `config.json` (`Qwen3_5ForConditionalGeneration`, text tower only), `loop/{config.json,weights.safetensors}` | 1,948,436,288 bf16 (embedding 280,845×2048 = 575,170,560); loop 4,198,400 bf16 | keys `model.language_model.*`; no vision weights; `mtp_num_hidden_layers: 1` in config but no MTP tensors |
+| `lm-int8/`, `lm-int4/`, `lm-fp8/`, `lm-mxfp8/`, `lm-mlx-*` | compressed-tensors / MLX variants | — | vLLM / nanovllm / MLX only; `compressed_tensors` is not installed in the venv |
+| `drafter/` | `model.safetensors` 3.1 GB | 1,556,307,201 bf16 | DSpark (Qwen3, 5 full-attention layers) |
+| `dit/` | `weights.safetensors` (5,875,962,576 B), `config.json`, `tokenizer/` | 2,936,634,950 (bf16, plus fp32 `silence_latents` and `refiner_scale`) | backbone 1,373,656,902; prompt encoder 752,393,024; lyric encoder 752,393,024; heads/embeddings 56,909,952 |
+| `decoder/` | `weights.safetensors` (724,341,928 B), `config.json` | 181,083,522 fp32 | εar-VAE2-derived decoder only |
+
+At investigation time only `decoder/`, `lm/loop/`, configs and tokenizers were local; LM/DiT/drafter headers were read by HTTP range request. The full bf16 release (`lm/`, `lm/loop/`, `drafter/`, `dit/`, `decoder/`, licenses) is now local; the compressed LM variants were not downloaded.
+
+## 2. Architecture (exact)
+
+### 2.1 Data flow
+caption + lyrics → LM: plan (YAML in `<think>`), optional ABC score, then 25 Hz music tokens (codebook 32,768) → DiT: music tokens + plan caption + lyrics + metas → 128-ch latent at 25 Hz (flow matching) → decoder: complex spectrum → iSTFT → 48 kHz stereo.
+
+### 2.2 Language model (Qwen3.5-2B text tower, looped)
+
+| Item | Value | Ref |
+|---|---|---|
+| Layers | 24 physical: `[GDN, GDN, GDN, full]×6` | `lm/config.json` |
+| Width | hidden 2048, MLP 6144 (SiLU gated), RMSNorm zero-centred (`1+w`), eps 1e-6 | transformers 5.17 `Qwen3_5RMSNorm` |
+| Full attention | 8 q heads / 2 kv heads, head_dim 256, sigmoid output gate (`q_proj` → 4096), per-head q/k RMSNorm, partial RoPE 25 % (64 of 256 dims), θ 1e7; mRoPE sections collapse to 1-D for text | 5.17 `Qwen3_5Attention` |
+| GDN | 16 k/v heads × 128, short conv k=4, `g = -exp(A_log)·softplus(a+dt_bias)`, β = sigmoid(b), q/k L2-norm, gated RMSNorm output, recurrent state fp32 (`mamba_ssm_dtype`) | 5.17 `Qwen3_5GatedDeltaNet` |
+| Vocab | 280,845, tied head; music tokens `<|00000|>`…`<|32767|>` = ids 248,077…280,844 (contiguous); `<|endoftext|>` 248,044, `<|im_end|>` 248,046, `<think>` 248,068, `</think>` 248,069; `<abc>`/`</abc>` are plain text (3 tokens each) | CONFIRMED (A.4) |
+| Loop layout | prelude 0–7, core 8–15 run `depth` times (1/2/3; default 2), coda 16–23 → 24/32/40 logical layers; each visit has its own KV/GDN cache | `lm_transformers.py:49-61,151-230` |
+| Injection | before the first core layer of each visit. First visit: `write = P(h)·softplus(dt_bias)`, `state = initial_state[pos]`. Later visits: `state = h`. Then `retained = state·exp(-softplus(dt_bias)·exp(log_a))`; orthogonal injection removes `retained`'s component along `write` (eps 1e-6); `h = retained + write` | `lm_transformers.py:64-135`, `loop_boundary.py:4-13`, `lm/loop/config.json` (`orthoinj`) |
+| Initial state | not shipped; PyTorch baseline = `randn(24576, 2048, CPU generator seed 42)/sqrt(2048)` | `lm_transformers.py:93-97` (see F8) |
+| Depth selection | runtime env `ACEMUSIC_LOOP_DEPTH` (default `"2"`), not `loop/config.json:depth` | `acemusic/lm/loop_config.py:10-15` |
+
+**Drafter (DSpark).** 5 Qwen3 full-attention layers. Its `fc` [2048, 10240] takes the target's hidden states at `target_layer_ids_by_depth` (depth 2: logical layers 1, 6, 23, 26, 29), plus a confidence head and a rank-256 Markov head; block size 8.
+- Used by vLLM, MLX and C++ only.
+- `nanovllm/dspark.py` implements it, but it is switched off because the verify pass cost more than it saved on gfx1200 (CLAIM, `acemusic/backend/README.md:225-237`).
+- SushiUI: out of scope until P5+.
+
+### 2.3 DiT (2B-class flow-matching transformer)
+
+| Part | Definition | Ref |
+|---|---|---|
+| Text encoders | two causal Qwen3.5 towers (`prompt_encoder`, `lyrics_encoder`): hidden 1024, 24 layers `[GDN×3, full]×6`, MLP 3584, own embeddings 248,320×1024; the output is the final-normed hidden states of all tokens; prompt truncated at 512 tokens, lyrics at 2048 | `dit/config.json:text_tower`, `dit.py:151-180,298-305` |
+| Tokenizer | `dit/tokenizer` (`Qwen2Tokenizer`, 248,077 tokens; loads in 5.17) | CONFIRMED (A.4) |
+| Condition text | prompt: `# Instruction\nGenerate audio semantic tokens based on the given conditions:\n\n# Caption\n{caption}\n\n# Metas\n- bpm: …\n- timesignature: …\n- keyscale: …\n- duration: {ceil} seconds\n<|endoftext|>\n`; lyric: `# Languages\n{code}\n\n# Lyric\n{lyrics}<|endoftext|>\n`; missing metas become `N/A` | `acemusic/lm/conditions.py:10-25,120-146` |
+| Caption used | the LM plan's `caption` field when present, else the user caption | `stages.py:498-507` |
+| Language | `zxx` when the lyrics hold only section tags; else the plan's first code; else `py3langid` over 50 training languages | `conditions.py:96-117` |
+| Packed sequence | `[prompt_proj(prompt) ‖ lyric_proj(lyric) ‖ vocal_ref null token ‖ t-token ‖ audio rows]`, positions `arange(total)` | `dit_model.py:212-255` |
+| Audio row | `proj_in(cat[target_proj(x_t), src_proj(source), mask_embed(chunk_mask), time_embed(mark)]) + ace_music_token_proj(ace_music_token_embed(code))`. `source` = tiled `silence_latents` [10000,128]; `chunk_mask` 1 = valid, 0 = padding; `mark = pos//5+1` every 5th frame (window-relative), else 0 | `dit_model.py:212-235,244-247`, `dit.py:383-387` |
+| t-token | raw t∈[0,1] → 256-d sinusoid → MLP | `dit_model.py:15-68` |
+| Backbone | 24 Qwen3.5 layers (hidden 2048, same layout as the LM); full attention **non-causal**; GDN scans **reversed on odd layers** (bidirectional by alternation); layers 18–23 add a "refiner": audio queries attend to 16 learned K/V rows after the mixer, scaled by `refiner_scale`, before the first residual | `acemusic/backend/pytorch/dit_tower.py:186-234,237-295` |
+| Output | final norm → audio rows → `proj_out` (1×1) → `flow_head` 2048→128 = velocity | `dit_model.py:252-255` |
+| Unused weights (PyTorch path) | `prompt_null_emb`, `lyrics_null_emb` [1,1024] (dropped at load, `dit.py:188-190`; used by MLX guidance); `vocal_ref_encoder` holds only `null_token` (no voice-reference encoder shipped) | CONFIRMED |
+
+### 2.4 Flow sampler and guidance
+
+| Item | Value | Ref |
+|---|---|---|
+| Convention | model input `x_t=(1-t)x0+t·ε`, t=1 noise → t=0 data; solver updates imply `v = ε − x0` | `dit_sampling.py:27-44` (target INFERRED) |
+| Grid | `t = shift·u/(1+(shift−1)u)`, `u=linspace(1,0)`, shift 1.0 | `dit_sampling.py:16-24`, `dit/config.json:sampler.shift` |
+| Samplers | `midpoint` (default, 16 intervals, 32 forwards), `ab3` (15 intervals, 16 forwards), `euler16`, `euler50`, `euler` | `solver.py:6-27`, `options.py:110-116` |
+| Noise | Threefry2x32 port of MLX normal; same seed for every window | `dit_noise.py:11-35`, `pipeline.py:217-218` |
+| Guidance | PyTorch: none (CFG must be 1). MLX: CFG or APG (momentum −0.75, η 0, norm threshold 2.5), uncond = null embeddings broadcast to text length, music tokens kept, `cfg_interval` [0,1). Config default `cfg_scale` 1.0; upstream evaluations say "no classifier-free guidance" | `dit/config.json`, `mlx/dit.py:187-199,407-450`, `docs/RESULTS.md` |
+| Unused config | `sampler.num_steps: 50` is not read by the PyTorch DiT (only `shift` is) | `dit.py:110,419` |
+
+### 2.5 Audio decoder
+- Bottleneck1D 128→8192 → reshape to (1024 ch, T, 8 freq bins) → DecoderBlock 1024→2048 → split into L/R (one branch at a time) → 7 DecoderBlocks. Upsampling is ×4 in time and 8→2048 in frequency, with SnakeBeta per frequency bin.
+- Output: 7×7 conv to 2 channels (real/imag) → zero Nyquist bin → `istft(n_fft 4096, hop 480, centered)` = 1920 samples per latent frame (`audio_decoder_model.py:15-48,245-300`).
+- Decoded in 128-frame chunks with 32-frame overlap and a fixed ownership rule (`audio_decoder.py:112-133`).
+- fp16 by default on CUDA, iSTFT in fp32 (`:81-87`); TorchInductor compile is on by default for the fixed 128-frame shape (`:92-96`).
+
+### 2.6 Streaming windows vs whole song
+- `Timeline.next_window` (`timeline.py:58-72`): first window [0,256), then [0,768), [512,1280), …
+  - Every later window has 256 frames of overlap; `redo` (12/16/32, default 16) of them are re-sampled and the remaining overlap rows are locked.
+- Locking happens inside the velocity callback: the locked prefix of the state is replaced by `(1−t)·ref + t·noise` (`dit.py:408-415`).
+- After sampling, the locked rows are copied back and the redo rows are linearly blended (`dit.py:421-424`).
+- PCM seams are linearly crossfaded (`timeline.py:82-119`).
+- Whole song (`streaming=false`): a single DiT pass with `full_context=True`. Odd lengths get one silence row, and the last token is repeated (`pipeline.py:297-342`, `dit.py:383-387`).
+
+### 2.7 Doc/code discrepancies (follow the code)
+F6 (16 vs 32 forwards) and F7 (first window 256 vs 768). The `abc` default also differs: the CLI sends `false`, while `validate_options` defaults to `true` (`options.py:83`, `src/crates/acemusic/src/client/songs.rs:56`).
+
+## 3. Dependencies and runtime choice
+
+| Piece | Upstream path | Hard deps | Optional | Status in SushiUI venv |
+|---|---|---|---|---|
+| LM (vLLM) | `lm.py`, `lm_loop*.py`, `lm_plugin.py` | vLLM 0.33 cp313 / torch 2.14 (Windows) | DSpark | unusable (F3) |
+| LM (Transformers baseline) | `lm_transformers.py` | transformers Qwen3.5 + `DynamicCache` | fla, causal_conv1d | imports (CONFIRMED); GPU run pending |
+| LM (nanovllm) | `nanovllm/*` | torch + triton kernels (decode attention, GDN step, gated norm, silu_mul, int4/int8 GEMV) | fla, causal_conv1d, compressed_tensors | imports (CONFIRMED); validated upstream on ROCm gfx1200 only (`backend/README.md:88-118`) |
+| DiT | `dit.py`, `dit_tower.py`, `dit_model.py` | transformers Qwen3.5 layers | fla (GDN chunk), causal_conv1d, flash_attn (backbone + refiner), bitsandbytes (encoders at 4/8 bit), torch.compile | imports (CONFIRMED); `fla`/`causal_conv1d` absent → torch fallbacks (`dit_tower.py:37-51`) |
+| Decoder | `audio_decoder*.py` | torch | Inductor | CPU decode OK (CONFIRMED, A.3) |
+| Language ID | `conditions.py` | `py3langid<0.4` | — | not installed |
+| Cover transcription | SheetSage2 + MERT-v2 | separate env, CC BY-NC 4.0 | — | external |
+
+GDN speed: upstream measured a 768-frame DiT window at 2.1 s on the torch path vs 1.35 s with fla on an RTX 3080 (CLAIM, `backend/README.md:45`).
+
+Upstream also reports that safetensors' torch loader fails on files over 4 GiB on Windows with torch 2.14 (`dit.py:35-47`). The DiT file is 5.88 GB, so P1 must verify SushiUI's loader on it.
+
+**Vendoring decision**: write a SushiUI-owned `backend/core/models/ace_music/vendor/qwen35_text.py`, derived from transformers 5.17 `modeling_qwen3_5` text classes (Apache-2.0). Contents:
+- RMSNorm / RMSNormGated, GDN with pluggable kernels (torch chunk/recurrent by default; fla when importable), gated attention, MLP, decoder layer, 1-D partial RoPE.
+- Explicit per-visit caches (KV + GDN conv/recurrent state, fp32 recurrent).
+- Every attention call goes through `backend/core/attention/dispatch.py:124` (`dispatch_attention`). With head_dim 256, the registry already restricts this to `native`/`flash`; `sage`/`tq` are refused automatically.
+
+Why this base:
+
+| Candidate | For | Against |
+|---|---|---|
+| Use `transformers.models.qwen3_5` directly (MOSS-Image precedent) | least code | attention bypasses the conduit; depends on `DynamicCache` / `ALL_ATTENTION_FUNCTIONS` internals; upstream notes the `past_key_values`→`cache` rename in 5.24 (`lm_transformers.py:264-276`) |
+| `nanovllm/` as the base | captured-graph decode, fused GDN step | inference-only (in-place fixed-address state, graph capture, packed quant) → cannot serve LoRA training; validated on ROCm only |
+| **Vendored 5.17-derived module (chosen)** | one module serves the LM, both DiT text towers and the DiT backbone; trainable; conduit-routed; version-independent | must prove parity → upstream `lm_transformers.py` / `dit.py` run in the same venv as oracles (F1) |
+
+The Flash-specific pieces are vendored from upstream (Apache-2.0):
+- loop injection (`lm_transformers.py:64-135`, `loop_boundary.py`);
+- `FlowText2Music` and the refiner tower (`dit_model.py`, `dit_tower.py`, rewritten onto the vendored layers);
+- samplers and seeded noise (`dit_sampling.py`, `dit_noise.py`), plus the APG port (`mlx/dit.py:187-199`);
+- the decoder (`audio_decoder*.py`, which carries its own EAR_VAE2 Apache-2.0 notice);
+- the protocol (`lm/contract.py`, `lm/conditions.py`, the stage logic of `lm/stages.py`, `options.py` sampling defaults, `timeline.py` window math).
+
+Record every vendored file in `docs/legal/THIRD_PARTY_PROVENANCE.md`.
+
+P5 may add a model-local captured-graph decode path (ported from `nanovllm`) for single-token cached decode. That path cannot go through the conduit and must be declared in `MODEL_FACTS.md`.
+
+## 4. Prompt, conditioning and sampling contract
+
+| Item | Contract | Ref |
+|---|---|---|
+| User prompt | `# Caption\n{caption}\n\n# Lyric\n{lyrics or [Instrumental]}\n`, cut at 4096 chars; caption required; lyrics lines stripped; tag-only lyrics become `[Instrumental]` | `contract.py:48-72` |
+| Chat | `<|im_start|>system\n# Instruction\nGenerate audio semantic tokens based on the given conditions:<|im_end|>\n<|im_start|>user\n{user}\n\n# Reference\nnone\nuse_abc: {true|false}<|im_end|>\n<|im_start|>assistant\n` | `contract.py:20,75-86`, `stages.py:323` |
+| Plan stage | YAML inside `<think>…</think>`; field order `bpm, caption, duration, keyscale, language, timesignature`; ≤1024 tokens; stops at `</think>`; up to 5 retries on invalid YAML with seed `seed + k·1,000,003` | `stages.py:27-29,414,481-492`, `contract.py:234-237` |
+| Forced plan values | `bpm` / `keyscale` / `timesignature` / `duration` from the request are written into the plan; the plan is cut and re-prefilled at the first differing field | `stages.py:123-145,352-361,402-405,468-473` |
+| Duration | request duration ≤ 600 s; budget `floor(d·25)` music tokens; automatic duration = plan duration clamped to [30, 600] | `contract.py:153-198` |
+| ABC stage | prefix `…plan\n<abc>\n`; ≤8192 tokens; vocabulary limited to ids < 248,044 (text); stops at `</abc>`; an unclosed score is cut to its last complete bar | `stages.py:106-120,535-567`, `lm_transformers.py:359-377` |
+| Music stage | prefix `…plan[\n<abc>\n{score}\n</abc>]\n\n`; vocabulary = music ids + `<|endoftext|>` / `<|im_end|>` | `stages.py:528,566`, `lm_transformers.py:371-375` |
+| Given score (cover) | the score's `K:` / `M:` / `Q:` fill keyscale / timesignature / bpm unless the request sets them | `options.py:52-70,131-144`, `stages.py:516-531` |
+| Sampling defaults | plan T1.0 k30 p0.9 penalty 1.0 window 0; abc T0.7 k30 p0.9 1.005/100; music T1.0 k100 p0.95 1.2/50; ranges T 0.05–2, k 1–1000, p 0.01–1, penalty 1–2, window 0–100 | `options.py:14-25` |
+| Penalty / truncation | per stage history: logit ×penalty^count if negative, ÷ if positive; then temperature, top-k (ties to the lowest id), top-p | `lm_transformers.py:233-317,379-386` |
+| Seeds | plan `seed(+retry stride)`, abc `seed`, music `seed+1`; a fresh `torch.Generator(device)` per stage call; DiT noise `seeded_noise(rows, seed)` | `stages.py:418-424`, `dit.py:388-401` |
+| LM CFG | `UNCONDITIONAL_USER_PROMPT = "NO USER INPUT"` is defined but never used by any runtime | CONFIRMED (`contract.py:23`, grep) |
+| `# Reference` field | always `none` in the release; other values UNKNOWN | `stages.py:323` |
+
+## 5. Tasks: upstream behaviour → SushiUI algorithm
+
+| Task | Upstream | SushiUI |
+|---|---|---|
+| Text→music (instrumental / lyrics) | full stage protocol | P2 `txt2aud` |
+| Cover | **score-based only**: ABC from the request or from SheetSage2 transcription; no audio encoding into tokens (`docs/COVER.md`) | P3: `ace_music_score` field (user ABC) or the ABC stored in a SushiUI sidecar; SheetSage2 only by owner decision |
+| Retake from t | `Session.fork` (`session.py:171-210`): cut at an even frame; keep the LM ids up to that music frame; continue with a new seed; DiT window starts 256 frames back with redo=0 (`timeline.py:128-142`) | P3 `aud2aud mode=repaint, ace_music_repaint_mode=regenerate_tail` |
+| ABC retake | `Session.fork_score` (`session.py:212-235`): keep the score prefix that ends at a bar boundary; regenerate the rest of the score and all music | P3 |
+| Extend forward | not an upstream operation (INFERRED to be composable from retake mechanics) | P3 outpaint `extend_forward` |
+| Extend backward / prepend | impossible with a causal LM | refuse (same as MiniMax Music 3) |
+| Region repaint | not upstream | P3, below |
+| Arbitrary uploaded audio (repaint / extend) | impossible: no encoder, no tokenizer (F4) | refuse with reason; cover only via a score |
+| Voice / timbre reference | null `vocal_ref` token only | refuse |
+
+All edits require the sidecar written at generation time. Proposed contents of `{stem}.acemusic.json` / `.npz`:
+- options, loop depth, plan text, ABC text plus its token ids, the full music-stage LM ids;
+- raw music tokens and the full latent (fp32 [N,128]);
+- seeds, effective sampler, model identity hashes.
+
+The **sidecar, not the seed, is the reproduction contract** (F8; same rule as `docs/guides/MINIMAX_MUSIC3_DESIGN.md`).
+
+**Repaint [s, e) seconds** (frames: `fs=floor(25s/2)·2`, `fe=ceil(25e/2)·2`, context `C=256`):
+1. `rerender` (default; keeps tokens). DiT over `R=[max(0,fs−C), min(N,fe+C))`, using full-context mode when `|R|>768`.
+   - In the velocity callback, every row of R outside [fs,fe) is replaced by `(1−t)·Z_ref + t·noise`. This generalises the prefix lock at `dit.py:408-415` to two-sided masks.
+   - Sample [fs,fe) with a new seed.
+   - Copy back `Z_ref` outside the region and blend `redo=16` frames at both inner edges (generalising `dit.py:421-424`).
+   - Decode `[max(0,fs−64), min(N,fe+64))`. 64 frames covers the decoder's 32-frame chunk overlap.
+   - Splice PCM `[fs·1920, fe·1920)` with short crossfades, reusing the ACE-Step splice semantics (`backend/core/pipeline_backends/acestep.py:476-541`). Samples outside the region stay bit-exact.
+2. `regenerate_range` (experimental).
+   - Re-prefill `chat+plan(+abc)+"\n\n"+ids[:fs]`.
+   - Sample exactly `fe−fs` music tokens. Masking the stop tokens until the count is reached is a deviation from upstream.
+   - Splice the tokens `T[:fs] + new + T[fe:]`, then run step 1 with the spliced tokens.
+   - The LM never sees the suffix, so continuity into `T[fe:]` and lyric placement are UNKNOWN; this mode needs owner listening acceptance.
+3. `regenerate_tail` = upstream retake.
+
+**Extend forward by X s**:
+1. LM prefix = chat + plan with duration rewritten to `old+X` (`contract.py:222-231`) (+abc) + `"\n\n"` + music ids without the final stop token. Allow `25·X` more tokens; refuse above the 24,576-token total (F10).
+2. DiT over `[N−256, N+25X)` with the 256-frame prefix locked (upstream continuation semantics); update the metas duration.
+3. Decode from `N−64` and crossfade at N.
+4. Behaviour after an exhausted ABC score is UNKNOWN (acceptance by listening).
+
+## 6. Training feasibility
+
+| Target | Objective / inputs | Feasibility | Memory (48 GB) |
+|---|---|---|---|
+| LM Phase-A LoRA (plan + ABC) | masked causal LM on the assistant turn `<think>plan</think>\n<abc>\n{score}\n</abc>`. Needs caption, lyrics, ABC (`.abc` sibling, YuE2 contract), bpm/key/metre from ABC headers, duration from the audio, language | **feasible**; mirrors YuE2 (`backend/core/training/ops/yue2_ops.py:29,141,223`). The exact plan text format must be captured from real plan outputs (UNKNOWN until P2) | frozen bf16 3.63 GiB + LoRA; logits over 280,845 vocab need chunked CE (a full 10K×280,845 fp32 = 11 GB); loop sharing makes core LoRA receive gradients from both visits (INFERRED feasible) |
+| LM music-stage LoRA | needs music tokens of training audio | **blocked (B1)** | — |
+| DiT LoRA on real audio | flow matching (v = ε − x0, INFERRED); training t-distribution UNKNOWN. Needs x0 latents (no encoder), frame-aligned music tokens (no tokenizer), condition text | **blocked (B1)** | backbone bf16 2.56 GiB; encoders (2×1.40 GiB) can be cached then offloaded; a 768-frame window plus ≤2.5K text rows is small; GDN backward through the torch chunk path is supported (INFERRED) |
+| DiT LoRA on SushiUI-generated sidecars | latents + tokens + condition available | technically feasible; license allows (Model Derivative); usefulness limited to self-curation (INFERRED) | as above |
+| Decoder / encoder | encoder training against the frozen decoder from Flash outputs | owner ruling on license §5.3 (B2) | — |
+
+LoRA targets per tower: attention `q/k/v/o_proj` (6 layers), GDN `in_proj_qkv/in_proj_z/out_proj` (18), MLP `gate/up/down` (24). Start with `_ORDINARY_ONLY` rows in `backend/core/adapters/capability.py`.
+
+Local dataset: 44 tracks, 2.27 h, 31.8–319 s. No tags, 1 track with lyrics, no captions or ABC. It also contains `.webm` files, which `backend/utils/dataset_scanner.py:20` `AUDIO_EXTS` does not include. Captions, lyrics and scores must be authored before even Phase-A.
+
+## 7. SushiUI feature mapping
+
+| Feature | Mapping |
+|---|---|
+| CFG / advanced CFG | default 1.0 (evaluated). APG/CFG port from MLX is P6 and experimental; advanced-CFG variants refused until then |
+| Negative prompt / negative attention routing | refuse: the uncond branch is a learned null embedding with no negative-text contract |
+| NAG | refuse initially (joint self-attention; no evaluated negative context) |
+| LoRA (generation) | P6 via `backend/core/adapters`; LM-stage adapter scoping like YuE2 (`backend/core/pipeline_backends/yue2.py:95-110`) |
+| Quantization (`unet_quantization`, `quantized_gemm_mode`) | refuse in P1–P4 (bf16 fits). LM weight-only int8/int4 decode is a P5 candidate with a registered bar; upstream compressed-tensors variants refused (no `compressed_tensors`) |
+| Block swap / offload | not needed at 48 GB; staged residency (LM → DiT → decoder) like YuE2 (`backend/core/models/yue2/pipeline.py:45-169`) |
+| keep_models_hot | P6 opt-in |
+| Spectrum / FBCache / TREAD / BlockSkip | refuse until measured (32 forwards/window is the only lever) |
+| Prompt schedules, reference guide, style transfer, ControlNet | refuse (no image-latent or prompt-schedule analogue) |
+| Loop generation | refuse initially |
+| Outpaint | `extend_forward` only (§5) |
+| Inpaint | `aud2aud mode=repaint` (§5) |
+| torch.compile | decoder fixed-shape compile (upstream default); DiT dynamic compile optional |
+| Attention backend | conduit `native` / `flash` (head_dim 256) |
+| Batch | sequential songs (Transformers baseline `max_batch=1`) |
+
+## 8. SushiUI seams
+
+| Surface | Existing seam (mirror YuE2 / MiniMax Music 3) |
+|---|---|
+| Detection | `backend/core/model_loader.py:12` (`ModelType` add `ace_music`), `:836-838` (YuE2 branch); detect the release root by `config.json` `"model": "ace-music-v1-flash"` + `lm/`, `dit/`, `decoder/`; header-only preflight (refiner check like `acemusic/dit_refiner.py:12-44`) before teardown |
+| Load dispatch | `model_loader.py:2423-2425`, `:2907-2909` |
+| PipelineManager | `backend/core/pipeline.py:50-66` (component tuple), `:234-236` (flags), `:334-337` (arch name), `:645-660` (YuE2 load result), `:3917` / `:3941` / `:3993` (txt2aud / aud2aud / outpaint dispatch) |
+| Backend mixin | new `backend/core/pipeline_backends/ace_music.py` (shape of `yue2.py:7,112`) |
+| Models | new `backend/core/models/ace_music/{loader,components,pipeline,artifacts}.py` + `vendor/` |
+| Wiring | `backend/core/models/components/wiring.py:379` pattern: `te_out_dim=1024, latent_channels=128, latent_ndim=3, vae_scale_factor=1920` |
+| Routes | `backend/api/routes.py:491` (`Txt2AudRequest` fields), `:822` / `:899` (audio route mapping and refusal), `:1154` (VRAM estimate), `:3648` (txt2aud), `:3788-3846` (sidecar write), `:3894` (aud2aud), `:4254` (outpaint/audio) |
+| Defaults | `backend/api/param_defaults.py:2166` (`AUDIO_GEN_ARCH_OVERLAYS`), `:2277` (`AUD2AUD_GEN_ARCH_OVERLAYS`), `:2376` (`OUTPAINT_AUDIO_ARCH_OVERLAYS`) |
+| Capabilities | `backend/api/arch_capabilities.py:230,280,2435-2442` (YuE2 refusal pattern) |
+| Training | `backend/core/training/arch/__init__.py:32,57,68`; new `arch/ace_music.py`, `ops/ace_music_ops.py`, adapter; `backend/core/adapters/capability.py:78,110,267` rows |
+| Frontend | `frontend/src/components/generation/Txt2ImgPanel.tsx:613,2069-2145,4080` (YuE2 audio branch); new `AceMusicAudioControls.tsx`; `frontend/src/utils/archConstraints.ts:373`; `frontend/src/utils/api.ts` |
+| Docs | `MODEL_FACTS.md` row, `ADD_A_MODEL_ARCHITECTURE.md` / `AGENTS.md` counts, `docs/legal/THIRD_PARTY_PROVENANCE.md`, README attribution |
+
+Proposed request fields (namespace `ace_music_*`; every default lives in `param_defaults.py`):
+- `ace_music_abc` (bool), `ace_music_score` (ABC), `bpm`, `keyscale`, `timesignature`, `audio_duration` (≤600, upper bound), `ace_music_loop_depth` (1–3, default 2);
+- per-stage sampling;
+- `ace_music_sampler` (`midpoint` | `ab3` | `euler16` | `euler50`), `ace_music_render_mode` (`windowed` | `whole`), `ace_music_redo` (12/16/32);
+- `ace_music_decoder_dtype`, `seed`, `ace_music_language` (`auto` | code).
+
+## 9. Phased plan
+
+| Phase | Scope (one commit each where possible) | Acceptance | Risks |
+|---|---|---|---|
+| P1a vendor | `vendor/` modules + provenance | CPU: key/shape parity on meta against headers (A.2); tokenizer music range; loop layouts 24/32/40; `inject` equals upstream on random tensors; `seeded_noise` bit-equal; samplers equal on toy velocity; decoder bit-equal to upstream on CPU random latents; tiny-config LM / DiT forwards equal to upstream classes | GDN numerics (fp32 recurrent decode) |
+| P1b loader | detection, header preflight, load/unload, residency, VRAM table | detect the release dir; refuse a missing refiner / partial tree before teardown; GPU: load the >4 GiB DiT on Windows; greedy 48 LM tokens identical to upstream `lm_transformers` in the same venv; DiT window latent vs upstream `dit.generate` with the same noise (cos ≥ 0.9999); decoder PCM equality (fp32); announce the host-RAM budget and run one arm at a time | upstream oracle needs a pinned clone in an ignored dir (probe inventory) |
+| P2 txt2music | mixin, routes, overlays, capabilities, openapi, sidecar + `.abc` | instrumental 30 s (abc off) and lyrics 60 s (abc on); same-process seed reproducibility; record LM tok/s, DiT s/window, decode s; owner listening | LM throughput unknown (R1) |
+| P3 edit tasks | retake, ABC retake, extend_forward, repaint rerender / regenerate_range, score cover | outside-region PCM bit-exact; context-cap refusal; sidecar round trip; listening for the experimental modes | §5 continuity unknowns |
+| P4 UI | controls, ABC view/download, "ACE Music" → https://acemusic.ai link visible on the audio create/play screens and gallery player, about/credits, README | `npm run verify` (+ `--build`); static review of contracts and defaults | — |
+| P5 LM speed | static caches + CUDA-graph decode, fused GDN step; optional fla (owner) | greedy tokens identical; register a bar before measuring (e.g. ≥1.5× tok/s) | Triton on Windows CUDA unverified |
+| P6 features | APG/CFG (experimental), generation LoRA, compile, keep_models_hot | per-feature bars; refusals documented | — |
+| P7 training | LM plan+ABC LoRA (YuE2 Phase-A shape) | ~3-step smoke with finite loss; adapter save → generation load round trip; stage scoping | plan text format |
+| P8 DiT training | blocked by B1 / B2 | — | — |
+
+## 10. Open questions for the owner
+1. Default render mode: `windowed` (upstream evaluated/streaming recipe) or `whole` (single pass; quality equivalence not reported).
+2. `ace_music_abc` default: `false` (CLI / headline "Flash" row) or `true` (Python default / "with score").
+3. Add `flash-linear-attention` and/or `py3langid` to the venv?
+4. Decoder dtype default: fp16 (upstream CUDA default, CLAIM 54.6 dB vs fp32) or fp32.
+5. Should SushiUI warn or guard when ACE Music outputs enter datasets trained for other architectures (license §5.3)? (No unrequested filter is proposed.)
+6. Ask upstream about releasing the music tokenizer and the εar-VAE2 encoder matching this decoder (C0=128)?
+7. Integrate SheetSage2 as an external tool (CC BY-NC 4.0), or support user-supplied ABC only?
+8. Training an encoder from Flash outputs: allowed under §5.3 / "Model Derivative" or not.
+9. Is `regenerate_range` acceptable as an experimental mode?
+10. Expose loop depth per request (cheap re-layout) or only at load?
+11. Optional probe: does Flash's 25 Hz / 32,768 codebook coincide with YuE2's (`backend/core/models/yue2/vendor/protocol.py:13`)? It is testable by rendering a YuE2 sidecar's codes with the Flash DiT.
+12. Attribution placement in the API/help output (license §3 item 4).
+
+## Appendix A — probes run (CPU / header only)
+- A.1 Imported `acemusic.backend.pytorch.{dit_tower,dit_model,dit,lm_transformers,nanovllm}` and `acemusic.lm.{stages,conditions}` from a scratch clone in the venv: all OK; CUDA not initialised. 111 upstream files `ast.parse(feature_version=3.11)`: 0 failures.
+- A.2 Built `Qwen3_5ForCausalLM` (LM text config) and `Qwen3_5DecoderLayer` stacks (DiT `tower`, `text_tower`) on meta in transformers 5.17 and compared them with the safetensors headers (range-fetched): LM 0 missing / 0 unexpected / 0 shape mismatches; DiT towers 0 missing, extras = 18 refiner tensors.
+- A.3 Upstream `AceMusicFlashAudioDecoder` on CPU (fp32, compile off): 40 random latent frames → (76,800, 2) finite PCM; 2.0 s; RSS 3.33 GB.
+- A.4 `AutoTokenizer` (5.17) loaded `lm/` (280,845, music ids 248,077–280,844) and `dit/tokenizer` (248,077).

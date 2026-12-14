@@ -174,7 +174,7 @@ def test_runtime_refusals():
     with routed.armed(model), pytest.raises(ValueError, match="inference-only"):
         model(image, positive[0], timestep, positions(positive), positive[1])
     model.train()
-    with torch.no_grad(), routed.armed(model), pytest.raises(ValueError, match="inference-only"):
+    with torch.no_grad(), routed.armed(model):
         model(image, positive[0], timestep, positions(positive), positive[1])
     model.eval()
     for name, value in (("_residual_unet_spec", {"spec": 1}), ("_block_operators", [{"block": 0}])):

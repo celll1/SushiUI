@@ -70,7 +70,8 @@ class RoutedText:
 
     def pack(self, model, text, mask, position_ids, text_seq_len):
         """Fused, projected ``[positive ; negative ; empty]`` text and its position ids."""
-        if model.training or torch.is_grad_enabled():
+        # The routed kernels have no backward; a module left in train mode is still an inference forward.
+        if torch.is_grad_enabled():
             raise ValueError("Krea 2 negative attention routing is inference-only")
         conflicts = unsupported(model)
         if conflicts:

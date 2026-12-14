@@ -64,6 +64,7 @@ scale 2 is still bounded.
 | Iris-3B | Packed text stream with routed trunk attention (`core/models/iris_3b/negative_attention.py`; see below). |
 | Krea 2 | Packed text stream with routed main-block attention (`core/models/krea2/negative_attention.py`; see below). |
 | Ideogram 4 | Packed text stream in the conditional transformer with attention processors swapped for one forward (`core/models/ideogram4/negative_attention.py`; see below). |
+| FLUX.2 | Packed text stream with routed dual- and single-stream attention processors (`core/inference/negative_attention_flux2.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -71,7 +72,7 @@ Every other architecture declares the feature unsupported in
 - the parameters are pruned, and
 - the request gets an `unsupported_param` warning.
 
-The other joint-attention DiTs (FLUX.2, Z-Image, Lens, MiniT2I)
+The other joint-attention DiTs (Z-Image, Lens, MiniT2I)
 update text tokens inside every block. There, the negative and empty contexts
 would also have to carry their own text streams through every block. That is
 not implemented.
@@ -222,6 +223,30 @@ Refused with routing on Ideogram 4: NAG, style transfer and residual U-Net
 topologies. Training forwards never route, and training preview samples still
 refuse negative prompts.
 
+## Dual- and single-stream processors (FLUX.2)
+
+FLUX.2 embeds text token-wise, modulates it per batch and never masks it. Its
+text RoPE ids `(0, 0, 0, l)` restart for each text, and the image ids do not
+depend on the text.
+
+- A routed positive forward passes the diffusers transformer
+  `encoder_hidden_states = [positive ; negative ; empty]` and the three texts'
+  own `txt_ids`, so every text keeps its own forward's positions. The diffusers
+  model is unchanged.
+- The dual- and single-stream attention processors (diffusers default or
+  conduit) are wrapped for the generation. They call the original processor
+  unless a forward is armed. In an armed forward, image queries, including
+  Image-Edit reference tokens, take the log-sum-exp split, and each text's
+  queries attend `[own text ; image]`.
+- Signed NegPip weights scale each text's V.
+- A CFG pair runs as two forwards: the empty-prompt row plain, the positive row
+  routed. FBCache keeps a bank per branch.
+- The image-query path bypasses the selected `attention_type`.
+
+Refused with routing on FLUX.2: NAG, style transfer and residual U-Net
+topologies. The inference-only guard checks grad mode, since the single-file
+loader leaves the transformer in train mode.
+
 ## Encoding
 
 **Anima** (`pipeline_backends/anima.py`):
@@ -264,6 +289,13 @@ refuse negative prompts.
   on the grid, and are cached under their own key.
 - Prompt schedules encode each segment's negative; a segment with a blank
   negative runs plain.
+
+**FLUX.2** (`pipeline_backends/flux2.py::_flux2_encode_schedule`):
+
+- Each prompt-schedule segment encodes its negative and `""` with the positive
+  prompt's template; a segment with a blank negative runs plain.
+- With CFG on, the CFG empty-prompt encoding is also the null context. CFG off,
+  including distilled models, encodes `""` on its own.
 
 **SD and Anima:**
 

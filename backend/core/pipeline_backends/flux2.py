@@ -1,6 +1,7 @@
 
 from core.inference.cancellation import GenerationCancelled
 from typing import Dict, Any, Optional, List, Callable, Tuple, Mapping
+from contextlib import nullcontext
 from PIL import Image
 import torch
 import json
@@ -763,6 +764,38 @@ class Flux2Mixin:
             raise ValidationError(str(exc)) from exc
         params["dit_rewiring_actual"] = {"spec": topology, "spec_sha256": digest(topology), "kv_cache": False}
 
+    def _flux2_negative_attention_preflight(self, params):
+        from api.error_handlers import ValidationError
+        from core.inference.negative_attention import routed_negative_prompt
+        from core.inference.negative_attention_flux2 import conflicts
+        try:
+            routed = routed_negative_prompt(params)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        refused = [] if routed is None else conflicts(params, self.flux2_components.get("transformer"))
+        if refused:
+            raise ValidationError("FLUX.2 negative attention routing cannot be combined with " + ", ".join(refused))
+
+    def _flux2_negative_attention(self, params, transformer, conditioning, fbcache_target, fbcache):
+        """Install routing for this generation, or None when the conditioning carries none."""
+        routed = move_conditioning(conditioning.values[0][2], self.device)
+        if routed is None:
+            return None
+        from core.inference.negative_attention import routing_alpha
+        from core.inference.negative_attention_flux2 import Flux2NegativeAttention
+        routing = Flux2NegativeAttention(transformer, params, routing_alpha(params),
+                                         fbcache_target=fbcache_target, fbcache=fbcache)
+        self._flux2_active_negative_attention = routing
+        routing.set_segment(routed)
+        return routing
+
+    @staticmethod
+    def _flux2_call(transformer_wrapper, exposure_noise, fp8):
+        def call(**kwargs):
+            with torch.no_grad(), (torch.autocast(device_type="cuda", dtype=torch.bfloat16) if fp8 else nullcontext()):
+                return _aligned_forward(transformer_wrapper, exposure_noise, return_dict=False, **kwargs)[0]
+        return call
+
     def _flux2_cleanup(self, gen_succeeded=True, keep_te=False, keep_transformer=False, keep_vae=False):
         """Safety-net CPU offload for FLUX.2 components.
 
@@ -833,6 +866,14 @@ class Flux2Mixin:
                     print(f"[FLUX.2] cleanup: style processor restore failed: {e}")
                 self._flux2_active_style_saved = None
 
+            routing = getattr(self, "_flux2_active_negative_attention", None)
+            if routing is not None:
+                try:
+                    routing.restore()
+                except Exception as e:
+                    print(f"[FLUX.2] cleanup: negative attention processor restore failed: {e}")
+                self._flux2_active_negative_attention = None
+
             _kh_skip = set()
             if gen_succeeded:
                 if keep_te:
@@ -874,6 +915,7 @@ class Flux2Mixin:
             raise RuntimeError("FLUX.2 components not loaded. Please load a FLUX.2 model first.")
 
         print("[FLUX.2] Starting txt2img generation")
+        self._flux2_negative_attention_preflight(params)
 
         from core.keep_hot import (
             invalidate_if_model_changed, is_resident, mark_resident, clear_resident,
@@ -1012,10 +1054,10 @@ class Flux2Mixin:
                 count, text_encoder, tokenizer, prompt, negative_prompt, max_sequence_length,
                 do_classifier_free_guidance, params, _kh_model_key, _kh_keep_te, text_encoder_quantization,
             )
-            embeds, negpip_weights = move_conditioning(conditioning.values[0], self.device)
+            embeds, negpip_weights, _ = move_conditioning(conditioning.values[0], self.device)
             (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
              nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
-            negpip_active = any(weights is not None for _, weights in conditioning.values)
+            negpip_active = any(weights is not None for _, weights, _ in conditioning.values)
             cursor = conditioning.cursor()
 
 
@@ -1266,6 +1308,8 @@ class Flux2Mixin:
                 fbcache_target._fbcache = fbcache
             else:
                 fbcache_target = None
+            negative_attention = self._flux2_negative_attention(
+                params, transformer, conditioning, fbcache_target, fbcache)
 
             image_seq_len = latents.shape[1]
             prepare_schedule(scheduler, num_inference_steps, image_seq_len, self.device)
@@ -1374,11 +1418,13 @@ class Flux2Mixin:
                     raise GenerationCancelled("Generation cancelled by user")
 
                 if cursor.advance(i, spectrum, fbcache):
-                    embeds, weights = move_conditioning(cursor.current, self.device)
+                    embeds, weights, routed = move_conditioning(cursor.current, self.device)
                     (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
                      nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
                     if negpip_active:
                         (negpip_wrapper or nag_wrapper).set_token_weights(weights)
+                    if negative_attention is not None:
+                        negative_attention.set_segment(routed)
 
                 current_guidance_scale = guidance_scale
                 if do_classifier_free_guidance:
@@ -1457,8 +1503,17 @@ class Flux2Mixin:
                             latent_model_input = torch.cat([latent_model_input, ref_tokens], dim=1)
                             latent_image_ids = torch.cat([latent_image_ids, ref_ids], dim=1)
 
+                        if negative_attention is not None:
+                            # A routed row carries extra text tokens, so a CFG pair runs as two forwards.
+                            noise_pred = negative_attention.predict(
+                                self._flux2_call(transformer_wrapper, exposure_noise, transformer_has_fp8),
+                                latent_model_input, timestep / time_scale, latent_image_ids,
+                                prompt_embeds, text_ids,
+                                (negative_prompt_embeds, negative_text_ids) if do_classifier_free_guidance else None,
+                                current_guidance_scale, guidance_scale,
+                            )[:, :latents.shape[1]]
                         # Batch CFG: Concatenate unconditional and conditional for single forward pass
-                        if do_classifier_free_guidance:
+                        elif do_classifier_free_guidance:
                             # Double the batch: [uncond, cond]
                             latent_model_input_doubled = torch.cat([latent_model_input, latent_model_input], dim=0)
                             timestep_doubled = torch.cat([timestep, timestep], dim=0)
@@ -1601,6 +1656,9 @@ class Flux2Mixin:
             if negpip_wrapper is not None:
                 negpip_wrapper.restore()
                 negpip_wrapper = None
+            if negative_attention is not None:
+                negative_attention.restore()
+                self._flux2_active_negative_attention = None
             if style_saved_processors:
                 from core.inference.style_flux2 import restore_flux2_style_processors
                 restore_flux2_style_processors(style_saved_processors)
@@ -1702,30 +1760,58 @@ class Flux2Mixin:
         do_cfg, params, model_key, keep_encoder, quantization,
     ):
         from core.inference.cancellation import raise_if_cancelled
+        from core.inference.negative_attention import routed_negative_prompt, routing_enabled
 
         use_nag = bool(params.get("nag_enable")) and float(params.get("nag_scale", 5.0)) > 1.0
         nag_text = (params.get("nag_negative_prompt") or negative_prompt or "") if use_nag else ""
         schedule = build_prompt_schedule(steps, prompt, negative_prompt or "", nag_text)
         kept = keep_encoder
+        routing = routing_enabled(params)
+        routed_on = routed_negative_prompt(params) is not None
 
         def encode(texts):
+            """-> (embeds, NegPip weights, routed entry or None when routing is inactive)."""
             nonlocal kept
             raise_if_cancelled()
-            local_params = {**params, "_resolved_nag_prompt": texts.nag_negative}
+            # Routing moves the Negative Prompt out of CFG's unconditional branch.
+            negative = "" if routing else texts.negative
+            routed = texts.negative if routed_on and texts.negative.strip() else None
+            local_params = {**params, "_resolved_nag_prompt": texts.nag_negative,
+                            "_resolved_routed_prompt": routed}
             embeds, kept, nag_on, _ = self._flux2_encode_conditioning(
-                text_encoder, tokenizer, texts.positive, texts.negative, max_length, do_cfg,
+                text_encoder, tokenizer, texts.positive, negative, max_length, do_cfg,
                 local_params, model_key, keep_encoder, quantization,
             )
+            if routed_on:
+                return embeds[:6], None, self._flux2_routed_entry(
+                    texts.positive, routed, embeds, tokenizer, max_length)
             weights = None
-            if PromptTexts(texts.positive, texts.negative if do_cfg else "", texts.nag_negative).has_negative_weight:
+            if PromptTexts(texts.positive, negative if do_cfg else "", texts.nag_negative).has_negative_weight:
                 weights = self._build_flux2_negpip_weights(
-                    texts.positive, texts.negative, tokenizer, embeds[0], embeds[0].dtype,
+                    texts.positive, negative, tokenizer, embeds[0], embeds[0].dtype,
                     do_cfg, nag_on, texts.nag_negative, max_length,
                 )
-            return embeds, weights
+            return embeds, weights, None
 
         encoded = encode_conditioning_schedule(schedule, encode)
         return encoded, kept, use_nag
+
+    @staticmethod
+    def _flux2_routed_entry(positive, routed, embeds, tokenizer, max_length):
+        """Per-segment input of ``Flux2NegativeAttention.set_segment``."""
+        contexts = embeds[6] if routed is not None else None
+        weights = (None, None)
+        if PromptTexts(positive, routed or "", "").has_negative_weight:
+            from core.inference.negpip_flux2 import build_flux2_signed_weight_vector
+
+            def vector(text, length):
+                return build_flux2_signed_weight_vector(
+                    text, length, tokenizer, embeds[0].device, embeds[0].dtype, max_length=max_length)
+
+            weights = (vector(positive, embeds[0].shape[1]),
+                       None if contexts is None else vector(routed, contexts[0].shape[1]))
+        return dict(negative=None if contexts is None else contexts[:2],
+                    null=None if contexts is None else contexts[2:], weights=weights)
 
     def _build_flux2_negpip_weights(self, prompt, negative_prompt, tokenizer,
                                     prompt_embeds, dtype, do_cfg, nag_active,
@@ -1764,8 +1850,12 @@ class Flux2Mixin:
         nag_active = bool(params.get("nag_enable", False)) \
             and float(params.get("nag_scale", 5.0)) > 1.0
         nag_neg_prompt = params.get("_resolved_nag_prompt", params.get("nag_negative_prompt") or negative_prompt or "")
+        routed_prompt = params.get("_resolved_routed_prompt")
         use_negpip = PromptTexts(prompt, (negative_prompt or "") if do_classifier_free_guidance else "",
                                  nag_neg_prompt if nag_active else "").has_negative_weight
+        if routed_prompt is not None:
+            from core.prompts.prompt_parser import prompt_has_negative_weight
+            use_negpip = use_negpip or prompt_has_negative_weight(routed_prompt)
         encoder_dtype = getattr(text_encoder, "dtype", None)
         if encoder_dtype is None:
             encoder_dtype = next(text_encoder.parameters()).dtype
@@ -1779,6 +1869,7 @@ class Flux2Mixin:
             int(max_sequence_length),
             (9, 18, 27),
             str(text_encoder_quantization),
+            routed_prompt,
         )
         cached, cache_hit = generation_prompt_cache.get(
             text_encoder, cache_key, self.device,
@@ -1821,6 +1912,16 @@ class Flux2Mixin:
             nag_negative_prompt_embeds,
             nag_negative_text_ids,
         )
+        if routed_prompt is not None:
+            # 7th item: (negative embeds, ids, empty-prompt embeds, ids) for routing.
+            routed = self._flux2_encode_prompt(
+                text_encoder, tokenizer, routed_prompt, max_sequence_length, skip_emphasis=use_negpip,
+            )
+            null = ((negative_prompt_embeds, negative_text_ids)
+                    if do_classifier_free_guidance and negative_prompt == "" else
+                    self._flux2_encode_prompt(text_encoder, tokenizer, "", max_sequence_length,
+                                              skip_emphasis=use_negpip))
+            result += ((*routed, *null),)
         generation_prompt_cache.put(text_encoder, cache_key, result)
 
         if not keep_text_encoder:
@@ -2526,6 +2627,7 @@ class Flux2Mixin:
             raise RuntimeError("FLUX.2 components not loaded. Please load a FLUX.2 model first.")
 
         print("[FLUX.2] Starting img2img generation")
+        self._flux2_negative_attention_preflight(params)
 
         from core.keep_hot import (
             invalidate_if_model_changed, is_resident, mark_resident, clear_resident,
@@ -2665,10 +2767,10 @@ class Flux2Mixin:
                 count, text_encoder, tokenizer, prompt, negative_prompt, max_sequence_length,
                 do_classifier_free_guidance, params, _kh_model_key, _kh_keep_te, text_encoder_quantization,
             )
-            embeds, negpip_weights = move_conditioning(conditioning.values[0], self.device)
+            embeds, negpip_weights, _ = move_conditioning(conditioning.values[0], self.device)
             (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
              nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
-            negpip_active = any(weights is not None for _, weights in conditioning.values)
+            negpip_active = any(weights is not None for _, weights, _ in conditioning.values)
             cursor = conditioning.cursor()
 
 
@@ -2929,6 +3031,8 @@ class Flux2Mixin:
                 fbcache_target._fbcache = fbcache
             else:
                 fbcache_target = None
+            negative_attention = self._flux2_negative_attention(
+                params, transformer, conditioning, fbcache_target, fbcache)
 
             scheduler.set_begin_index(t_start)
 
@@ -3031,11 +3135,13 @@ class Flux2Mixin:
                     raise GenerationCancelled("Generation cancelled by user")
 
                 if cursor.advance(i, spectrum, fbcache):
-                    embeds, weights = move_conditioning(cursor.current, self.device)
+                    embeds, weights, routed = move_conditioning(cursor.current, self.device)
                     (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
                      nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
                     if negpip_active:
                         (negpip_wrapper or nag_wrapper).set_token_weights(weights)
+                    if negative_attention is not None:
+                        negative_attention.set_segment(routed)
 
                 current_guidance_scale = guidance_scale
                 if do_classifier_free_guidance:
@@ -3113,8 +3219,17 @@ class Flux2Mixin:
                             latent_model_input = torch.cat([latent_model_input, ref_tokens], dim=1)
                             latent_image_ids = torch.cat([latent_image_ids, ref_ids], dim=1)
 
+                        if negative_attention is not None:
+                            # A routed row carries extra text tokens, so a CFG pair runs as two forwards.
+                            noise_pred = negative_attention.predict(
+                                self._flux2_call(transformer_wrapper, exposure_noise, transformer_has_fp8),
+                                latent_model_input, timestep / time_scale, latent_image_ids,
+                                prompt_embeds, text_ids,
+                                (negative_prompt_embeds, negative_text_ids) if do_classifier_free_guidance else None,
+                                current_guidance_scale, guidance_scale,
+                            )[:, :latents.shape[1]]
                         # Batch CFG: Concatenate unconditional and conditional for single forward pass
-                        if do_classifier_free_guidance:
+                        elif do_classifier_free_guidance:
                             # Double the batch: [uncond, cond]
                             latent_model_input_doubled = torch.cat([latent_model_input, latent_model_input], dim=0)
                             timestep_doubled = torch.cat([timestep, timestep], dim=0)
@@ -3233,6 +3348,9 @@ class Flux2Mixin:
             if negpip_wrapper is not None:
                 negpip_wrapper.restore()
                 negpip_wrapper = None
+            if negative_attention is not None:
+                negative_attention.restore()
+                self._flux2_active_negative_attention = None
             if style_saved_processors:
                 from core.inference.style_flux2 import restore_flux2_style_processors
                 restore_flux2_style_processors(style_saved_processors)
@@ -3346,6 +3464,7 @@ class Flux2Mixin:
             raise RuntimeError("FLUX.2 components not loaded. Please load a FLUX.2 model first.")
 
         print("[FLUX.2] Starting inpaint generation")
+        self._flux2_negative_attention_preflight(params)
 
         from core.keep_hot import (
             invalidate_if_model_changed, is_resident, mark_resident, clear_resident,
@@ -3490,10 +3609,10 @@ class Flux2Mixin:
                 count, text_encoder, tokenizer, prompt, negative_prompt, max_sequence_length,
                 do_classifier_free_guidance, params, _kh_model_key, _kh_keep_te, text_encoder_quantization,
             )
-            embeds, negpip_weights = move_conditioning(conditioning.values[0], self.device)
+            embeds, negpip_weights, _ = move_conditioning(conditioning.values[0], self.device)
             (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
              nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
-            negpip_active = any(weights is not None for _, weights in conditioning.values)
+            negpip_active = any(weights is not None for _, weights, _ in conditioning.values)
             cursor = conditioning.cursor()
 
 
@@ -3776,6 +3895,8 @@ class Flux2Mixin:
                 fbcache_target._fbcache = fbcache
             else:
                 fbcache_target = None
+            negative_attention = self._flux2_negative_attention(
+                params, transformer, conditioning, fbcache_target, fbcache)
 
             scheduler.set_begin_index(t_start)
 
@@ -3878,11 +3999,13 @@ class Flux2Mixin:
                     raise GenerationCancelled("Generation cancelled by user")
 
                 if cursor.advance(i, spectrum, fbcache):
-                    embeds, weights = move_conditioning(cursor.current, self.device)
+                    embeds, weights, routed = move_conditioning(cursor.current, self.device)
                     (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
                      nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
                     if negpip_active:
                         (negpip_wrapper or nag_wrapper).set_token_weights(weights)
+                    if negative_attention is not None:
+                        negative_attention.set_segment(routed)
 
                 current_guidance_scale = guidance_scale
                 if do_classifier_free_guidance:
@@ -3960,8 +4083,17 @@ class Flux2Mixin:
                             latent_model_input = torch.cat([latent_model_input, ref_tokens], dim=1)
                             latent_image_ids = torch.cat([latent_image_ids, ref_ids], dim=1)
 
+                        if negative_attention is not None:
+                            # A routed row carries extra text tokens, so a CFG pair runs as two forwards.
+                            noise_pred = negative_attention.predict(
+                                self._flux2_call(transformer_wrapper, exposure_noise, transformer_has_fp8),
+                                latent_model_input, timestep / time_scale, latent_image_ids,
+                                prompt_embeds, text_ids,
+                                (negative_prompt_embeds, negative_text_ids) if do_classifier_free_guidance else None,
+                                current_guidance_scale, guidance_scale,
+                            )[:, :latents.shape[1]]
                         # Batch CFG: Concatenate unconditional and conditional for single forward pass
-                        if do_classifier_free_guidance:
+                        elif do_classifier_free_guidance:
                             # Double the batch: [uncond, cond]
                             latent_model_input_doubled = torch.cat([latent_model_input, latent_model_input], dim=0)
                             timestep_doubled = torch.cat([timestep, timestep], dim=0)
@@ -4093,6 +4225,9 @@ class Flux2Mixin:
             if negpip_wrapper is not None:
                 negpip_wrapper.restore()
                 negpip_wrapper = None
+            if negative_attention is not None:
+                negative_attention.restore()
+                self._flux2_active_negative_attention = None
             if style_saved_processors:
                 from core.inference.style_flux2 import restore_flux2_style_processors
                 restore_flux2_style_processors(style_saved_processors)

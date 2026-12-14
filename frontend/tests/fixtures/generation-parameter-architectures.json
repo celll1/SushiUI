@@ -12,6 +12,7 @@
       ],
       "negative_attention_routing": [
         "iris_3b",
+        "flux2",
         "ideogram4",
         "anima",
         "krea2",
@@ -22,6 +23,7 @@
       ],
       "negative_attention_scale": [
         "iris_3b",
+        "flux2",
         "ideogram4",
         "anima",
         "krea2",

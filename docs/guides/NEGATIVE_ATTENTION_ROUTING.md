@@ -549,8 +549,14 @@ The maid shows no black dress with an empty negative, so that case shows only
 the direction: routing moves the image the way the true-CFG negative does.
 Scale 0 reproduces the empty-negative image.
 
-**Ming-Image 0.1** (Design, int8 ConvRot, 1024×1024, 12 steps, CFG 1; 2026-12-15):
-routing took 22.0–23.5 s per image versus 19.2–20.6 s without a negative prompt,
-including the two extra MLLM conditioning passes. Its effect on image content was
-not assessed: in this configuration the plain output does not follow the prompt
-and renders chat-template words ("ASSISTANT", "HUMAN") with or without routing.
+**Ming-Image 0.1** (Design, int8 ConvRot, 1024×1024, 12 steps, CFG 1; measured after
+the tokenizer fix 83877fdec). Ming takes no negative prompt without routing.
+
+| Configuration | Witch | Maid | Time per image |
+|---|---|---|---|
+| No negative | Hat | Black dress, black stockings | 21.2–22.8 s |
+| Routing at scale 1 | Hat | Black dress | 24.5–24.9 s |
+| Routing at scale 2 | Hat removed | Black dress, white socks | 23.8–24.3 s |
+| Routing at scale 4 | Hat removed | Blue and white dress; the image turns into comic panels with text | 24.1–24.7 s |
+
+The time includes the two extra MLLM conditioning passes.

@@ -99,7 +99,7 @@ def test_aud2aud_twin_is_populated_only_for_minimax_music3():
     overlay mechanism preserves for every arch that has nothing to add (mirrors `test_outpaint_audio_twin_is_
     populated_only_for_minimax_music3` below for the sibling overlay).
     """
-    assert set(AUD2AUD_GEN_ARCH_OVERLAYS.keys()) == {"minimax_music3"}
+    assert set(AUD2AUD_GEN_ARCH_OVERLAYS.keys()) == {"minimax_music3", "ace_music"}
     for arch in ("acestep", None, "unknown"):
         assert aud2aud_defaults_for_arch(arch) == AUD2AUD_DEFAULTS
     _music3_resolved = aud2aud_defaults_for_arch("minimax_music3")
@@ -121,7 +121,7 @@ def test_outpaint_audio_twin_is_populated_only_for_minimax_music3():
     this overlay mechanism was introduced to preserve for every arch that
     has nothing to add.
     """
-    assert set(OUTPAINT_AUDIO_ARCH_OVERLAYS.keys()) == {"minimax_music3"}
+    assert set(OUTPAINT_AUDIO_ARCH_OVERLAYS.keys()) == {"minimax_music3", "ace_music"}
     for arch in ("acestep", None, "unknown"):
         assert outpaint_audio_defaults_for_arch(arch) == OUTPAINT_AUDIO_DEFAULTS
     _music3_resolved = outpaint_audio_defaults_for_arch("minimax_music3")

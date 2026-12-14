@@ -164,6 +164,7 @@ def _call(monkeypatch, tmp_path, manager, session, content: bytes, **overrides):
         music3_repaint_mode=None,
         num_inference_steps=None,
         flow_guidance_scale=None,
+        ace_music_repaint_mode=None,
         loras="[]",
         reference_audio=UploadFile(file=io.BytesIO(content), filename="song.flac"),
         db=session,
@@ -260,7 +261,7 @@ def test_acestep_saved_gallery_row_does_not_carry_the_three_music3_only_null_key
         repaint_start=AUD2AUD_DEFAULTS["repaint_start"], repaint_end=AUD2AUD_DEFAULTS["repaint_end"],
         vocal_language=AUD2AUD_DEFAULTS["vocal_language"], unet_quantization=AUD2AUD_DEFAULTS["unet_quantization"],
         quantized_gemm_mode=AUD2AUD_DEFAULTS["quantized_gemm_mode"], music3_repaint_mode=None,
-        num_inference_steps=None, flow_guidance_scale=None, loras="[]",
+        num_inference_steps=None, flow_guidance_scale=None, ace_music_repaint_mode=None, loras="[]",
         reference_audio=UploadFile(file=io.BytesIO(content), filename="song.flac"), db=session,
     )
     result = asyncio.run(routes.generate_aud2aud(**kwargs))

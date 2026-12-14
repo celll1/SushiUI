@@ -1,0 +1,356 @@
+"""Edits of a SushiUI-generated ACE Music song from its sidecar: range re-render, retake, extend.
+
+The release ships no audio encoder or music tokenizer, so every edit starts from the tokens and
+latents saved at generation time; arbitrary uploads cannot be edited.
+"""
+from __future__ import annotations
+
+import copy
+import dataclasses
+import math
+import time
+
+import numpy as np
+import torch
+
+from .artifacts import AceMusicArtifacts
+from .pipeline import AceMusicTxt2AudResult, _move
+from .vendor import protocol as p
+from .vendor.decoder import AudioDecoder
+from .vendor.dit import LYRIC_TOKENS, PROMPT_TOKENS, WINDOW_FRAMES, denoise
+from .vendor.sampling import flow_sample, native_sampler, seeded_noise
+from .vendor.stages import SongPlan, StageRunner
+
+SPF = p.SAMPLES_PER_FRAME
+DECODE_MARGIN = 64
+SPLICE_CROSSFADE = int(0.01 * p.SAMPLE_RATE)
+EXTEND_CROSSFADE = int(0.1 * p.SAMPLE_RATE)
+REPAINT_MODES = ("rerender", "retake")
+
+
+def _settings(artifacts: AceMusicArtifacts) -> dict:
+    config = artifacts.metadata["effective_config"]
+    return {key: config[key] for key in ("sampler", "steps", "forwards_per_window", "shift", "render_mode", "redo",
+                                         "loop_depth", "decoder_half")} | {
+        "listening_master": bool(config.get("listening_master")), "output_gain": config.get("output_gain"),
+        "dit_language": config.get("dit_language")}
+
+
+def _condition(artifacts: AceMusicArtifacts, duration=None) -> p.Condition:
+    condition = p.Condition(**artifacts.metadata["condition"])
+    if duration is not None:
+        condition = dataclasses.replace(condition, duration_seconds=float(duration))
+    return condition
+
+
+def _encode(components, condition: p.Condition, language: str | None, device):
+    if language:
+        condition = dataclasses.replace(condition, vocal_language=language)
+    prompt_text, lyric_text = p.format_condition(condition)
+    dit, tokenizer = components["dit"], components["dit_tokenizer"]
+    encoded = {}
+    for name, encoder, text, limit in (("prompt", dit.prompt_encoder, prompt_text, PROMPT_TOKENS),
+                                       ("lyric", dit.lyrics_encoder, lyric_text, LYRIC_TOKENS)):
+        ids = tokenizer(text, add_special_tokens=False, truncation=True, max_length=limit,
+                        return_tensors="pt").input_ids
+        try:
+            _move(encoder, device)
+            encoded[name] = encoder(ids.to(device))
+        finally:
+            _move(encoder, "cpu")
+    torch.cuda.empty_cache()
+    return encoded["prompt"], encoded["lyric"]
+
+
+def denoise_keep(model, silence, music_tokens, prompt, lyric, *, reference, keep, seed, sampler, forwards, shift,
+                 full_context, blend, on_forward=None):
+    """One DiT pass whose ``keep`` rows follow ``reference`` along the flow, with linear blends at the edges.
+
+    Generalises the release's prefix lock (rows ``[:locked]``) to any row mask; the regenerated rows
+    start ``blend`` frames inside each boundary from the reference and ramp to the new sample.
+    """
+    device = silence.device
+    frames = len(music_tokens)
+    reference = torch.as_tensor(reference, device=device, dtype=torch.float32)
+    keep = torch.as_tensor(keep, device=device, dtype=torch.bool)
+    if reference.shape != (frames, 128) or keep.shape != (frames,):
+        raise ValueError("ACE Music keep mask and reference must cover every frame")
+    if not full_context and frames > WINDOW_FRAMES:
+        raise ValueError("ACE Music music-token input exceeds one streaming window")
+    padded = frames + (frames % 2 if full_context else 0)
+    source = silence.repeat(math.ceil(padded / len(silence)), 1)[:padded]
+    codes = torch.as_tensor(music_tokens, dtype=torch.long, device=device)
+    codes = torch.cat((codes, codes[-1:].expand(padded - frames)))
+    noise = seeded_noise(frames if full_context else WINDOW_FRAMES, int(seed)).to(device)[:frames]
+    initial = torch.cat((noise, source[frames:]))
+    mask = torch.arange(padded, device=device) < frames
+    window = model.prepare_window(source, mask.long(), codes, prompt, lyric)
+
+    def velocity(x0, eps, raw_t):
+        state = (1 - raw_t) * x0 + raw_t * eps
+        state[keep] = (1 - raw_t) * reference[keep] + raw_t * noise[keep]
+        result = model(torch.where(mask[:, None], state, source), torch.tensor([raw_t], device=device), window).float()
+        if on_forward is not None:
+            on_forward()
+        return result
+
+    result = flow_sample(native_sampler(sampler), velocity, initial, forwards, shift)[:frames]
+    result[keep] = reference[keep]
+    weight = torch.ones(frames, device=device)
+    regenerated = (~keep).nonzero().flatten().tolist()
+    for start, end in _runs(regenerated):
+        if start > 0:
+            span = min(blend, end - start)
+            weight[start:start + span] = torch.linspace(0, 1, span, device=device)
+        if end < frames:
+            span = min(blend, end - start)
+            weight[end - span:end] = torch.minimum(weight[end - span:end], torch.linspace(1, 0, span, device=device))
+    weight[keep] = 0
+    return torch.lerp(reference, result, weight[:, None])
+
+
+def _runs(indices):
+    runs, start = [], None
+    for position, index in enumerate(indices):
+        if start is None:
+            start = index
+        if position + 1 == len(indices) or indices[position + 1] != index + 1:
+            runs.append((start, index + 1))
+            start = None
+    return runs
+
+
+def _decode(components, latent, start, end, half, device, check):
+    """Raw PCM ``[samples, 2]`` of frames ``[start, end)``, decoded with a margin on each side."""
+    left, right = max(0, start - DECODE_MARGIN), min(len(latent), end + DECODE_MARGIN)
+    decoder = components["decoder"]
+    network = copy.deepcopy(decoder).half() if half else decoder
+    try:
+        _move(network, device)
+        pcm = AudioDecoder(network, half=half).decode(latent[left:right], on_chunk=check)
+    finally:
+        _move(network, "cpu")
+        torch.cuda.empty_cache()
+    pcm = pcm.float().cpu().numpy()
+    if not np.isfinite(pcm).all():
+        raise FloatingPointError("ACE Music decoder produced non-finite audio")
+    return pcm, left
+
+
+def _master(raw, raw_start_sample, start_sample, end_sample, settings):
+    """Process ``[start_sample, end_sample)`` of the song like the original output (same gain)."""
+    local = slice(start_sample - raw_start_sample, end_sample - raw_start_sample)
+    if not settings["listening_master"]:
+        return np.clip(raw[local], -1, 1).astype(np.float32)
+    from .vendor.audio_output import processed_range
+    return processed_range(raw, local.start, local.stop, settings["output_gain"]).astype(np.float32)
+
+
+def _crossfade(old, new, length):
+    if length <= 0:
+        return new
+    weight = np.linspace(0, 1, length + 2, dtype=np.float32)[1:-1, None]
+    out = new.copy()
+    out[:length] = (1 - weight) * old[:length] + weight * new[:length]
+    return out
+
+
+def _result(artifacts, song, latent, waveform, seed, windows, edit, timings, components):
+    effective = dict(artifacts.metadata["effective_config"])
+    effective["edit"] = edit
+    return AceMusicTxt2AudResult(torch.from_numpy(np.ascontiguousarray(waveform.T)), p.SAMPLE_RATE, seed, song,
+                                 latent, windows, effective, timings, dict(components["model_identity"]))
+
+
+def _song(artifacts: AceMusicArtifacts) -> SongPlan:
+    m = artifacts.metadata
+    return SongPlan(chat=m["chat"], plan=m["plan"], metadata=m["metadata"], condition=_condition(artifacts),
+                    abc=m.get("abc"), abc_prompt_ids=artifacts.abc_prompt_ids.tolist(),
+                    abc_ids=artifacts.abc_ids.tolist(), music_prefix_ids=artifacts.music_prefix_ids.tolist(),
+                    music_ids=artifacts.music_ids.tolist(), music_tokens=artifacts.music_tokens.tolist(),
+                    attempts=int(m.get("plan_attempts", 1)), warnings=[])
+
+
+def _frames(seconds, *, even, ceil=False) -> int:
+    frames = (math.ceil if ceil else math.floor)(float(seconds) * p.FRAME_RATE)
+    return (frames + (frames % 2 if ceil else -(frames % 2))) if even else frames
+
+
+@torch.inference_mode()
+def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, end_s: float, seed,
+                   device, cancelled, progress):
+    """Re-render ``[start_s, end_s)`` with the DiT, keeping the music tokens; samples outside are unchanged."""
+    settings = _settings(artifacts)
+    latent_old = torch.from_numpy(artifacts.latents).float()
+    tokens = artifacts.music_tokens.tolist()
+    frames = len(tokens)
+    fs, fe = max(0, _frames(start_s, even=False)), min(frames, _frames(end_s, even=False, ceil=True))
+    if fe - fs < 2:
+        raise ValueError("The ACE Music re-render range must cover at least two 40 ms frames")
+    lo, hi = max(0, fs - p.CONTEXT_FRAMES), min(frames, fe + p.CONTEXT_FRAMES)
+    full_context = hi - lo > WINDOW_FRAMES
+    check = _checker(cancelled)
+    started = time.perf_counter()
+    prompt, lyric = _encode(components, _condition(artifacts), settings["dit_language"], device)
+    total, done = settings["forwards_per_window"], 0
+
+    def on_forward():
+        nonlocal done
+        check()
+        done += 1
+        progress("dit", done, total)
+
+    keep = torch.ones(hi - lo, dtype=torch.bool)
+    keep[fs - lo:fe - lo] = False
+    model = components["dit"].model
+    try:
+        _move(model, device)
+        silence = components["dit"].silence_latents[0].to(device)
+        region = denoise_keep(model, silence, tokens[lo:hi], prompt, lyric, reference=latent_old[lo:hi], keep=keep,
+                              seed=seed, sampler=settings["sampler"], forwards=total, shift=settings["shift"],
+                              full_context=full_context, blend=settings["redo"], on_forward=on_forward)
+    finally:
+        _move(model, "cpu")
+        torch.cuda.empty_cache()
+    latent = latent_old.clone()
+    latent[lo:hi] = region.float().cpu()
+    dit_seconds = time.perf_counter() - started
+    started = time.perf_counter()
+    raw, raw_start = _decode(components, latent, fs, fe, settings["decoder_half"], device,
+                             lambda: (check(), progress("decode", 1, 1)))
+    a, b = max(0, fs * SPF - SPLICE_CROSSFADE), min(len(audio), fe * SPF + SPLICE_CROSSFADE)
+    new = _master(raw, raw_start * SPF, a, b, settings)
+    out = audio.copy()
+    segment = _crossfade(audio[a:b], new, fs * SPF - a)
+    tail = b - fe * SPF
+    if tail > 0:
+        segment[-tail:] = _crossfade(new[-tail:], audio[fe * SPF:b], tail)
+    out[a:b] = segment
+    timings = {"dit": {"seconds": dit_seconds, "forwards": total}, "decode": {"seconds": time.perf_counter() - started}}
+    edit = {"mode": "rerender", "frames": [fs, fe], "dit_frames": [lo, hi], "full_context": full_context, "seed": seed}
+    return _result(artifacts, _song(artifacts), latent, out, seed, [(lo, hi, hi - lo, 0)], edit, timings, components)
+
+
+def _checker(cancelled):
+    def check():
+        if cancelled():
+            raise InterruptedError("ACE Music generation cancelled")
+    return check
+
+
+def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, kept_ids, limit, sampling, seed,
+              condition, device, cancelled, progress, edit):
+    """LM continues the music stage after ``kept_ids``; the DiT resumes behind a 256-frame lock."""
+    settings = _settings(artifacts)
+    check = _checker(cancelled)
+    lm = components["lm"]
+    timings = {}
+    started = time.perf_counter()
+    try:
+        lm.set_depth(int(settings["loop_depth"]))
+        _move(lm, device)
+        runner = StageRunner(lm, components["lm_tokenizer"], device=device)
+        result = runner.sample("music", prefix_ids, kept_ids, seed=seed + 1, limit=limit, recipe=sampling,
+                               cancelled=cancelled, on_token=lambda stage, n: progress("music", n, limit))
+    finally:
+        _move(lm, "cpu")
+        torch.cuda.empty_cache()
+    timings["lm"] = {"seconds": time.perf_counter() - started, "tokens": result.tokens, "reason": result.reason}
+    tokens = p.raw_music_tokens(result.ids, runner.first, runner.last)
+    if len(tokens) <= keep_frames:
+        raise ValueError("The ACE Music language model wrote no new music tokens")
+    started = time.perf_counter()
+    prompt, lyric = _encode(components, condition, settings["dit_language"], device)
+    windows = p.stream_windows(len(tokens), int(settings["redo"]), retake=True, rendered=keep_frames)
+    total, done = settings["forwards_per_window"] * len(windows), 0
+
+    def on_forward():
+        nonlocal done
+        check()
+        done += 1
+        progress("dit", done, total)
+
+    latent = torch.from_numpy(artifacts.latents[:keep_frames]).float().to(device)
+    model = components["dit"].model
+    try:
+        _move(model, device)
+        silence = components["dit"].silence_latents[0].to(device)
+        for window in windows:
+            reference = latent[window.start:window.start + window.overlap]
+            rows = denoise(model, silence, tokens[window.start:window.end], prompt, lyric, seed=seed,
+                           reference=reference, redo=window.redo, sampler=settings["sampler"],
+                           forwards=settings["forwards_per_window"], shift=settings["shift"], on_forward=on_forward)
+            latent = torch.cat((latent[:window.start], rows))
+    finally:
+        _move(model, "cpu")
+        torch.cuda.empty_cache()
+    latent = latent.float().cpu()
+    timings["dit"] = {"seconds": time.perf_counter() - started, "windows": len(windows)}
+    started = time.perf_counter()
+    raw, raw_start = _decode(components, latent, keep_frames, len(latent), settings["decoder_half"], device,
+                             lambda: (check(), progress("decode", 1, 1)))
+    cut = keep_frames * SPF
+    fade = min(p.CONTEXT_FRAMES * SPF, max(0, len(audio) - cut), len(latent) * SPF - cut)
+    join = cut if fade else max(raw_start * SPF, cut - EXTEND_CROSSFADE)
+    new = _master(raw, raw_start * SPF, join, len(latent) * SPF, settings)
+    if fade:
+        out = np.concatenate((audio[:cut], _crossfade(audio[cut:cut + fade], new, fade)))
+    else:
+        out = np.concatenate((audio[:join], _crossfade(audio[join:cut], new, cut - join)))
+        fade = cut - join
+    timings["decode"] = {"seconds": time.perf_counter() - started}
+    new_song = dataclasses.replace(song, music_ids=result.ids, music_tokens=tokens, condition=condition)
+    edit = dict(edit, seed=seed, frames=[keep_frames, len(tokens)], lm_reason=result.reason, crossfade_samples=fade)
+    return _result(artifacts, new_song, latent, out, seed,
+                   [(w.start, w.end, w.overlap, w.redo) for w in windows], edit, timings, components)
+
+
+def _music_sampling(artifacts):
+    return artifacts.metadata["effective_config"]["sampling"]["music"]
+
+
+@torch.inference_mode()
+def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, seed, device, cancelled,
+           progress):
+    """The release retake: keep everything before an even frame, the LM writes a new continuation."""
+    song = _song(artifacts)
+    frames = len(song.music_tokens)
+    cut = min(_frames(start_s, even=True), frames - frames % 2)
+    if cut <= 0 or cut >= frames:
+        raise ValueError("The ACE Music retake point must lie inside the song")
+    options = artifacts.metadata["effective_config"]["options"]
+    budget = p.code_generation_budget(options.get("duration") or options.get("max_duration")
+                                      or p.MAX_DURATION_SECONDS)
+    return _continue(components, artifacts, audio, keep_frames=cut, song=song, prefix_ids=song.music_prefix_ids,
+                     kept_ids=song.music_ids[:cut], limit=budget, sampling=_music_sampling(artifacts), seed=seed,
+                     condition=song.condition, device=device, cancelled=cancelled, progress=progress,
+                     edit={"mode": "retake"})
+
+
+@torch.inference_mode()
+def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, seconds: float, seed, device,
+                   cancelled, progress):
+    """Continue the song past its end: the plan's duration grows, the LM resumes after its last token."""
+    song = _song(artifacts)
+    frames = len(song.music_tokens)
+    old_duration = frames / p.FRAME_RATE
+    new_duration = old_duration + float(seconds)
+    if not 0 < float(seconds) or new_duration > p.MAX_DURATION_SECONDS:
+        raise ValueError(f"ACE Music songs are limited to {p.MAX_DURATION_SECONDS} seconds")
+    tokenizer = components["lm_tokenizer"]
+    prefix_text = tokenizer.decode(song.music_prefix_ids, skip_special_tokens=False)
+    if prefix_text.count(song.plan) != 1:
+        raise ValueError("The saved ACE Music plan does not appear once in its music prefix")
+    plan = p.replace_cot_duration(song.plan, new_duration)
+    prefix_ids = tokenizer.encode(prefix_text.replace(song.plan, plan), add_special_tokens=False)
+    kept_ids = song.music_ids[:frames]
+    limit = frames + p.code_generation_budget(float(seconds))
+    if len(prefix_ids) + limit > 24576:
+        raise ValueError("The extended ACE Music song would exceed the 24,576-token language-model context")
+    condition = dataclasses.replace(song.condition, duration_seconds=new_duration)
+    song = dataclasses.replace(song, plan=plan, music_prefix_ids=prefix_ids,
+                               metadata=p.parse_cot_metadata(plan))
+    return _continue(components, artifacts, audio, keep_frames=frames, song=song, prefix_ids=prefix_ids,
+                     kept_ids=kept_ids, limit=limit, sampling=_music_sampling(artifacts), seed=seed,
+                     condition=condition, device=device, cancelled=cancelled, progress=progress,
+                     edit={"mode": "extend_forward", "seconds": float(seconds), "old_duration": old_duration})

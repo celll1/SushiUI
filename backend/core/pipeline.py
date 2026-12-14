@@ -4008,6 +4008,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             return self._generate_aud2aud_acestep(params, reference_audio, progress_callback, step_callback)
         if self.is_minimax_music3_model:
             return self._generate_aud2aud_minimax_music3(params, reference_audio, progress_callback, step_callback)
+        if self.is_ace_music_model:
+            return self._generate_aud2aud_ace_music(params, reference_audio, progress_callback)
 
         from api.error_handlers import ValidationError
         raise ValidationError(
@@ -4063,6 +4065,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             return self._generate_audoutpaint_acestep(params, reference_audio, progress_callback, step_callback)
         if self.is_minimax_music3_model:
             return self._generate_audoutpaint_minimax_music3(params, reference_audio, progress_callback, step_callback)
+        if self.is_ace_music_model:
+            return self._generate_audoutpaint_ace_music(params, reference_audio, progress_callback)
 
         from api.error_handlers import ValidationError
         raise ValidationError(

@@ -688,6 +688,9 @@
       ],
       "ace_music_penalty_window": [
         "ace_music"
+      ],
+      "ace_music_repaint_mode": [
+        "ace_music"
       ]
     }
   },

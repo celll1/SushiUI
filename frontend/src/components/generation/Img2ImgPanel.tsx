@@ -134,6 +134,7 @@ interface Img2ImgParams extends ApiImg2ImgParams {
   // ACE-Step's own aud2aud, which has no such sub-mode concept. Mapped onto
   // Aud2AudParams' own `music3_repaint_mode` field 1:1 at enqueue time.
   music3_repaint_mode?: "regenerate" | "rerender";
+  ace_music_repaint_mode?: "rerender" | "retake";
 }
 
 const DEFAULT_PARAMS: Img2ImgParams = {
@@ -279,6 +280,8 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   music3_repaint_mode: "regenerate",
   music3_num_inference_steps: 30,
   flow_guidance_scale: 1.7,
+  // Fallback mirroring AUD2AUD_GEN_ARCH_OVERLAYS["ace_music"].
+  ace_music_repaint_mode: "rerender",
 };
 
 // Img2Img's secondary options are grouped into a single-open tabbed accordion
@@ -555,6 +558,22 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   // File (not base64) so it can carry through the queue as `inputAudio`.
   const [referenceAudioFile, setReferenceAudioFile] = useState<File | null>(null);
   const [referenceAudioPreview, setReferenceAudioPreview] = useState<string | null>(null);
+  // Read here rather than from the waveform editor, which is unmounted while its card is collapsed.
+  const [referenceAudioSeconds, setReferenceAudioSeconds] = useState<number | null>(null);
+  useEffect(() => {
+    setReferenceAudioSeconds(null);
+    if (!referenceAudioPreview) return;
+    let active = true;
+    const probe = new Audio();
+    probe.preload = "metadata";
+    probe.onloadedmetadata = () => {
+      if (active) setReferenceAudioSeconds(Number.isFinite(probe.duration) ? probe.duration : null);
+    };
+    probe.src = referenceAudioPreview;
+    return () => {
+      active = false;
+    };
+  }, [referenceAudioPreview]);
   // Revoke the reference-audio blob URL on unmount; createObjectURL persists
   // until explicitly revoked.
   useEffect(() => {
@@ -631,6 +650,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   // every audio-branch render/queue site below distinguishes the two rather
   // than assuming ACE-Step's shape whenever `isAudio` is true.
   const isMusic3 = loadedArch === "minimax_music3";
+  // ACE Music V1 Flash: repaint of a song generated here only (rerender/retake).
+  const isAceMusic = loadedArch === "ace_music";
   // Applies a LoRA's own declared recommended settings (from its file
   // metadata) to params, like any ordinary user edit -- see Txt2ImgPanel's
   // twin of this function for the full rationale.
@@ -1493,6 +1514,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       if ("music3_repaint_mode" in overlay) next.music3_repaint_mode = overlay.music3_repaint_mode as "regenerate" | "rerender";
       if ("num_inference_steps" in overlay) next.music3_num_inference_steps = overlay.num_inference_steps as number;
       if ("flow_guidance_scale" in overlay) next.flow_guidance_scale = overlay.flow_guidance_scale as number;
+      if ("ace_music_repaint_mode" in overlay) {
+        next.ace_music_repaint_mode = overlay.ace_music_repaint_mode as "rerender" | "retake";
+      }
       return next;
     });
   }, [isAudio, loadedArch, generationDefaults, params.audio_defaults_arch]);
@@ -1761,6 +1785,33 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   const referenceAudioEditorBinding = ((): Omit<AudioWaveformEditorProps, "src"> => {
     const start = params.repaint_start ?? 0;
     const end = params.repaint_end ?? 0;
+    if (isAceMusic) {
+      if ((params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode) === "retake") {
+        return {
+          selectionMode: "point",
+          point: start,
+          // The server snaps the retake point down to an even 40 ms frame.
+          snapSeconds: 0.08,
+          onPointChange: (v) => setParams((prev) => ({ ...prev, repaint_start: v })),
+          regions: [
+            { start: 0, end: start, kind: "keep", label: "Preserved" },
+            { start, end: Number.MAX_VALUE, kind: "regenerate", label: "Regenerated" },
+          ],
+        };
+      }
+      return {
+        selectionMode: "range",
+        selection: { start, end },
+        snapSeconds: 0.04,
+        minLength: 0.08,
+        selectionLabel: "Re-render range",
+        onSelectionChange: (range) => setParams((prev) => ({
+          ...prev,
+          repaint_start: range.start,
+          repaint_end: range.end <= range.start ? range.start + 0.08 : range.end,
+        })),
+      };
+    }
     if (isMusic3) {
       // "regenerate": repaint_end is a total-length upper bound, not a point in the source.
       if ((params.music3_repaint_mode ?? "regenerate") === "regenerate") {
@@ -2366,6 +2417,12 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     // identical freshness re-verification for its own arch-branching audio
     // requests).
     const freshIsMusic3 = modality.modelInfo?.type === "minimax_music3";
+    const freshIsAceMusic = modality.modelInfo?.type === "ace_music";
+    // Not yet resolved for this arch (out-of-band model switch): use its overlay, as the effect would.
+    const aceMusicRepaintMode = (params.audio_defaults_arch === "ace_music"
+      ? params.ace_music_repaint_mode
+      : generationDefaults?.aud2aud_arch_overlays?.ace_music?.ace_music_repaint_mode as Img2ImgParams["ace_music_repaint_mode"]
+    ) ?? DEFAULT_PARAMS.ace_music_repaint_mode;
 
     if (videoMode && modality.modelInfo?.type === "minimax_h3" && modality.modelInfo?.variant === "hybrid") {
       alert("A merged MiniMax-H3 checkpoint is released for text-to-video only, which is the Txt2Img tab with this model loaded. Keyframe conditioning is refused: it was not part of the comparison that released the merge.");
@@ -2379,8 +2436,27 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       if (!referenceAudioFile) {
         alert(freshIsMusic3
           ? "Please select a MiniMax Music 3 song from the gallery (\"Send to Img2Img\") to repaint"
-          : "Please select a reference audio clip");
+          : freshIsAceMusic
+            ? "Please select an ACE Music song from the gallery (\"Send to Img2Img\") to edit"
+            : "Please select a reference audio clip");
         return;
+      }
+      if (freshIsAceMusic && aceMusicRepaintMode === "rerender"
+          && (params.repaint_end ?? 0) <= (params.repaint_start ?? 0)) {
+        alert("Re-render: the end must be greater than the start. Set the range before generating.");
+        return;
+      }
+      if (freshIsAceMusic && aceMusicRepaintMode === "retake") {
+        const start = params.repaint_start ?? 0;
+        if (referenceAudioSeconds === null) {
+          alert("Retake: the reference audio length could not be read.");
+          return;
+        }
+        // The server floors the point to an even 40 ms frame; frame 0 is refused.
+        if (start < 0.08 || start >= referenceAudioSeconds) {
+          alert(`Retake: the start point must be between 0.08 s and the song's end (${referenceAudioSeconds.toFixed(2)} s).`);
+          return;
+        }
       }
       // MiniMax Music 3 always forces mode="repaint" (above), and
       // DEFAULT_PARAMS' repaint_start/repaint_end are both 0 -- ACE-Step never
@@ -2539,24 +2615,30 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         // the user edit. ACE-Step is unaffected: it still gets the real
         // caption/lyrics text. Mirrors OutpaintPanel's identical extend
         // convention.
-        prompt: freshIsMusic3 ? "" : processedPrompt,
-        lyrics: freshIsMusic3 ? "" : params.lyrics,
+        prompt: freshIsMusic3 || freshIsAceMusic ? "" : processedPrompt,
+        lyrics: freshIsMusic3 || freshIsAceMusic ? "" : params.lyrics,
         seed: params.seed,
-        inference_steps: params.inference_steps,
-        guidance_scale: params.guidance_scale,
-        shift: params.shift,
-        cover_strength: params.cover_strength,
-        vocal_language: params.vocal_language,
-        loras: params.loras,
+        // ACE-Step controls must not leak into ACE Music's request.
+        ...(freshIsAceMusic ? {} : {
+          inference_steps: params.inference_steps,
+          guidance_scale: params.guidance_scale,
+          shift: params.shift,
+          cover_strength: params.cover_strength,
+          vocal_language: params.vocal_language,
+        }),
+        loras: freshIsAceMusic ? [] : params.loras,
         // MiniMax Music 3 only ever accepts "repaint". `params.mode` itself is
         // NEVER mutated for this architecture (see the comment above the
         // arch-defaults effect near the top of this component for why), so
         // it is forced ONLY here, at dispatch, from the FRESH architecture
         // read -- ACE-Step's own cover/repaint choice in `params.mode` is
         // left untouched either way.
-        mode: freshIsMusic3 ? "repaint" : params.mode,
+        mode: freshIsMusic3 || freshIsAceMusic ? "repaint" : params.mode,
         repaint_start: params.repaint_start,
-        repaint_end: params.repaint_end,
+        // Retake ignores repaint_end, but the route requires end > start for every repaint.
+        repaint_end: freshIsAceMusic && aceMusicRepaintMode === "retake"
+          ? (referenceAudioSeconds ?? params.repaint_end) : params.repaint_end,
+        ...(freshIsAceMusic ? { ace_music_repaint_mode: aceMusicRepaintMode } : {}),
         // MiniMax Music 3 repaint only. Omitted entirely, not sent as
         // undefined/null, when this architecture is not loaded, so ACE-Step's
         // request is byte-for-byte what it always was (CLAUDE.md: sending an
@@ -2570,12 +2652,12 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         // Weight-only quantization (both axes). The panel controls are rendered
         // from arch capabilities, and `acestep` is now in runtime_int8_archs +
         // quantized_linear_archs, so these must be carried into the audio
-        // params or the UI value is silently dropped.
-        unet_quantization: params.unet_quantization,
-        quantized_gemm_mode: params.quantized_gemm_mode,
-        blocks_to_swap: params.enable_block_swap ? params.blocks_to_swap : 0,
-        use_pinned_memory: params.use_pinned_memory,
-        block_swap_ring_size: params.block_swap_ring_size,
+        // params or the UI value is silently dropped. ACE Music refuses non-default values.
+        unet_quantization: freshIsAceMusic ? undefined : params.unet_quantization,
+        quantized_gemm_mode: freshIsAceMusic ? undefined : params.quantized_gemm_mode,
+        blocks_to_swap: !freshIsAceMusic && params.enable_block_swap ? params.blocks_to_swap : 0,
+        use_pinned_memory: freshIsAceMusic ? undefined : params.use_pinned_memory,
+        block_swap_ring_size: freshIsAceMusic ? undefined : params.block_swap_ring_size,
       };
       addToQueue({
         type: "aud2aud",
@@ -4197,23 +4279,25 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     <Card title="Prompt">
       <Textarea
         label="Caption"
-        placeholder={isMusic3 ? "Reused from the repainted song's own sidecar; not sent here" : "Describe the music (genre, mood, instruments)..."}
+        placeholder={isMusic3 || isAceMusic ? "Reused from the repainted song's own sidecar; not sent here" : "Describe the music (genre, mood, instruments)..."}
         rows={3}
         resizeStorageKey={GENERATION_PROMPT_HEIGHT_KEY}
         value={params.prompt}
         onChange={(e) => setParams({ ...params, prompt: e.target.value })}
-        disabled={isMusic3}
-        title={isMusic3 ? "MiniMax Music 3 repaint always reuses the original song's own caption; this field has no effect." : undefined}
+        disabled={isMusic3 || isAceMusic}
+        title={isMusic3 ? "MiniMax Music 3 repaint always reuses the original song's own caption; this field has no effect."
+          : isAceMusic ? "ACE Music edits reuse the original song's own caption; this field has no effect." : undefined}
       />
       <Textarea
         label="Lyrics"
-        placeholder={isMusic3 ? "Reused from the repainted song's own sidecar; not sent here" : "Enter lyrics (optional)..."}
+        placeholder={isMusic3 || isAceMusic ? "Reused from the repainted song's own sidecar; not sent here" : "Enter lyrics (optional)..."}
         rows={3}
         resizeStorageKey={GENERATION_LYRICS_HEIGHT_KEY}
         value={params.lyrics ?? ""}
         onChange={(e) => setParams({ ...params, lyrics: e.target.value })}
-        disabled={isMusic3}
-        title={isMusic3 ? "MiniMax Music 3 repaint always reuses the original song's own lyrics; this field has no effect." : undefined}
+        disabled={isMusic3 || isAceMusic}
+        title={isMusic3 ? "MiniMax Music 3 repaint always reuses the original song's own lyrics; this field has no effect."
+          : isAceMusic ? "ACE Music edits reuse the original song's own lyrics; this field has no effect." : undefined}
       />
       <Textarea
         label="Negative Prompt"
@@ -4708,8 +4792,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               ) : (
                 <div className="bg-gray-800 rounded-lg border-2 border-dashed border-gray-600 py-6">
                   <p className="text-gray-500 text-center text-sm px-4">
-                    {isMusic3
-                      ? "Use \"Send to Img2Img\" on a MiniMax Music 3 song from the gallery, or the file picker above to select an unmodified copy of one"
+                    {isMusic3 || isAceMusic
+                      ? `Use "Send to Img2Img" on ${isMusic3 ? "a MiniMax Music 3" : "an ACE Music"} song from the gallery, or the file picker above to select an unmodified copy of one`
                       : "Select a reference audio clip to cover. Duration is derived from the clip itself."}
                   </p>
                 </div>
@@ -4722,6 +4806,16 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                   is refused with that reason. Cover/style transfer from arbitrary reference audio is not
                   available for this architecture -- the RVQ tokenizer&apos;s encoder needed to turn arbitrary audio
                   into semantic codes is not published in this release.
+                </p>
+              )}
+              {isAceMusic && (
+                <p className="text-xs text-gray-500">
+                  Only a song this server generated with ACE Music (txt2aud, extend, or a previous edit) can be
+                  edited: the server matches the file by content against the gallery to find the token/latent
+                  sidecar saved next to it, so an edited/re-encoded copy or an unrelated upload is refused. Audio
+                  cover from arbitrary reference audio is not available: the release ships no audio encoder. A
+                  cover is made from an ABC score in Txt2Img instead. Use &quot;Send to Img2Img&quot; on the song in
+                  the gallery.
                 </p>
               )}
             </div>
@@ -5203,7 +5297,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           />
         )}
 
-        {isAudio && !isMusic3 && (
+        {isAudio && !isMusic3 && !isAceMusic && (
           <Card title="Audio Settings">
             <Select
               label="Mode"
@@ -5531,11 +5625,108 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             </div>
           </Card>
         )}
+
+        {isAudio && isAceMusic && (
+          <Card title="Audio Settings (ACE Music V1 Flash)">
+            <Select
+              label="Repaint mode"
+              value={params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode}
+              onChange={(e) => setParams({ ...params, ace_music_repaint_mode: e.target.value as "rerender" | "retake" })}
+              options={[
+                { value: "rerender", label: "Re-render range" },
+                { value: "retake", label: "Retake from start" },
+              ]}
+            />
+            {(params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode) === "retake" ? (
+              <div className="mt-2">
+                <p className="text-xs text-gray-400 mb-2">
+                  Keeps the audio before the start point (floored to an even 40 ms frame); the language model
+                  writes a new continuation from there, so the song may end at a different length.
+                </p>
+                <label className="block text-sm font-medium text-gray-300 mb-1">Retake from (s)</label>
+                <NumberInput
+                  label="Retake from (s)"
+                  value={params.repaint_start ?? 0}
+                  onCommit={(v) => setParams({ ...params, repaint_start: v })}
+                  min={0}
+                  step="any"
+                  parse="float"
+                  className="w-full"
+                />
+              </div>
+            ) : (
+              <div className="mt-2">
+                <p className="text-xs text-gray-400 mb-2">
+                  Redraws [start, end) with the DiT from the song&apos;s own music tokens; the audio outside the
+                  range is unchanged sample for sample. The range is aligned to 40 ms frames and must cover at
+                  least two.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-1">Re-render start (s)</label>
+                    <NumberInput
+                      label="Re-render start (s)"
+                      value={params.repaint_start ?? 0}
+                      onCommit={(v) => setParams({ ...params, repaint_start: v })}
+                      min={0}
+                      step="any"
+                      parse="float"
+                      className="w-full"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-1">Re-render end (s)</label>
+                    <NumberInput
+                      label="Re-render end (s)"
+                      value={params.repaint_end ?? 0}
+                      onCommit={(v) => {
+                        const start = params.repaint_start ?? 0;
+                        setParams({ ...params, repaint_end: v <= start ? start + 0.08 : v });
+                      }}
+                      min={0}
+                      step="any"
+                      parse="float"
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-2">
+              <label className="block text-xs text-gray-400 mb-1">Seed</label>
+              <div className="flex gap-1">
+                <NumberInput
+                  value={params.seed ?? -1}
+                  onCommit={(v) => setParams({ ...params, seed: v })}
+                  parse="int"
+                  className="flex-1 min-w-0"
+                />
+                <Button
+                  onClick={() => setParams({ ...params, seed: Math.floor(Math.random() * 2147483647) })}
+                  variant="secondary"
+                  size="sm"
+                  title="Random seed"
+                >
+                  🎲
+                </Button>
+                <Button
+                  onClick={() => setParams({ ...params, seed: -1 })}
+                  variant="secondary"
+                  size="sm"
+                  title="Reset to random (-1)"
+                >
+                  -1
+                </Button>
+              </div>
+            </div>
+          </Card>
+        )}
             </>
           ) : undefined}
         />
 
-        {isAudio && visibility.lora && (
+        {isAudio && !isAceMusic && visibility.lora && (
           <LoRASelector
             value={params.loras || []}
             onChange={(loras) => {

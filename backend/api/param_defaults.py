@@ -2319,6 +2319,12 @@ AUD2AUD_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         # reference recipe, same as txt2aud/extend.
         "flow_guidance_scale": 1.7,
     },
+    "ace_music": {
+        # "rerender" redraws [start, end) with the DiT and keeps the music
+        # tokens; "retake" keeps everything before start and lets the
+        # language model write a new continuation.
+        "ace_music_repaint_mode": "rerender",
+    },
 }
 
 
@@ -2419,6 +2425,11 @@ OUTPAINT_AUDIO_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         # Flow-stage CFG; AR CFG (1.5) and top-k (50) stay fixed by the
         # reference recipe, same as txt2aud.
         "flow_guidance_scale": 1.7,
+    },
+    "ace_music": {
+        # Upper bound of seconds appended after the song's end (the language model
+        # may stop earlier); the plan duration grows by it.
+        "extend_duration_sec": 30.0,
     },
 }
 

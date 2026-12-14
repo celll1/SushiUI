@@ -1500,6 +1500,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   // every audio-branch render/queue site below distinguishes the two rather
   // than assuming ACE-Step's shape whenever `isAudio` is true.
   const isMusic3 = loadedArchType === "minimax_music3";
+  // ACE Music V1 Flash extends like Music 3 (extend_forward + extend_duration_sec, no timeline placement).
+  const isAceMusic = loadedArchType === "ace_music";
+  const isForwardExtendMusic = isMusic3 || isAceMusic;
   // Applies a LoRA's own declared recommended settings (from its file
   // metadata) to params, like any ordinary user edit -- see Txt2ImgPanel's
   // twin of this function for the full rationale.
@@ -1833,7 +1836,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
   // The waveform selection is the kept span [trim_start, duration - trim_end].
   const inputAudioEditorBinding = ((): Omit<AudioWaveformEditorProps, "src"> => {
-    if (isMusic3) return { selectionMode: "none" };
+    if (isForwardExtendMusic) return { selectionMode: "none" };
     const raw = audioDurationSec;
     return {
       selectionMode: "range",
@@ -2227,10 +2230,22 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     // the merged txt2img/img2img panels). No negative_prompt (the audio
     // route has no such field).
     if (audioMode) {
+      const freshIsAceMusic = modality.modelInfo?.type === "ace_music";
       if (!audioFile) {
         alert(isMusic3
           ? "Please select a MiniMax Music 3 song from the gallery (\"Send to Outpaint\") to extend"
-          : "Please upload a reference audio clip");
+          : freshIsAceMusic
+            ? "Please select an ACE Music song from the gallery (\"Send to Outpaint\") to extend"
+            : "Please upload a reference audio clip");
+        return;
+      }
+      // Not yet resolved for this arch (out-of-band model switch): use its overlay, as the effect would.
+      const aceMusicExtendSec = params.audio_defaults_arch === "ace_music"
+        ? params.extend_duration_sec
+        : generationDefaults?.outpaint_audio_arch_overlays?.ace_music?.extend_duration_sec as number | undefined;
+      if (freshIsAceMusic && audioDurationSec != null && aceMusicExtendSec != null
+          && audioDurationSec + aceMusicExtendSec > 600) {
+        alert(`ACE Music songs are limited to 600 s; this song is ${audioDurationSec.toFixed(2)} s long.`);
         return;
       }
       const audioParams: OutpaintAudioParams = {
@@ -2242,24 +2257,30 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         // warning short of typing into a field the UI itself refuses to let
         // the user edit. ACE-Step is unaffected: it still gets the real
         // caption/lyrics text.
-        prompt: isMusic3 ? "" : processedPrompt,
-        lyrics: isMusic3 ? "" : params.lyrics,
+        prompt: isMusic3 || freshIsAceMusic ? "" : processedPrompt,
+        lyrics: isMusic3 || freshIsAceMusic ? "" : params.lyrics,
         seed: params.seed,
-        inference_steps: params.inference_steps,
-        guidance_scale: params.guidance_scale,
-        shift: params.shift,
-        vocal_language: params.vocal_language,
-        loras: params.loras,
-        total_duration: params.total_duration,
-        input_offset_sec: params.input_offset_sec,
-        input_trim_start_sec: params.input_trim_start_sec,
-        input_trim_end_sec: params.input_trim_end_sec,
-        // MiniMax Music 3 extend only. `placement` is REQUIRED with no
+        // ACE-Step controls and timeline placement must not leak into ACE Music's request.
+        ...(freshIsAceMusic ? {} : {
+          inference_steps: params.inference_steps,
+          guidance_scale: params.guidance_scale,
+          shift: params.shift,
+          vocal_language: params.vocal_language,
+          total_duration: params.total_duration,
+          input_offset_sec: params.input_offset_sec,
+          input_trim_start_sec: params.input_trim_start_sec,
+          input_trim_end_sec: params.input_trim_end_sec,
+        }),
+        loras: freshIsAceMusic ? [] : params.loras,
+        // MiniMax Music 3 / ACE Music extend only. `placement` is REQUIRED with no
         // default (see OutpaintAudioParams's own field docstring) -- omitted
-        // entirely, not sent as undefined/null, when this architecture is
-        // not loaded, so ACE-Step's request is byte-for-byte what it always
+        // entirely, not sent as undefined/null, when neither architecture is
+        // loaded, so ACE-Step's request is byte-for-byte what it always
         // was.
-        ...(isMusic3 ? {
+        ...(freshIsAceMusic ? {
+          placement: "extend_forward" as const,
+          extend_duration_sec: aceMusicExtendSec,
+        } : isMusic3 ? {
           placement: "extend_forward" as const,
           extend_duration_sec: params.extend_duration_sec,
           num_inference_steps: params.music3_num_inference_steps,
@@ -2268,12 +2289,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         // Weight-only quantization (both axes). The panel controls are rendered
         // from arch capabilities, and `acestep` is now in runtime_int8_archs +
         // quantized_linear_archs, so these must be carried into the audio
-        // params or the UI value is silently dropped.
-        unet_quantization: params.unet_quantization,
-        quantized_gemm_mode: params.quantized_gemm_mode,
-        blocks_to_swap: params.enable_block_swap ? params.blocks_to_swap : 0,
-        use_pinned_memory: params.use_pinned_memory,
-        block_swap_ring_size: params.block_swap_ring_size,
+        // params or the UI value is silently dropped. ACE Music refuses non-default values.
+        unet_quantization: freshIsAceMusic ? undefined : params.unet_quantization,
+        quantized_gemm_mode: freshIsAceMusic ? undefined : params.quantized_gemm_mode,
+        blocks_to_swap: !freshIsAceMusic && params.enable_block_swap ? params.blocks_to_swap : 0,
+        use_pinned_memory: freshIsAceMusic ? undefined : params.use_pinned_memory,
+        block_swap_ring_size: freshIsAceMusic ? undefined : params.block_swap_ring_size,
       };
       addToQueue({
         type: "outpaint_aud",
@@ -3187,23 +3208,25 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     <Card title="Prompt">
       <Textarea
         label="Caption"
-        placeholder={isMusic3 ? "Reused from the extended song's own sidecar; not sent here" : "Describe the music (genre, mood, instruments)..."}
+        placeholder={isForwardExtendMusic ? "Reused from the extended song's own sidecar; not sent here" : "Describe the music (genre, mood, instruments)..."}
         rows={3}
         resizeStorageKey={GENERATION_PROMPT_HEIGHT_KEY}
         value={params.prompt}
         onChange={(e) => setParams({ ...params, prompt: e.target.value })}
-        disabled={isMusic3}
-        title={isMusic3 ? "MiniMax Music 3 extend always reuses the original song's own caption; this field has no effect." : undefined}
+        disabled={isForwardExtendMusic}
+        title={isMusic3 ? "MiniMax Music 3 extend always reuses the original song's own caption; this field has no effect."
+          : isAceMusic ? "ACE Music extend reuses the original song's own caption; this field has no effect." : undefined}
       />
       <Textarea
         label="Lyrics"
-        placeholder={isMusic3 ? "Reused from the extended song's own sidecar; not sent here" : "Enter lyrics (optional)..."}
+        placeholder={isForwardExtendMusic ? "Reused from the extended song's own sidecar; not sent here" : "Enter lyrics (optional)..."}
         rows={3}
         resizeStorageKey={GENERATION_LYRICS_HEIGHT_KEY}
         value={params.lyrics ?? ""}
         onChange={(e) => setParams({ ...params, lyrics: e.target.value })}
-        disabled={isMusic3}
-        title={isMusic3 ? "MiniMax Music 3 extend always reuses the original song's own lyrics; this field has no effect." : undefined}
+        disabled={isForwardExtendMusic}
+        title={isMusic3 ? "MiniMax Music 3 extend always reuses the original song's own lyrics; this field has no effect."
+          : isAceMusic ? "ACE Music extend reuses the original song's own lyrics; this field has no effect." : undefined}
       />
       <Textarea
         label="Negative Prompt"
@@ -3574,13 +3597,13 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             ) : (
               <div className="bg-gray-800 rounded-lg border-2 border-dashed border-gray-600 py-6">
                 <p className="text-gray-500 text-center text-sm px-4">
-                  {isMusic3
-                    ? "Use \"Send to Outpaint\" on a MiniMax Music 3 song from the gallery, or the file picker above to select an unmodified copy of one"
+                  {isForwardExtendMusic
+                    ? `Use "Send to Outpaint" on ${isMusic3 ? "a MiniMax Music 3" : "an ACE Music"} song from the gallery, or the file picker above to select an unmodified copy of one`
                     : "Use the file picker above to select an audio clip to extend"}
                 </p>
               </div>
             )}
-            {audioDurationSec != null && !isMusic3 && (
+            {audioDurationSec != null && !isForwardExtendMusic && (
               <p className="text-xs text-gray-500">
                 Clip length: {audioDurationSec.toFixed(2)}s. Uploads not already 48kHz/16-bit stereo are
                 resampled/requantized once during normalization; the placed span is otherwise sample-exact.
@@ -3593,6 +3616,13 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 sidecar saved next to it, so an edited/re-encoded copy or an unrelated upload is refused. A song
                 generated before this feature existed has no sidecar and cannot be extended either. The
                 original audio is preserved exactly; only newly generated material is appended after it.
+              </p>
+            )}
+            {isAceMusic && (
+              <p className="text-xs text-gray-500">
+                Only a song this server generated with ACE Music (txt2aud, a previous extend, or an edit) can be
+                extended: the server matches the file by content against the gallery to find the token/latent
+                sidecar saved next to it, so an edited/re-encoded copy or an unrelated upload is refused.
               </p>
             )}
           </div>
@@ -3805,7 +3835,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           </p>
         )}
 
-        {isAudio && !isMusic3 && (
+        {isAudio && !isForwardExtendMusic && (
         <Card title="Temporal Placement">
           <OutpaintTimeline
             totalUnits={params.total_duration ?? 60.0}
@@ -3833,7 +3863,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         </Card>
         )}
 
-        {isAudio && isMusic3 && (
+        {isAudio && isForwardExtendMusic && (
         <Card title="Extend">
           <div className="space-y-3">
             {musicOutpaintPlacements.length > 0 && (
@@ -3855,19 +3885,28 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 value={params.extend_duration_sec ?? DEFAULT_PARAMS.extend_duration_sec!}
                 onCommit={(v) => setParams({ ...params, extend_duration_sec: v })}
                 min={1}
-                max={360}
+                max={isAceMusic ? 600 : 360}
                 step="any"
                 parse="float"
                 className="w-full"
               />
             </div>
-            <p className="text-xs text-gray-500">
-              Only forward extension is possible: MiniMax Music 3&apos;s autoregressive stage is a causal language
-              model, so it can only continue a song forward from its own end -- backward extension and
-              regenerating a span in the middle are not possible. The extend duration above is an upper
-              bound, not a target; the model may stop generating before it is reached. The original audio is
-              preserved exactly, sample for sample; only the newly generated tail is appended after it.
-            </p>
+            {isAceMusic ? (
+              <p className="text-xs text-gray-500">
+                Only forward extension is possible: the language model is causal. The song&apos;s plan duration
+                grows by the extend duration, which caps the new music tokens; the language model may end the
+                song earlier. The original audio is kept up to a 0.1 s crossfade before its end. A song is
+                limited to 600 s in total.
+              </p>
+            ) : (
+              <p className="text-xs text-gray-500">
+                Only forward extension is possible: MiniMax Music 3&apos;s autoregressive stage is a causal language
+                model, so it can only continue a song forward from its own end -- backward extension and
+                regenerating a span in the middle are not possible. The extend duration above is an upper
+                bound, not a target; the model may stop generating before it is reached. The original audio is
+                preserved exactly, sample for sample; only the newly generated tail is appended after it.
+              </p>
+            )}
           </div>
         </Card>
         )}
@@ -4661,7 +4700,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           />
         )}
 
-        {isAudio && !isMusic3 && (
+        {isAudio && !isForwardExtendMusic && (
         <Card title="Audio Settings">
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
@@ -4765,8 +4804,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         </Card>
         )}
 
-        {isAudio && isMusic3 && (
-        <Card title="Audio Settings">
+        {isAudio && isForwardExtendMusic && (
+        <Card title={isAceMusic ? "Audio Settings (ACE Music V1 Flash)" : "Audio Settings"}>
+          {isMusic3 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">Steps (per chunk)</label>
@@ -4798,6 +4838,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               />
             </div>
           </div>
+          )}
 
           <div>
             <label className="block text-xs text-gray-400 mb-1">Seed</label>
@@ -4837,12 +4878,13 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           </div>
           <p className="text-xs text-gray-500 mt-2">
             The extended song&apos;s caption and lyrics are always the original song&apos;s own -- they are read from
-            the frame-code sidecar saved next to it, not from the Prompt/Lyrics fields above.
+            the {isAceMusic ? "token/latent" : "frame-code"} sidecar saved next to it, not from the Prompt/Lyrics
+            fields above.
           </p>
         </Card>
         )}
 
-        {!isVideo && visibility.lora && (
+        {!isVideo && !isAceMusic && visibility.lora && (
           <LoRASelector
             value={params.loras || []}
             onChange={(loras: LoRAConfig[]) => setParams({ ...params, loras })}

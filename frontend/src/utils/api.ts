@@ -1932,6 +1932,10 @@ export interface Aud2AudParams {
   // `guidance_scale` above; same field/semantics as
   // Txt2AudParams.flow_guidance_scale). `undefined` resolves to 1.7.
   flow_guidance_scale?: number;
+  // ACE Music V1 Flash repaint (mode "repaint" only). "rerender" redraws
+  // [repaint_start, repaint_end); "retake" keeps audio before repaint_start
+  // and ignores repaint_end. `undefined` resolves server-side ("rerender").
+  ace_music_repaint_mode?: "rerender" | "retake";
   // Weight-only quantization of the ACE-Step DiT. Only "int8" is applied on
   // this architecture (a one-time in-place conversion of the audio DiT -- NOT
   // the Oobleck VAE or the Qwen3-Embedding text encoder); the FP8 values warn
@@ -1970,8 +1974,8 @@ export interface OutpaintAudioParams {
   input_offset_sec?: number;       // where the (trimmed) clip lands, snapped server-side to 1/25s
   input_trim_start_sec?: number;   // trim applied to the UPLOADED clip before placement
   input_trim_end_sec?: number;
-  // --- MiniMax Music 3 extend ONLY ---
-  // Required when this architecture is loaded -- NO default anywhere in this
+  // --- MiniMax Music 3 / ACE Music V1 Flash extend ONLY (the next two) ---
+  // Required when either architecture is loaded -- NO default anywhere in this
   // repo (backend/api/param_defaults.py's OUTPAINT_AUDIO_ARCH_OVERLAYS
   // deliberately omits one). The only value the causal autoregressive stage
   // can ever honor is "extend_forward"; omitting this field is a 400, not a
@@ -1979,8 +1983,9 @@ export interface OutpaintAudioParams {
   placement?: "extend_forward";
   // How much MORE audio to generate, in seconds -- an UPPER BOUND, not a
   // target (same "duration is an upper bound" semantics as txt2aud's
-  // audio_duration). `undefined` lets the backend resolve MiniMax Music 3's
-  // own default (30.0) server-side, from `outpaint_audio_defaults_for_arch`.
+  // audio_duration; on ACE Music the plan duration grows by it). `undefined` lets the
+  // backend resolve the arch's own default server-side, from
+  // `outpaint_audio_defaults_for_arch`.
   extend_duration_sec?: number;
   // Flow-matching steps PER CHUNK for the new tail (distinct from ACE-Step's
   // per-song `inference_steps` above; same field/semantics as
@@ -4296,6 +4301,7 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
   if (params.flow_guidance_scale !== undefined) {
     appendGenerationScalar(formData, params, "flow_guidance_scale");
   }
+  appendGenerationScalar(formData, params, "ace_music_repaint_mode");
   // Weight-only quantization (both axes). Appended only when set, so an unset
   // field leaves the backend default (and the process GEMM flags) untouched.
   if (params.unet_quantization && params.unet_quantization !== "none") {

@@ -1542,6 +1542,8 @@ paths:
                         music3_repaint_mode: regenerate
                         num_inference_steps: 30
                         flow_guidance_scale: 1.7
+                      ace_music:
+                        ace_music_repaint_mode: rerender
                   outpaint_audio_arch_overlays:
                     type: object
                     description: Architecture name -> the outpaint-audio-only default keys that differ from the base ones
@@ -1554,6 +1556,8 @@ paths:
                         extend_duration_sec: 30.0
                         num_inference_steps: 30
                         flow_guidance_scale: 1.7
+                      ace_music:
+                        extend_duration_sec: 30.0
                   image_arch_overlays:
                     type: object
                     description: Architecture name -> the image default keys (`steps`, `cfg_scale`) that differ from the shared
@@ -27348,6 +27352,20 @@ components:
             mode (the autoregressive stage is a causal language model).\n`null` (the default here) resolves to `\"regenerate\"\
             ` at request\ntime. No effect on ACE-Step.\n"
           example: regenerate
+        ace_music_repaint_mode:
+          type: string
+          nullable: true
+          enum:
+          - rerender
+          - retake
+          default: null
+          description: ACE Music V1 Flash only, repaint mode only, on a song this server generated with ACE Music (matched
+            by content hash; its .acemusic sidecar supplies the tokens and latents). rerender redraws [repaint_start,
+            repaint_end) with the DiT and keeps the music tokens; audio outside the range is unchanged sample for sample.
+            retake keeps everything before repaint_start (snapped down to an even 40 ms frame) and the language model writes
+            a new continuation with the request seed, crossfaded over up to 256 frames. null resolves to rerender. Audio
+            covers are refused (the release ships no audio encoder).
+          example: rerender
         vocal_language:
           type: string
           default: en
@@ -27622,7 +27640,15 @@ components:
 
             refused with that same reason, not silently approximated by
 
-            this one value. No effect on ACE-Step.
+            this one value. No effect on ACE-Step. ACE Music V1 Flash also requires
+
+            `"extend_forward"`: it continues a song this server generated with ACE
+
+            Music (matched by content hash, read from its .acemusic sidecar),
+
+            growing the plan duration by `extend_duration_sec`; the original
+
+            audio is kept sample for sample up to a 0.1 s crossfade before its end.
 
             '
           example: extend_forward

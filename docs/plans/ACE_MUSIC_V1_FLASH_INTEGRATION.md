@@ -1,6 +1,6 @@
 # ACE Music V1 Flash — SushiUI integration design (Phase 0)
 
-Status: design only, nothing implemented. Investigation date 2026-12-15.
+Status: investigated 2026-12-15; implementation status in §11.
 
 Sources:
 - Upstream code `ACE-Music/ACE-Music-V1-Flash` commit `6a0c54cd3d9c` (Apache-2.0). Upstream paths start
@@ -306,12 +306,17 @@ Proposed request fields (namespace `ace_music_*`; every default lives in `param_
 | P1a vendor | done | A.5, A.6 |
 | P1b loader | done | A.7 |
 | P2 txt2music | done (API, sidecar, UI controls, gallery) | A.8 |
+| P3 edits | rerender, retake and extend_forward done (API); ABC retake, score-only cover UI and regenerate_range not implemented | A.9 |
 
 Decisions taken in P2 (owner may revisit):
 - The windowed render assembles the full latent and **decodes it once**. Upstream streams each window through the decoder and crossfades PCM over the 256-frame overlap. The single decode makes `decode(sidecar latent)` equal the saved audio, which P3 edits rely on.
 - `ace_music_listening_master` (default on) applies the release listening export (`acemusic/audio_output.py`: BS.1770 gain to -16 LUFS, 4x-oversampled exponential soft knee). Without it the decoder output is clipped to [-1, 1]. The gain is recorded in the sidecar.
 - `audio_duration` is the requested length by default; `ace_music_auto_duration` makes it the ceiling and lets the plan choose (upstream `duration` vs `max_duration`).
 - The language model's plan often omits `language` or writes `unknown`. With words in the lyrics the DiT then needs py3langid (§10 Q3), which is not installed. The request fails with a 400 naming `ace_music_language` rather than guessing a language.
+- P3 edits run only on songs with a sidecar (`backend/core/models/ace_music/edit.py`):
+  - `rerender` locks every DiT row outside `[s, e)` to the saved latent (a two-sided generalisation of the release prefix lock), uses `redo` blend frames inside each edge, decodes the range with 64-frame margins, applies the song's own master gain and splices with 10 ms crossfades; samples outside the range are the original file's.
+  - `retake` follows `Session.fork`: keep the LM ids up to an even frame, sample the music stage with the request seed, re-render from the cut behind a 256-frame lock with redo 0, and crossfade old to new audio over up to 256 frames.
+  - `extend_forward` rewrites the plan duration inside the saved music prefix, continues after the last music token for `25 x seconds` tokens, renders behind a 256-frame lock and crossfades the last 0.1 s before the old end.
 - Music-stage sampling is exposed through the shared `temperature`/`top_p`/`top_k`/`repetition_penalty` fields and `ace_music_penalty_window`; the plan and ABC stages keep the release recipe.
 
 ## Appendix A — probes run (CPU / header only)
@@ -337,3 +342,4 @@ Decisions taken in P2 (owner may revisit):
   | 45 s lyrics + ABC | 76 s | 64 s (plan 159, ABC 589, music 1121) | 7.2 s (3 windows) | 2.6 s | 4.1 GiB |
 
   The API run saved the FLAC, waveform PNG and the `.acemusic.json`/`.npz` sidecar; the sidecar round-trips, and gallery deletion removes it.
+- A.9 (P3) API on a 30 s generated song: `aud2aud` rerender 8-14 s kept every sample outside the range after the FLAC round trip; retake at 12 s kept every earlier sample (LM wrote 450 tokens to the 30 s budget, ~23 s); `outpaint/audio` extend by 10 s gave 40 s with the plan duration 40 and every sample before the 0.1 s join kept; a rerender of the extended song also ran. `mode=cover` and an arbitrary upload are refused with 400. Listening acceptance by the owner is pending.

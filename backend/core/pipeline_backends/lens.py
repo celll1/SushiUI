@@ -320,6 +320,28 @@ class LensMixin:
         params["dit_rewiring_actual"] = {"spec": topology, "spec_sha256": digest(topology), "kv_cache": False}
         return files
 
+    def _lens_negative_attention_preflight(self, params) -> Optional[float]:
+        """Routing strength for this request, or None when nothing is routed; refuses inexact compositions."""
+        from api.error_handlers import ValidationError
+        from api.param_defaults import GENERATION_DEFAULTS
+        from core.inference.negative_attention import routed_negative_prompt, routing_alpha
+        try:
+            if routed_negative_prompt(params) is None:
+                return None
+            alpha = routing_alpha(params)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        nag = bool(params.get("nag_enable")) and float(params.get("nag_scale", GENERATION_DEFAULTS["nag_scale"])) > 1.0
+        topology = (params.get("dit_rewiring_actual") is not None
+                    or getattr(self.lens_components["transformer"], "_residual_unet_spec", None) is not None)
+        conflicts = [name for name, active in (
+            ("NAG", nag),
+            ("style transfer", bool(params.get("style_transfer") or params.get("style_transfers"))),
+            ("residual U-Net topology", topology)) if active]
+        if conflicts:
+            raise ValidationError("Lens negative attention routing cannot be combined with " + ", ".join(conflicts))
+        return alpha
+
     @staticmethod
     def _lens_advanced_cfg(params: Dict[str, Any]) -> Dict[str, Any]:
         """Collect Advanced-CFG knobs for Lens generation.
@@ -371,23 +393,25 @@ class LensMixin:
     @staticmethod
     def _lens_negpip_params(prompt: str, negative_prompt: str,
                             nag_negative_prompt: str, max_sequence_length: int,
+                            routed_negative_prompt: Optional[str] = None,
                             ) -> Optional[Dict[str, Any]]:
         """Auto-activate NegPip when any prompt carries a negative emphasis weight.
 
-        Returns None (default path byte-identical) unless the positive, negative, or
-        nag-negative prompt contains a negative weight (e.g. "(worst quality:-1)").
+        Returns None (default path byte-identical) unless the positive, negative,
+        nag-negative or routed negative prompt contains a negative weight (e.g. "(worst quality:-1)").
         When active, the raw (emphasis-bearing) prompt strings are carried through to
         the denoise loop, which builds the per-context signed V weights there.
         """
         from core.prompts.prompt_parser import prompt_has_negative_weight
 
-        candidates = [prompt, negative_prompt, nag_negative_prompt]
+        candidates = [prompt, negative_prompt, nag_negative_prompt, routed_negative_prompt]
         if not any(prompt_has_negative_weight(p or "") for p in candidates):
             return None
         return {
             "prompt": prompt or "",
             "negative_prompt": negative_prompt or "",
             "nag_negative_prompt": nag_negative_prompt or "",
+            "routed_negative_prompt": routed_negative_prompt or "",
             "max_length": max_sequence_length,
         }
 
@@ -440,20 +464,25 @@ class LensMixin:
         from core.inference.prompt_embedding_cache import (
             conditioning_cache_key, generation_prompt_cache,
         )
-        from core.models.lens.lens_pipeline_ops import encode_prompt
+        from core.inference.negative_attention import routed_negative_prompt, routing_enabled
+        from core.models.lens.lens_pipeline_ops import encode_prompt, encode_routed_negative
 
         tokenizer = self.lens_components["tokenizer"]
         nag_enabled = bool(params.get("nag_enable", False)) \
             and float(params.get("nag_scale", 5.0)) > 1.0
         nag_prompt = params.get("_resolved_nag_prompt", params.get("nag_negative_prompt") or negative_prompt or "")
+        # Routing moves the Negative Prompt out of CFG's unconditional branch.
+        routed = routed_negative_prompt({**params, "negative_prompt": negative_prompt})
+        cfg_negative = "" if routing_enabled(params) else negative_prompt
         negpip_params = self._lens_negpip_params(
-            prompt, negative_prompt, nag_prompt if nag_enabled else "", max_sequence_length,
+            prompt, cfg_negative, nag_prompt if nag_enabled else "", max_sequence_length, routed,
         )
         cache_key = conditioning_cache_key(
             "lens", model_key, tokenizer, enc_device, dtype,
             int(getattr(self, "model_revision", 0)),
             prompt,
-            negative_prompt,
+            cfg_negative,
+            routed,
             nag_prompt if nag_enabled else None,
             nag_enabled,
             float(params.get("nag_scale", 5.0)) if nag_enabled else None,
@@ -475,7 +504,7 @@ class LensMixin:
                 "text_encoder", output_device, text_encoder_quantization,
             )
         encoder_features, encoder_mask = encode_prompt(
-            text_encoder, tokenizer, prompt, negative_prompt,
+            text_encoder, tokenizer, prompt, cfg_negative,
             device=enc_device, dtype=dtype, max_length=max_sequence_length,
             skip_emphasis=negpip_params is not None,
         )
@@ -484,7 +513,10 @@ class LensMixin:
             enc_device, dtype, max_sequence_length,
             skip_emphasis=negpip_params is not None,
         )
-        result = (encoder_features, encoder_mask, nag_params, negpip_params)
+        routed_features = None if routed is None else encode_routed_negative(
+            text_encoder, tokenizer, routed, device=enc_device, dtype=dtype, max_length=max_sequence_length,
+        )
+        result = (encoder_features, encoder_mask, nag_params, negpip_params, routed_features)
         generation_prompt_cache.put(self, cache_key, result)
         if cpu_text_encoding:
             result = generation_prompt_cache.get(self, cache_key, output_device)[0]
@@ -919,6 +951,7 @@ class LensMixin:
         latent_w = width // token_stride(vae)
 
         prepared_loras = self._lens_rewiring_preflight(params, height, width)
+        negative_attention_alpha = self._lens_negative_attention_preflight(params)
 
         cpu_text_encoding = params.get("cpu_text_encoding", False)
         enc_device = "cpu" if cpu_text_encoding else device
@@ -935,7 +968,7 @@ class LensMixin:
                 active_steps, params, prompt, negative_prompt, enc_device, device, dtype,
                 max_sequence_length, _kh_model_key, cpu_text_encoding, text_encoder_quantization,
             )
-            encoder_features, encoder_mask, nag_params, negpip_params = move_conditioning(
+            encoder_features, encoder_mask, nag_params, negpip_params, routed_negative = move_conditioning(
                 conditioning.values[0], device,
             )
 
@@ -985,6 +1018,8 @@ class LensMixin:
                     tokenizer=tokenizer,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
+                    negative_attention=None if negative_attention_alpha is None else dict(
+                        alpha=negative_attention_alpha, negative=routed_negative),
                 )
             finally:
                 # The outer finally restores too; this only narrows the window.
@@ -1089,6 +1124,7 @@ class LensMixin:
         latent_w = width // token_stride(vae)
 
         prepared_loras = self._lens_rewiring_preflight(params, height, width)
+        negative_attention_alpha = self._lens_negative_attention_preflight(params)
 
         cpu_text_encoding = params.get("cpu_text_encoding", False)
         enc_device = "cpu" if cpu_text_encoding else device
@@ -1107,7 +1143,7 @@ class LensMixin:
                 active_steps, params, prompt, negative_prompt, enc_device, device, dtype,
                 max_sequence_length, _kh_model_key, cpu_text_encoding, text_encoder_quantization,
             )
-            encoder_features, encoder_mask, nag_params, negpip_params = move_conditioning(
+            encoder_features, encoder_mask, nag_params, negpip_params, routed_negative = move_conditioning(
                 conditioning.values[0], device,
             )
 
@@ -1156,6 +1192,8 @@ class LensMixin:
                     tokenizer=tokenizer,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
+                    negative_attention=None if negative_attention_alpha is None else dict(
+                        alpha=negative_attention_alpha, negative=routed_negative),
                 )
             finally:
                 # The outer finally restores too; this only narrows the window.
@@ -1266,6 +1304,7 @@ class LensMixin:
             mask_image = mask_image.filter(ImageFilter.GaussianBlur(mask_blur))
 
         prepared_loras = self._lens_rewiring_preflight(params, height, width)
+        negative_attention_alpha = self._lens_negative_attention_preflight(params)
 
         cpu_text_encoding = params.get("cpu_text_encoding", False)
         enc_device = "cpu" if cpu_text_encoding else device
@@ -1284,7 +1323,7 @@ class LensMixin:
                 active_steps, params, prompt, negative_prompt, enc_device, device, dtype,
                 max_sequence_length, _kh_model_key, cpu_text_encoding, text_encoder_quantization,
             )
-            encoder_features, encoder_mask, nag_params, negpip_params = move_conditioning(
+            encoder_features, encoder_mask, nag_params, negpip_params, routed_negative = move_conditioning(
                 conditioning.values[0], device,
             )
 
@@ -1336,6 +1375,8 @@ class LensMixin:
                     tokenizer=tokenizer,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
+                    negative_attention=None if negative_attention_alpha is None else dict(
+                        alpha=negative_attention_alpha, negative=routed_negative),
                 )
             finally:
                 # The outer finally restores too; this only narrows the window.

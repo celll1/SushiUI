@@ -2,7 +2,7 @@
 
 Lens is a double-stream MM-DiT (`core.models.lens.vendor.transformer.LensTransformer2DModel`) with joint image+text attention, complex-valued 3-axis RoPE, and SwiGLU (`GateMLP`) feed-forwards. Two structural facts set it apart: (1) text conditioning is a **list of hidden states captured at four selected layers** of a GPT-OSS causal LM (`LensGptOssEncoder`), each RMSNorm'd separately and then concatenated on the feature axis before a single input projection — not one pooled or final-layer embedding; and (2) the DiT operates on a **flat token sequence** `(B, latent_h·latent_w, 128)` produced by a 2×2 patchify of a 32-channel FLUX.2 VAE latent, with the latent normalization carried by the VAE's own `BatchNorm` running statistics rather than a mean/std constant pair.
 
-Vendored code lives in `backend/core/models/lens/vendor/` (upstream `https://github.com/dxqb/Lens`, MIT — see `docs/legal/THIRD_PARTY_PROVENANCE.md`). The vendor package also ships a full diffusers pipeline and a prompt reasoner; **neither is on this repo's generation path** (see *Generation path*).
+Vendored code lives in `backend/core/models/lens/vendor/` (upstream `https://github.com/dxqb/Lens`, MIT — see `docs/legal/THIRD_PARTY_PROVENANCE.md`). The vendor package also ships a full diffusers pipeline and a prompt reasoner; **neither is on this repo's generation path** (see *Generation path*). Local modification for `negative_attention_routing`: `vendor/transformer.py` embeds text through `_embed_text` (upstream code, moved), and a forward armed with `_negative_attention` appends the routed negative text and routes block attention (`core.models.lens.negative_attention`); unarmed forwards are unchanged.
 
 ## Components
 

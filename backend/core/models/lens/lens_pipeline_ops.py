@@ -257,6 +257,16 @@ def encode_prompt(
 
 
 @torch.no_grad()
+def encode_routed_negative(text_encoder, tokenizer, negative_prompt: str, device, dtype,
+                           max_length: int = 512) -> List[torch.Tensor]:
+    """The routed negative encoded as ``encode_prompt`` encodes a CFG negative; ``[1, L, H]`` per layer."""
+    features, mask = _get_text_embeddings(text_encoder, tokenizer, [negative_prompt], max_length, device)
+    if mask.shape[1] == 0 or not bool(mask.all()):
+        raise ValueError("Lens negative attention routing needs an unpadded negative with text tokens")
+    return [feature.to(dtype=dtype) for feature in features]
+
+
+@torch.no_grad()
 def encode_nag_negative(
     text_encoder, tokenizer, nag_negative_prompt: str,
     device, dtype, max_length: int = 512,
@@ -523,7 +533,7 @@ def _lens_prompt_switch(transformer, features, mask, nag_params, tokenizer, negp
 
 
 def _lens_apply_conditioning(value, nag, modules, tokenizer):
-    features, mask, nag_params, negpip_params = value
+    features, mask, nag_params, negpip_params = value[:4]
     if nag is not None:
         from core.inference.nag_lens import build_nag_text_batch
         features, mask = build_nag_text_batch(features, mask, nag_params["nag_features"], nag_params["nag_mask"])
@@ -532,6 +542,53 @@ def _lens_apply_conditioning(value, nag, modules, tokenizer):
         for module in modules:
             module._negpip_weights = weights
     return features, mask
+
+
+def _lens_routed_text(model, negative_attention, negative, negpip_params, tokenizer, *, nag, style):
+    """Routing state for one conditioning, or None when routing is off or its negative is blank."""
+    if negative_attention is None or negative is None:
+        return None
+    from .negative_attention import RoutedText, validate
+    validate(model, nag=nag, style=style)
+    weights = None
+    if negpip_params is not None:
+        from core.inference.negpip_lens import build_lens_signed_weights
+        first = negative[0] if isinstance(negative, (list, tuple)) else negative
+        weights = build_lens_signed_weights(negpip_params["routed_negative_prompt"], tokenizer, first.shape[1],
+                                            first.device, first.dtype, negpip_params["max_length"])
+    return RoutedText(negative, negative_attention["alpha"], weights)
+
+
+def _lens_forward(transformer, real_transformer, routed, fbcaches, step, hidden_states, timestep,
+                  encoder_features, encoder_mask, img_shapes, exposure_noise):
+    """The ``[cond, uncond]`` CFG evaluation. A routed cond row carries extra text tokens and the
+    empty-prompt row must stay plain, so routing runs the pair as two forwards with separate FBCaches."""
+    from .vae_alignment import noise_kwargs
+
+    def forward(rows, fbcache):
+        if fbcache is not None:
+            real_transformer._fbcache = fbcache
+            real_transformer._fbcache_step = step
+        states, times, features, mask = hidden_states, timestep, encoder_features, encoder_mask
+        if rows is not None:
+            states, times, mask = states[rows], times[rows], mask[rows]
+            features = [f[rows] for f in features] if isinstance(features, (list, tuple)) else features[rows]
+        return transformer(
+            hidden_states=states,
+            encoder_hidden_states=features,
+            encoder_hidden_states_mask=mask,
+            timestep=times / 1000,
+            img_shapes=img_shapes,
+            **noise_kwargs(real_transformer, exposure_noise, batch_size=states.shape[0]),
+        )
+
+    if routed is None:
+        return forward(None, fbcaches[0])
+    # Every text key of the empty-prompt row is masked, so NegPip's row choice cannot reach it.
+    uncond = forward(slice(1, 2), fbcaches[0])
+    with routed.armed(real_transformer):
+        cond = forward(slice(0, 1), fbcaches[1])
+    return torch.cat((cond, uncond))
 
 
 def edit_start_step(steps, strength):
@@ -890,8 +947,12 @@ def denoise_loop(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     conditioning_schedule=None,
+    negative_attention: Optional[Dict[str, Any]] = None,
 ) -> torch.Tensor:
     """Flow-matching denoising loop for txt2img.
+
+    ``negative_attention``: ``{"alpha", "negative"}`` routes the negative through the positive
+    forward's attention; scheduled conditioning supplies the routed negative as its 5th item.
 
     ``style_refs``/``style_combine_mode`` (optional, multi-reference): a list
     of ``(StyleTransferConfig, ref_x0, ref_eps)`` triples, one per reference
@@ -936,17 +997,25 @@ def denoise_loop(
     spectrum = build_output_forecaster(spectrum_params or {}, len(scheduler.timesteps), "Lens")
     # FBCache: one instance for the batched-CFG forward. None when inactive/guarded.
     fbcache = _build_lens_fbcache(spectrum_params, spectrum, style_active=(style_active or style_multi_active))
+    fbcaches = (fbcache, None if negative_attention is None or fbcache is None else _build_lens_fbcache(
+        spectrum_params, spectrum, style_active=(style_active or style_multi_active)))
     real_transformer = _unwrap_transformer(transformer)
     if hasattr(real_transformer, "_fbcache"):
         real_transformer._fbcache = None
     try:
+        routing = dict(nag=_nag_wrapper is not None, style=style_active or style_multi_active)
+        routed = _lens_routed_text(real_transformer, negative_attention, (negative_attention or {}).get("negative"),
+                                   negpip_params, tokenizer, **routing)
         for i, t in enumerate(scheduler.timesteps):
             raise_if_cancelled()
-            if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
+            if conditioning is not None and conditioning.advance(i, spectrum, *fbcaches):
+                value = move_conditioning(conditioning.current, latents.device)
                 encoder_features, encoder_mask = _lens_apply_conditioning(
-                    move_conditioning(conditioning.current, latents.device),
-                    _nag_wrapper, _negpip_modules, tokenizer,
+                    value, _nag_wrapper, _negpip_modules, tokenizer,
                 )
+                if negative_attention is not None:
+                    routed = _lens_routed_text(real_transformer, negative_attention, value[4], value[3],
+                                               tokenizer, **routing)
             collect_cfg_metrics = callback_requests(
                 progress_callback, "wants_cfg_metrics", i, total_steps
             )
@@ -982,17 +1051,9 @@ def denoise_loop(
                 if spectrum is not None:
                     spectrum.record(i, noise_pred)
             else:
-                # FBCache: attach this step's cache to the real transformer (None -> forward unchanged).
-                if fbcache is not None:
-                    real_transformer._fbcache = fbcache
-                    real_transformer._fbcache_step = i
-                noise_out = transformer(
-                    hidden_states=hidden_states,
-                    encoder_hidden_states=encoder_features,
-                    encoder_hidden_states_mask=encoder_mask,
-                    timestep=timestep / 1000,
-                    img_shapes=img_shapes,
-                    **noise_kwargs(real_transformer, exposure_noise, batch_size=hidden_states.shape[0]),
+                noise_out = _lens_forward(
+                    transformer, real_transformer, routed, fbcaches, i, hidden_states, timestep,
+                    encoder_features, encoder_mask, img_shapes, exposure_noise,
                 )
 
                 cond, uncond = noise_out.chunk(2)
@@ -1021,7 +1082,8 @@ def denoise_loop(
         if hasattr(real_transformer, "_style_ctx"):
             real_transformer._style_ctx = None
 
-        _cleanup_lens_fbcache(real_transformer, fbcache)
+        for cache in fbcaches:
+            _cleanup_lens_fbcache(real_transformer, cache)
         if _negpip_modules is not None:
             from core.inference.negpip_lens import restore_negpip
             restore_negpip(_negpip_modules)
@@ -1052,18 +1114,19 @@ def denoise_loop_img2img(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     conditioning_schedule=None,
+    negative_attention: Optional[Dict[str, Any]] = None,
 ) -> torch.Tensor:
     """SDEdit-style img2img on flow-matching schedule.
 
-    ``style_refs``/``style_combine_mode`` (optional, multi-reference): see
-    ``denoise_loop``'s docstring; only consulted when ``style_refs`` has 2+
-    entries."""
+    ``style_refs``/``style_combine_mode`` (optional, multi-reference) and
+    ``negative_attention``: see ``denoise_loop``'s docstring; ``style_refs`` is
+    only consulted when it has 2+ entries."""
     seq_len = latent_h * latent_w
     mu = compute_empirical_mu(seq_len, num_inference_steps)
     sigmas = np.linspace(1.0, 1.0 / num_inference_steps, num_inference_steps)
     scheduler.set_timesteps(sigmas=sigmas, device=init_latents.device, mu=mu)
 
-    from .vae_alignment import noise_kwargs, validate_scheduler
+    from .vae_alignment import validate_scheduler
     validate_scheduler(_unwrap_transformer(transformer), scheduler)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     style_multi_active = style_refs is not None and len(style_refs) > 1
@@ -1095,17 +1158,25 @@ def denoise_loop_img2img(
     spectrum = build_output_forecaster(spectrum_params or {}, len(timesteps_to_use), "Lens")
     # FBCache: one instance for the batched-CFG forward. None when inactive/guarded.
     fbcache = _build_lens_fbcache(spectrum_params, spectrum, style_active=(style_active or style_multi_active))
+    fbcaches = (fbcache, None if negative_attention is None or fbcache is None else _build_lens_fbcache(
+        spectrum_params, spectrum, style_active=(style_active or style_multi_active)))
     real_transformer = _unwrap_transformer(transformer)
     if hasattr(real_transformer, "_fbcache"):
         real_transformer._fbcache = None
     try:
+        routing = dict(nag=_nag_wrapper is not None, style=style_active or style_multi_active)
+        routed = _lens_routed_text(real_transformer, negative_attention, (negative_attention or {}).get("negative"),
+                                   negpip_params, tokenizer, **routing)
         for i, t in enumerate(timesteps_to_use):
             raise_if_cancelled()
-            if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
+            if conditioning is not None and conditioning.advance(i, spectrum, *fbcaches):
+                value = move_conditioning(conditioning.current, latents.device)
                 encoder_features, encoder_mask = _lens_apply_conditioning(
-                    move_conditioning(conditioning.current, latents.device),
-                    _nag_wrapper, _negpip_modules, tokenizer,
+                    value, _nag_wrapper, _negpip_modules, tokenizer,
                 )
+                if negative_attention is not None:
+                    routed = _lens_routed_text(real_transformer, negative_attention, value[4], value[3],
+                                               tokenizer, **routing)
             collect_cfg_metrics = callback_requests(
                 progress_callback, "wants_cfg_metrics", i, total_steps
             )
@@ -1141,17 +1212,9 @@ def denoise_loop_img2img(
                 if spectrum is not None:
                     spectrum.record(i, noise_pred)
             else:
-                # FBCache: attach this step's cache to the real transformer (None -> forward unchanged).
-                if fbcache is not None:
-                    real_transformer._fbcache = fbcache
-                    real_transformer._fbcache_step = i
-                noise_out = transformer(
-                    hidden_states=hidden_states,
-                    encoder_hidden_states=encoder_features,
-                    encoder_hidden_states_mask=encoder_mask,
-                    timestep=timestep / 1000,
-                    img_shapes=img_shapes,
-                    **noise_kwargs(real_transformer, exposure_noise, batch_size=hidden_states.shape[0]),
+                noise_out = _lens_forward(
+                    transformer, real_transformer, routed, fbcaches, i, hidden_states, timestep,
+                    encoder_features, encoder_mask, img_shapes, exposure_noise,
                 )
 
                 cond, uncond = noise_out.chunk(2)
@@ -1179,7 +1242,8 @@ def denoise_loop_img2img(
         if hasattr(real_transformer, "_style_ctx"):
             real_transformer._style_ctx = None
 
-        _cleanup_lens_fbcache(real_transformer, fbcache)
+        for cache in fbcaches:
+            _cleanup_lens_fbcache(real_transformer, cache)
         if _negpip_modules is not None:
             from core.inference.negpip_lens import restore_negpip
             restore_negpip(_negpip_modules)
@@ -1211,21 +1275,22 @@ def denoise_loop_inpaint(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     conditioning_schedule=None,
+    negative_attention: Optional[Dict[str, Any]] = None,
 ) -> torch.Tensor:
     """Repaint-style inpaint on flow-matching schedule.
 
     mask_latent: float tensor (1, latent_h * latent_w, 1)  — 1.0 = inpaint, 0.0 = keep.
 
-    ``style_refs``/``style_combine_mode`` (optional, multi-reference): see
-    ``denoise_loop``'s docstring; only consulted when ``style_refs`` has 2+
-    entries.
+    ``style_refs``/``style_combine_mode`` (optional, multi-reference) and
+    ``negative_attention``: see ``denoise_loop``'s docstring; ``style_refs`` is
+    only consulted when it has 2+ entries.
     """
     seq_len = latent_h * latent_w
     mu = compute_empirical_mu(seq_len, num_inference_steps)
     sigmas = np.linspace(1.0, 1.0 / num_inference_steps, num_inference_steps)
     scheduler.set_timesteps(sigmas=sigmas, device=init_latents.device, mu=mu)
 
-    from .vae_alignment import noise_kwargs, validate_scheduler
+    from .vae_alignment import validate_scheduler
     validate_scheduler(_unwrap_transformer(transformer), scheduler)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     style_multi_active = style_refs is not None and len(style_refs) > 1
@@ -1261,17 +1326,25 @@ def denoise_loop_inpaint(
     spectrum = build_output_forecaster(spectrum_params or {}, len(timesteps_to_use), "Lens")
     # FBCache: one instance for the batched-CFG forward. None when inactive/guarded.
     fbcache = _build_lens_fbcache(spectrum_params, spectrum, style_active=(style_active or style_multi_active))
+    fbcaches = (fbcache, None if negative_attention is None or fbcache is None else _build_lens_fbcache(
+        spectrum_params, spectrum, style_active=(style_active or style_multi_active)))
     real_transformer = _unwrap_transformer(transformer)
     if hasattr(real_transformer, "_fbcache"):
         real_transformer._fbcache = None
     try:
+        routing = dict(nag=_nag_wrapper is not None, style=style_active or style_multi_active)
+        routed = _lens_routed_text(real_transformer, negative_attention, (negative_attention or {}).get("negative"),
+                                   negpip_params, tokenizer, **routing)
         for i, t in enumerate(timesteps_to_use):
             raise_if_cancelled()
-            if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
+            if conditioning is not None and conditioning.advance(i, spectrum, *fbcaches):
+                value = move_conditioning(conditioning.current, latents.device)
                 encoder_features, encoder_mask = _lens_apply_conditioning(
-                    move_conditioning(conditioning.current, latents.device),
-                    _nag_wrapper, _negpip_modules, tokenizer,
+                    value, _nag_wrapper, _negpip_modules, tokenizer,
                 )
+                if negative_attention is not None:
+                    routed = _lens_routed_text(real_transformer, negative_attention, value[4], value[3],
+                                               tokenizer, **routing)
             collect_cfg_metrics = callback_requests(
                 progress_callback, "wants_cfg_metrics", i, total_steps
             )
@@ -1307,17 +1380,9 @@ def denoise_loop_inpaint(
                 if spectrum is not None:
                     spectrum.record(i, noise_pred)
             else:
-                # FBCache: attach this step's cache to the real transformer (None -> forward unchanged).
-                if fbcache is not None:
-                    real_transformer._fbcache = fbcache
-                    real_transformer._fbcache_step = i
-                noise_out = transformer(
-                    hidden_states=hidden_states,
-                    encoder_hidden_states=encoder_features,
-                    encoder_hidden_states_mask=encoder_mask,
-                    timestep=timestep / 1000,
-                    img_shapes=img_shapes,
-                    **noise_kwargs(real_transformer, exposure_noise, batch_size=hidden_states.shape[0]),
+                noise_out = _lens_forward(
+                    transformer, real_transformer, routed, fbcaches, i, hidden_states, timestep,
+                    encoder_features, encoder_mask, img_shapes, exposure_noise,
                 )
 
                 cond, uncond = noise_out.chunk(2)
@@ -1353,7 +1418,8 @@ def denoise_loop_inpaint(
         if hasattr(real_transformer, "_style_ctx"):
             real_transformer._style_ctx = None
 
-        _cleanup_lens_fbcache(real_transformer, fbcache)
+        for cache in fbcaches:
+            _cleanup_lens_fbcache(real_transformer, cache)
         if _negpip_modules is not None:
             from core.inference.negpip_lens import restore_negpip
             restore_negpip(_negpip_modules)

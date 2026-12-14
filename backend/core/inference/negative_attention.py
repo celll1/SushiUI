@@ -77,10 +77,11 @@ def null_centered_subtract(z_pos: torch.Tensor, z_neg: torch.Tensor, z_null: tor
 
 def joint_routed_output(query, image_key, image_value, contexts, routing):
     """Routed output (query dtype) of BSHD ``query`` over ``[context keys ; image keys]``
-    for ``contexts`` = (positive, negative, null), each ``(key, value, key_valid)``."""
+    for ``contexts`` = (positive, negative, null), each ``(key, value, key_valid)``, or None
+    for a context without keys (its output is the image part)."""
     from core.attention.lse import attention_with_lse, merge_attention
     image = attention_with_lse(query, image_key, image_value)
-    parts = [attention_with_lse(query, key, value, key_valid) for key, value, key_valid in contexts]
+    parts = [image if context is None else attention_with_lse(query, *context) for context in contexts]
     global _FUSED_FAILED
     if query.is_cuda and not _FUSED_FAILED:
         try:
@@ -89,7 +90,8 @@ def joint_routed_output(query, image_key, image_value, contexts, routing):
         except Exception as error:  # Triton import, compile or launch; the reference math below is equivalent.
             _FUSED_FAILED = True
             print(f"[NegativeAttention] fused kernel unavailable, using PyTorch merge: {error}")
-    z_pos, z_neg, z_null = (merge_attention((image, part))[0] for part in parts)
+    z_pos, z_neg, z_null = (image[0].float() if part is image else merge_attention((image, part))[0]
+                            for part in parts)
     return routing.subtract(z_pos, z_neg, z_null, feature_dims=(-2, -1)).to(query.dtype)
 
 

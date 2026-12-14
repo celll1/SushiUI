@@ -65,6 +65,7 @@ scale 2 is still bounded.
 | Krea 2 | Packed text stream with routed main-block attention (`core/models/krea2/negative_attention.py`; see below). |
 | Ideogram 4 | Packed text stream in the conditional transformer with attention processors swapped for one forward (`core/models/ideogram4/negative_attention.py`; see below). |
 | FLUX.2 | Packed text stream with routed dual- and single-stream attention processors (`core/inference/negative_attention_flux2.py`; see below). |
+| Lens | Packed `[positive ; negative]` text stream with routed joint attention; the empty prompt has no tokens (`core/models/lens/negative_attention.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -72,7 +73,7 @@ Every other architecture declares the feature unsupported in
 - the parameters are pruned, and
 - the request gets an `unsupported_param` warning.
 
-The other joint-attention DiTs (Z-Image, Lens, MiniT2I)
+The other joint-attention DiTs (Z-Image, MiniT2I)
 update text tokens inside every block. There, the negative and empty contexts
 would also have to carry their own text streams through every block. That is
 not implemented.
@@ -246,6 +247,29 @@ depend on the text.
 Refused with routing on FLUX.2: NAG, style transfer and residual U-Net
 topologies. The inference-only guard checks grad mode, since the single-file
 loader leaves the transformer in train mode.
+
+## Empty prompt without tokens (Lens)
+
+Lens's joint attention is `[image ; text]` and updates text in every block. Its
+text RoPE starts at an offset set by the image shape alone. Its CFG empty
+prompt is a fully masked text, so the image queries of the empty-prompt forward
+attend the image keys alone.
+
+- A routed positive forward appends the negative text, `[image ; positive ;
+  negative]`. The negative goes through `_embed_text`, the text modulation and
+  MLP of each block, and text RoPE restarted from the offset, so it keeps its own
+  forward's positions. The positive keeps its padding mask.
+- The empty prompt carries no tokens: its attention output is the image-key
+  part alone, which `joint_routed_output` takes as a context without keys.
+- Each text's queries attend `[image ; own text]` with the plain forward's
+  additive mask, through the selected backend.
+- Lens always runs two CFG rows, even at `cfg_scale` 1. With routing, the
+  empty-prompt row runs plain and the positive row routed, as two forwards,
+  each with its own FBCache.
+- Signed NegPip weights scale V: the positive row's, then the negative's own.
+
+Refused with routing on Lens: NAG, style transfer and residual U-Net
+topologies.
 
 ## Encoding
 

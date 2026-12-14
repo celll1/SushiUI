@@ -132,6 +132,8 @@ class LensJointAttention(nn.Module):
     # ``_style_ctx``/``block_idx`` class-attr pattern.
     _style_ctx = None
     block_idx = None
+    # SushiUI negative attention routing (core.models.lens.negative_attention), armed per forward.
+    _negative_attention = None
 
     def __init__(self, query_dim, added_kv_proj_dim, dim_head=64, heads=8, out_dim=None, eps=1e-5):
         super().__init__()
@@ -155,6 +157,7 @@ class LensJointAttention(nn.Module):
         txt_qkv = self.txt_qkv(encoder_hidden_states).view(bsz, seq_txt, 3, self.heads, self.dim_head)
         img_q, img_k, img_v = img_qkv.unbind(dim=2)
         txt_q, txt_k, txt_v = txt_qkv.unbind(dim=2)
+        routed = self._negative_attention
         # NegPip (negative-emphasis prompting) branch — OFF by default, installed only
         # by core.inference.negpip_lens.install_negpip when the prompt has a negative
         # emphasis weight. It scales the TEXT value (txt_v) per-token by a signed weight
@@ -163,7 +166,8 @@ class LensJointAttention(nn.Module):
         # RoPE'd, so scaling it here (pre-transpose) is the correct interception point.
         if getattr(self, "_negpip_enabled", False) and self._negpip_weights is not None:
             from core.inference.negpip_lens import scale_text_value
-            txt_v = scale_text_value(txt_v, self._negpip_weights)
+            weights = self._negpip_weights if routed is None else routed.text_weights(self._negpip_weights)
+            txt_v = scale_text_value(txt_v, weights)
         img_q = self.norm_q(img_q)
         img_k = self.norm_k(img_k)
         txt_q = self.norm_added_q(txt_q)
@@ -180,6 +184,9 @@ class LensJointAttention(nn.Module):
             txt_freqs = txt_freqs[:seq_txt]
             txt_q = apply_rotary_emb_lens(txt_q, txt_freqs)
             txt_k = apply_rotary_emb_lens(txt_k, txt_freqs)
+        if routed is not None:
+            img_hs, txt_hs = routed.attend(self, img_q, img_k, img_v, txt_q, txt_k, txt_v)
+            return self.to_out[1](self.to_out[0](img_hs)), self.to_add_out(txt_hs)
 
         # Training-free reference-style KV injection (StyleAligned/VSP-style) --
         # OFF by default (_style_ctx is None -> byte-identical, including the
@@ -413,6 +420,9 @@ class LensTransformer2DModel(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrig
     _repa_tap_depth = None
     _repa_tap_out = None
 
+    # SushiUI negative attention routing: when armed, the positive text is packed with the routed negative.
+    _negative_attention = None
+
     def _stamp_style_context(self) -> None:
         """Propagate ``self._style_ctx`` (and each block's static index) onto every
         ``transformer_blocks[i].attn`` module. Cheap no-op assignment loop when
@@ -502,14 +512,14 @@ class LensTransformer2DModel(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrig
         hidden_states = self.img_in(hidden_states)
         timestep = timestep.to(hidden_states.dtype)
         self._stamp_style_context()
-        if self.multi_layer_encoder_feature:
-            normed = [self.txt_norm[i](encoder_hidden_states[i]) for i in range(len(self.selected_layer_index))]
-            encoder_hidden_states = torch.cat(normed, dim=-1)
-        else:
-            encoder_hidden_states = self.txt_norm(encoder_hidden_states)
-        encoder_hidden_states = self.txt_in(encoder_hidden_states)
+        encoder_hidden_states = self._embed_text(encoder_hidden_states)
         temb = self.time_text_embed(timestep, hidden_states)
-        image_rotary_emb = self.pos_embed(img_shapes, [text_seq_len], device=hidden_states.device)
+        routed = self._negative_attention
+        if routed is None:
+            image_rotary_emb = self.pos_embed(img_shapes, [text_seq_len], device=hidden_states.device)
+        else:
+            encoder_hidden_states, image_rotary_emb = routed.pack(
+                self, encoder_hidden_states, encoder_hidden_states_mask, img_shapes)
         # Optional block-swap offloader (set by pipeline lens.py for VRAM optimization):
         # streams each block's weights between CPU and GPU around its forward.
         offloader = getattr(self, "_block_offloader", None)
@@ -568,6 +578,14 @@ class LensTransformer2DModel(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrig
                     offloader.submit_move_blocks_forward(block_idx)
         hidden_states = self.norm_out(hidden_states, temb)
         return self.proj_out(hidden_states)
+
+    def _embed_text(self, encoder_hidden_states):
+        if self.multi_layer_encoder_feature:
+            normed = [self.txt_norm[i](encoder_hidden_states[i]) for i in range(len(self.selected_layer_index))]
+            encoder_hidden_states = torch.cat(normed, dim=-1)
+        else:
+            encoder_hidden_states = self.txt_norm(encoder_hidden_states)
+        return self.txt_in(encoder_hidden_states)
 
     def enable_gradient_checkpointing(self, cpu_offload: bool = False,
                                       async_offload: bool = False) -> None:

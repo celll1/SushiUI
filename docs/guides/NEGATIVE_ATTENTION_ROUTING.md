@@ -66,6 +66,7 @@ scale 2 is still bounded.
 | Ideogram 4 | Packed text stream in the conditional transformer with attention processors swapped for one forward (`core/models/ideogram4/negative_attention.py`; see below). |
 | FLUX.2 | Packed text stream with routed dual- and single-stream attention processors (`core/inference/negative_attention_flux2.py`; see below). |
 | Lens | Packed `[positive ; negative]` text stream with routed joint attention; the empty prompt has no tokens (`core/models/lens/negative_attention.py`; see below). |
+| Z-Image | Packed unified rows with routed main-layer attention and per-caption frame re-rotation (`core/models/zimage_negative_attention.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -73,8 +74,8 @@ Every other architecture declares the feature unsupported in
 - the parameters are pruned, and
 - the request gets an `unsupported_param` warning.
 
-The other joint-attention DiTs (Z-Image, MiniT2I)
-update text tokens inside every block. There, the negative and empty contexts
+The other joint-attention DiT (MiniT2I)
+updates text tokens inside every block. There, the negative and empty contexts
 would also have to carry their own text streams through every block. That is
 not implemented.
 
@@ -271,6 +272,35 @@ attend the image keys alone.
 Refused with routing on Lens: NAG, style transfer and residual U-Net
 topologies.
 
+## Caption-dependent image frame (Z-Image)
+
+Z-Image refines the image (noise refiner) and the caption (context refiner) on
+their own, then runs unified `[image ; caption]` rows through the main layers.
+Caption tokens, including their padding to a multiple of 32, take frames 1..L.
+Real image tokens take frame L+1 and image padding tokens frame 0, so the image
+frame depends on the caption length.
+
+- A routed row packs `[image ; positive ; negative ; empty]`. Each caption is
+  padded and refined on its own. In the packed row the image sits at frame P+1,
+  where P is the positive length.
+- For each pair between caption j and the real image tokens, the key read
+  across is re-rotated on the frame axis by ±(P − L_j) from its pre-RoPE value,
+  so every caption–image distance equals that caption's own forward. Pairs with
+  image padding tokens keep frame 0, so the image queries take the log-sum-exp
+  split twice (real and padding image keys).
+- The image queries are shared, so image-to-image distances follow the
+  positive row for all three contexts. With image padding, the real-to-padding
+  distances of the negative and empty contexts differ from their own forwards.
+- Each text's queries attend `[own text ; real image ; image padding]` through
+  the selected backend.
+- A CFG pair runs as two forwards: the empty-prompt row plain, the positive row
+  routed. FBCache keeps a second bank for the routed row.
+- The image-query path bypasses the selected `attention_type`.
+
+Refused with routing on Z-Image: NAG, style transfer, SLA attention and
+residual U-Net topologies. A topology introduced by a LoRA is refused after the
+LoRA is loaded.
+
 ## Encoding
 
 **Anima** (`pipeline_backends/anima.py`):
@@ -313,6 +343,14 @@ topologies.
   on the grid, and are cached under their own key.
 - Prompt schedules encode each segment's negative; a segment with a blank
   negative runs plain.
+
+**Z-Image** (`pipeline_backends/zimage.py`):
+
+- Each prompt-schedule segment encodes its negative with the positive prompt's
+  template, and the prompt cache key includes it.
+- With CFG on, the CFG empty-prompt encoding is also the null context. CFG off
+  encodes `""` on its own.
+- List prompts are refused with routing.
 
 **FLUX.2** (`pipeline_backends/flux2.py::_flux2_encode_schedule`):
 

@@ -498,15 +498,29 @@ class ZImageMixin:
         finally:
             self._zimage_cleanup(**options)
 
+    def _zimage_negative_attention_preflight(self, params):
+        from core.inference.negative_attention import routed_negative_prompt
+        if routed_negative_prompt(params) is None:
+            return
+        from api.error_handlers import ValidationError
+        from core.models.zimage_negative_attention import conflicts
+        found = conflicts(params, (self.zimage_components or {}).get("transformer"),
+                          params.get("attention_type", settings.attention_type))
+        if found:
+            raise ValidationError("Z-Image negative attention routing cannot be combined with " + ", ".join(found))
+
     def _zimage_rewiring_metadata(self, params, transformer, height, width):
         from api.error_handlers import ValidationError
         from core.inference.fbcache import fbcache_active
+        from core.inference.negative_attention import routed_negative_prompt
         from core.prompts.prompt_parser import prompt_has_negative_weight
         from core.rewiring.spec import digest, preview_plan
         topology = getattr(transformer, "_residual_unet_spec", None)
         if topology is None:
             params.pop("dit_rewiring_actual", None)
             return
+        if routed_negative_prompt(params) is not None:
+            raise ValidationError("Z-Image negative attention routing cannot be combined with residual U-Net topology")
         if params.get("style_transfer") or params.get("style_transfers"):
             raise ValidationError("Z-Image residual U-Net generation does not support style injection")
         if fbcache_active(params):
@@ -666,6 +680,7 @@ class ZImageMixin:
         """
         if not self.zimage_components:
             raise RuntimeError("Z-Image components not loaded. Please load a Z-Image model first.")
+        self._zimage_negative_attention_preflight(params)
 
         print("[Z-Image] Starting txt2img generation")
 
@@ -1003,6 +1018,7 @@ class ZImageMixin:
         """
         if not self.zimage_components:
             raise RuntimeError("Z-Image components not loaded. Please load a Z-Image model first.")
+        self._zimage_negative_attention_preflight(params)
 
         print("[Z-Image] Starting img2img generation")
 
@@ -1382,6 +1398,7 @@ class ZImageMixin:
         Returns:
             (generated_image, seed)
         """
+        self._zimage_negative_attention_preflight(params)
         from core.keep_hot import (
             invalidate_if_model_changed, is_resident, mark_resident, clear_resident,
             discard_resident, should_keep_resident, compute_model_key,
@@ -1745,14 +1762,17 @@ class ZImageMixin:
         guidance_scale, max_length, quantization, model_key, keep_encoder,
     ):
         from core.inference.cancellation import raise_if_cancelled
+        from core.inference.negative_attention import routing_enabled
 
         nag = (params.get("nag_negative_prompt") or "") if params.get("nag_enable") else ""
         if not isinstance(prompt, str) or (negative_prompt and not isinstance(negative_prompt, str)):
+            if routing_enabled(params):
+                raise ValueError("Z-Image negative attention routing requires a single prompt and negative prompt")
             result = self._zimage_encode_conditioning(
                 text_encoder, tokenizer, params, prompt, negative_prompt,
                 guidance_scale, max_length, quantization, model_key, keep_encoder,
             )
-            return None, result
+            return None, (*result[:4], *result[5:])
         schedule = build_prompt_schedule(steps, prompt, negative_prompt or "", nag)
         kept = keep_encoder
 
@@ -1760,12 +1780,19 @@ class ZImageMixin:
             nonlocal text_encoder, kept
             raise_if_cancelled()
             local_params = {**params, "nag_negative_prompt": texts.nag_negative}
-            pos, neg, cfg, nag_embeds, text_encoder, kept = self._zimage_encode_conditioning(
+            pos, neg, cfg, nag_embeds, routed, text_encoder, kept = self._zimage_encode_conditioning(
                 text_encoder, tokenizer, local_params, texts.positive, texts.negative,
                 guidance_scale, max_length, quantization, model_key, keep_encoder,
             )
-            rows = self._zimage_negpip_rows(tokenizer, texts, pos, neg, nag_embeds)
-            return pos, neg, cfg, nag_embeds, rows
+            if not routing_enabled(params):
+                return pos, neg, cfg, nag_embeds, self._zimage_negpip_rows(tokenizer, texts, pos, neg, nag_embeds)
+            # The CFG negative group encodes ""; the routed negative carries its own NegPip weights.
+            rows = self._zimage_negpip_rows(
+                tokenizer, (*texts._replace(negative=""), texts.negative if routed else ""),
+                pos, neg, nag_embeds, routed[0] if routed else None)
+            if routed is not None:
+                routed = (*routed, rows[3] if rows else None)
+            return pos, neg, cfg, nag_embeds, rows[:3] if rows else None, routed
 
         encoded = encode_conditioning_schedule(schedule, encode)
         first = move_conditioning(encoded.values[0], self.device)
@@ -1788,10 +1815,15 @@ class ZImageMixin:
         guidance_scale, max_sequence_length, text_encoder_quantization,
         model_key, keep_text_encoder,
     ):
-        """Own Z-Image CFG/NAG encoding and text-encoder residency."""
+        """Own Z-Image CFG/NAG encoding and text-encoder residency.
+
+        Returns ``(positive, cfg_negative, do_cfg, nag, routed, text_encoder, kept)``;
+        ``routed`` is ``(negative, empty)`` row lists when negative attention routing applies.
+        """
         from core.inference.prompt_embedding_cache import (
             conditioning_cache_key, generation_prompt_cache,
         )
+        from core.inference.negative_attention import routed_negative_prompt, routing_enabled
         from core.keep_hot import discard_resident, is_resident
         from core.inference.custom_sampling import cfg_schedule_peak
         from core.vram_optimization import (
@@ -1799,6 +1831,13 @@ class ZImageMixin:
             move_zimage_text_encoder_to_gpu,
         )
 
+        routed_text = None
+        if routing_enabled(params):
+            if not isinstance(prompt, str) or not isinstance(negative_prompt, (str, type(None))):
+                raise ValueError("Z-Image negative attention routing requires a single prompt and negative prompt")
+            routed_text = routed_negative_prompt({**params, "negative_prompt": negative_prompt or ""})
+            # The Negative Prompt leaves CFG's unconditional branch, which encodes "".
+            negative_prompt = None
         prompt_key = (prompt,) if isinstance(prompt, str) else tuple(prompt)
         branch_scale = cfg_schedule_peak(
             guidance_scale,
@@ -1828,7 +1867,7 @@ class ZImageMixin:
         nag_prompt = (params.get("nag_negative_prompt", "") or "") if nag_active else None
         from core.prompts.prompt_parser import prompt_has_negative_weight
         use_negpip = any(prompt_has_negative_weight(text) for text in
-                         (*prompt_key, *(negative_key or ()), nag_prompt or ""))
+                         (*prompt_key, *(negative_key or ()), nag_prompt or "", routed_text or ""))
         # Runtime quantization restores the CPU source before every request, so its
         # transient GPU copy cannot truthfully satisfy cross-request residency.
         keep_text_encoder = (
@@ -1840,7 +1879,7 @@ class ZImageMixin:
             next(text_encoder.parameters()).dtype,
             prompt_key, negative_key, do_cfg, nag_prompt, use_negpip,
             max_sequence_length, text_encoder_quantization,
-            getattr(tokenizer, "chat_template", None),
+            getattr(tokenizer, "chat_template", None), routed_text,
         )
         cached, cache_hit = generation_prompt_cache.get(text_encoder, cache_key, self.device)
         was_resident = is_resident(self, "text_encoder", model_key)
@@ -1866,7 +1905,16 @@ class ZImageMixin:
             text_encoder, tokenizer, params, prompt, max_sequence_length,
             text_encoder_quantization, skip_emphasis=use_negpip,
         )
-        result = (prompt_embeds, negative_embeds, do_cfg, nag_embeds)
+        routed = None
+        if routed_text is not None:
+            def encode_rows(text):
+                return self._zimage_encode_single(
+                    text_encoder, tokenizer, [text] * len(prompt_embeds), max_sequence_length,
+                    self._zimage_has_fp8_weights(text_encoder, text_encoder_quantization),
+                    next(text_encoder.parameters()).device, skip_emphasis=use_negpip,
+                )
+            routed = (encode_rows(routed_text), negative_embeds if do_cfg else encode_rows(""))
+        result = (prompt_embeds, negative_embeds, do_cfg, nag_embeds, routed)
         generation_prompt_cache.put(cache_owner, cache_key, result)
         if not keep_text_encoder:
             move_zimage_text_encoder_to_cpu(text_encoder)
@@ -2285,6 +2333,58 @@ class ZImageMixin:
 
         return -noise_pred.squeeze(2)
 
+    @staticmethod
+    def _zimage_routing_state(value, params, device):
+        """``RoutedCaptions`` for one conditioning segment (its 6th item), or None."""
+        routed = value[5] if len(value) > 5 else None
+        if routed is None:
+            return None
+        from core.inference.negative_attention import routing_alpha
+        from core.models.zimage_negative_attention import RoutedCaptions
+        negative, null, weights = move_conditioning(routed, device)
+        return RoutedCaptions(negative, null, routing_alpha(params), weights)
+
+    def _zimage_routed_step(self, transformer, routed, latents, timestep, captions, uncond_captions,
+                            apply_cfg, guidance_scale, has_fp8_weights, exposure_noise,
+                            negpip_rows, banks, step):
+        """One step with negative attention routing: the CFG pair runs as two forwards
+        (empty-prompt row plain, positive row routed), each with its own FBCache bank.
+        Returns the signed noise_pred, as the batched path does."""
+        from contextlib import nullcontext
+        from core.models.zimage_transformer import ZImageAttention
+        from core.models.zimage_vae_alignment import noise_kwargs
+
+        dtype = torch.bfloat16 if has_fp8_weights else next(transformer.parameters()).dtype
+        attached = getattr(transformer, "_fbcache", None)
+
+        def forward(text, weight_rows, bank, armed):
+            x_list = list(latents.to(dtype).unsqueeze(2).unbind(dim=0))
+            if negpip_rows is not None:
+                transformer._negpip_request = {"weight_rows": weight_rows or [None] * len(text)}
+            transformer._fbcache = bank
+            if bank is not None:
+                transformer._fbcache_step = step
+            autocast = (torch.autocast(device_type='cuda', dtype=torch.bfloat16)
+                        if has_fp8_weights else nullcontext())
+            try:
+                with torch.no_grad(), autocast, armed:
+                    out = transformer(x_list, timestep, text,
+                                      **noise_kwargs(transformer, exposure_noise, len(x_list)))[0]
+            finally:
+                if negpip_rows is not None:
+                    transformer._negpip_request = None
+                    ZImageAttention._negpip_ctx = None
+                transformer._fbcache = attached
+            return torch.stack([o.float() for o in out], dim=0)
+
+        rows, uncond_rows = negpip_rows or (None, None)
+        cond = forward(captions, rows, banks[1],
+                       routed.armed(transformer) if routed is not None else nullcontext())
+        if not apply_cfg:
+            return -cond.squeeze(2)
+        uncond = forward(uncond_captions, uncond_rows, banks[0], nullcontext())
+        return -(uncond + guidance_scale * (cond - uncond)).squeeze(2)
+
     def _zimage_denoising_loop(
         self, transformer, scheduler, prompt_embeds_list, negative_prompt_embeds_list,
         height, width, num_inference_steps, guidance_scale, do_classifier_free_guidance,
@@ -2476,6 +2576,20 @@ class ZImageMixin:
         if hasattr(transformer, "_negpip_request"):
             transformer._negpip_request = None
 
+        # Negative attention routing: a routed row carries extra caption tokens, so every
+        # step runs the CFG pair as two forwards, each with its own FBCache bank.
+        routing_on = conditioning is not None and any(
+            len(value) > 5 and value[5] is not None for value in conditioning_schedule.values)
+        routed = routed_fbcache = None
+        if routing_on:
+            if nag_on:
+                raise ValueError("Z-Image negative attention routing cannot be combined with NAG")
+            if style_active:
+                raise ValueError("Z-Image negative attention routing cannot be combined with style transfer")
+            routed = self._zimage_routing_state(conditioning.current, nag_params, device)
+            if fbcache is not None:
+                routed_fbcache = build_fbcache(spectrum_params, label="Z-Image routed")
+
         # Attach the FBCache to the transformer for the whole loop (None -> forward unchanged).
         if fbcache is not None:
             transformer._fbcache = fbcache
@@ -2497,10 +2611,13 @@ class ZImageMixin:
                 print(f"[Z-Image] Step {i+1}/{len(timesteps)} | t={t_scalar:.2f} | Skipping last step (flow matching termination)")
                 continue
 
-            if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
+            if conditioning is not None and conditioning.advance(i, spectrum, fbcache, routed_fbcache):
+                current = move_conditioning(conditioning.current, device)
                 (prompt_embeds_list, negative_prompt_embeds_list, _,
-                 nag_negative_embeds_list, rows) = move_conditioning(conditioning.current, device)
+                 nag_negative_embeds_list, rows) = current[:5]
                 negpip_pos_rows, negpip_neg_rows, negpip_nag_rows = rows or (None, None, None)
+                if routing_on:
+                    routed = self._zimage_routing_state(current, nag_params, device)
 
             normalized_step = int((i / len(timesteps)) * num_inference_steps)
 
@@ -2572,6 +2689,14 @@ class ZImageMixin:
                     spectrum.record(i, noise_pred)
             elif spectrum_skip:
                 noise_pred = spectrum.forecast(i)
+            elif routing_on:
+                noise_pred = self._zimage_routed_step(
+                    transformer, routed, latents, timestep, prompt_embeds_list, negative_prompt_embeds_list,
+                    apply_cfg, current_guidance_scale, has_fp8_weights, exposure_noise,
+                    (negpip_pos_rows, negpip_neg_rows) if negpip_on else None, (fbcache, routed_fbcache), i,
+                )
+                if spectrum is not None:
+                    spectrum.record(i, noise_pred)
             else:
                 if has_fp8_weights:
                     # FP8 quantized: use BF16 input (autocast will handle conversion)

@@ -101,6 +101,9 @@ class ZImageAttention(nn.Module):
     # (``ZImageMixin._zimage_style_step``).
     _style_ctx = None
     block_idx: Optional[int] = None
+    # Per-forward negative attention routing state, stamped on joint layers only.
+    # See core/models/zimage_negative_attention.py.
+    _negative_attention = None
 
     def __init__(self, dim: int, n_heads: int, n_kv_heads: int, qk_norm: bool = True, eps: float = 1e-5):
         super().__init__()
@@ -144,6 +147,11 @@ class ZImageAttention(nn.Module):
             query = self.norm_q(query)
         if self.norm_k is not None:
             key = self.norm_k(key)
+
+        routed = self._negative_attention
+        if routed is not None:
+            hidden_states = routed.attend(self, query, key, value, freqs_cis)
+            return self.to_out[0](hidden_states.flatten(2, 3).to(value.dtype))
 
         if freqs_cis is not None:
             query = apply_rotary_emb(query, freqs_cis)
@@ -551,6 +559,62 @@ class ZImageTransformer2DModel(nn.Module):
         grids = torch.meshgrid(axes, indexing="ij")
         return torch.stack(grids, dim=-1)
 
+    def _pad_caption(self, cap_feat: torch.Tensor, device):
+        """One caption padded to ``SEQ_MULTI_OF`` -> (features, rotary ids at frames 1..L, pad mask)."""
+        cap_ori_len = len(cap_feat)
+        cap_padding_len = (-cap_ori_len) % SEQ_MULTI_OF
+        cap_padded_pos_ids = self.create_coordinate_grid(
+            size=(cap_ori_len + cap_padding_len, 1, 1),
+            start=(1, 0, 0),
+            device=device,
+        ).flatten(0, 2)
+        cap_pad_mask = (
+            torch.cat(
+                [
+                    torch.zeros((cap_ori_len,), dtype=torch.bool, device=device),
+                    torch.ones((cap_padding_len,), dtype=torch.bool, device=device),
+                ],
+                dim=0,
+            )
+            if cap_padding_len > 0
+            else torch.zeros((cap_ori_len,), dtype=torch.bool, device=device)
+        )
+        cap_padded_feat = (
+            torch.cat(
+                [cap_feat, cap_feat[-1:].repeat(cap_padding_len, 1)],
+                dim=0,
+            )
+            if cap_padding_len > 0
+            else cap_feat
+        )
+        return cap_padded_feat, cap_padded_pos_ids, cap_pad_mask
+
+    def _refine_captions(self, cap_feats, cap_pos_ids, cap_inner_pad_mask, bsz, device):
+        """Embed padded captions and run the context refiner -> (features, rotary, item lengths)."""
+        cap_item_seqlens = [len(_) for _ in cap_feats]
+        assert all(_ % SEQ_MULTI_OF == 0 for _ in cap_item_seqlens)
+        cap_max_item_seqlen = max(cap_item_seqlens)
+
+        cap_feats = torch.cat(cap_feats, dim=0)
+        cap_feats = self.cap_embedder(cap_feats)
+        cap_feats[torch.cat(cap_inner_pad_mask)] = self.cap_pad_token.type_as(cap_feats)
+        cap_feats = list(cap_feats.split(cap_item_seqlens, dim=0))
+        cap_freqs_cis = list(
+            self.rope_embedder(torch.cat(cap_pos_ids, dim=0)).split([len(_) for _ in cap_pos_ids], dim=0)
+        )
+
+        cap_feats = pad_sequence(cap_feats, batch_first=True, padding_value=0.0)
+        cap_freqs_cis = pad_sequence(cap_freqs_cis, batch_first=True, padding_value=0.0)
+        cap_freqs_cis = cap_freqs_cis[:, : cap_feats.shape[1]]  # same for dynamo compatibility
+
+        cap_attn_mask = torch.zeros((bsz, cap_max_item_seqlen), dtype=torch.bool, device=device)
+        for i, seq_len in enumerate(cap_item_seqlens):
+            cap_attn_mask[i, :seq_len] = 1
+
+        for layer in self.context_refiner:
+            cap_feats = layer(cap_feats, cap_attn_mask, cap_freqs_cis)
+        return cap_feats, cap_freqs_cis, cap_item_seqlens
+
     def patchify_and_embed(
         self,
         all_image: List[torch.Tensor],
@@ -571,35 +635,12 @@ class ZImageTransformer2DModel(nn.Module):
         all_cap_feats_out = []
 
         for _, (image, cap_feat) in enumerate(zip(all_image, all_cap_feats)):
+            cap_padded_feat, cap_padded_pos_ids, cap_pad_mask = self._pad_caption(cap_feat, device)
             cap_ori_len = len(cap_feat)
-            cap_padding_len = (-cap_ori_len) % SEQ_MULTI_OF
-            cap_padded_pos_ids = self.create_coordinate_grid(
-                size=(cap_ori_len + cap_padding_len, 1, 1),
-                start=(1, 0, 0),
-                device=device,
-            ).flatten(0, 2)
+            cap_padding_len = len(cap_padded_feat) - cap_ori_len
             all_cap_pos_ids.append(cap_padded_pos_ids)
-            # pad mask
-            all_cap_pad_mask.append(
-                torch.cat(
-                    [
-                        torch.zeros((cap_ori_len,), dtype=torch.bool, device=device),
-                        torch.ones((cap_padding_len,), dtype=torch.bool, device=device),
-                    ],
-                    dim=0,
-                )
-                if cap_padding_len > 0
-                else torch.zeros((cap_ori_len,), dtype=torch.bool, device=device)
-            )
-            # padded feature
-            all_cap_feats_out.append(
-                torch.cat(
-                    [cap_feat, cap_feat[-1:].repeat(cap_padding_len, 1)],
-                    dim=0,
-                )
-                if cap_padding_len > 0
-                else cap_feat
-            )
+            all_cap_pad_mask.append(cap_pad_mask)
+            all_cap_feats_out.append(cap_padded_feat)
 
             C, F, H, W = image.size()
             all_image_size.append((F, H, W))
@@ -683,6 +724,9 @@ class ZImageTransformer2DModel(nn.Module):
         if rewiring is not None:
             from core.models.zimage_residual_unet import validate_forward
             validate_forward(self, rewiring, x, patch_size, f_patch_size)
+        routed = getattr(self, "_zimage_negative_attention", None)
+        if routed is not None:
+            routed.validate(self)
 
         bsz = len(x)
         device = x[0].device
@@ -723,37 +767,23 @@ class ZImageTransformer2DModel(nn.Module):
         for layer in self.noise_refiner:
             x = layer(x, x_attn_mask, x_freqs_cis, adaln_input)
 
-        cap_item_seqlens = [len(_) for _ in cap_feats]
-        assert all(_ % SEQ_MULTI_OF == 0 for _ in cap_item_seqlens)
-        cap_max_item_seqlen = max(cap_item_seqlens)
+        cap_feats, cap_freqs_cis, cap_item_seqlens = self._refine_captions(
+            cap_feats, cap_pos_ids, cap_inner_pad_mask, bsz, device)
 
-        cap_feats = torch.cat(cap_feats, dim=0)
-        cap_feats = self.cap_embedder(cap_feats)
-        cap_feats[torch.cat(cap_inner_pad_mask)] = self.cap_pad_token.type_as(cap_feats)
-        cap_feats = list(cap_feats.split(cap_item_seqlens, dim=0))
-        cap_freqs_cis = list(
-            self.rope_embedder(torch.cat(cap_pos_ids, dim=0)).split([len(_) for _ in cap_pos_ids], dim=0)
-        )
-
-        cap_feats = pad_sequence(cap_feats, batch_first=True, padding_value=0.0)
-        cap_freqs_cis = pad_sequence(cap_freqs_cis, batch_first=True, padding_value=0.0)
-        cap_freqs_cis = cap_freqs_cis[:, : cap_feats.shape[1]]  # same for dynamo compatibility
-
-        cap_attn_mask = torch.zeros((bsz, cap_max_item_seqlen), dtype=torch.bool, device=device)
-        for i, seq_len in enumerate(cap_item_seqlens):
-            cap_attn_mask[i, :seq_len] = 1
-
-        for layer in self.context_refiner:
-            cap_feats = layer(cap_feats, cap_attn_mask, cap_freqs_cis)
-
-        unified = []
-        unified_freqs_cis = []
-        for i in range(bsz):
-            x_len = x_item_seqlens[i]
-            cap_len = cap_item_seqlens[i]
-            unified.append(torch.cat([x[i][:x_len], cap_feats[i][:cap_len]]))
-            unified_freqs_cis.append(torch.cat([x_freqs_cis[i][:x_len], cap_freqs_cis[i][:cap_len]]))
-        unified_item_seqlens = [a + b for a, b in zip(cap_item_seqlens, x_item_seqlens)]
+        if routed is None:
+            unified = []
+            unified_freqs_cis = []
+            for i in range(bsz):
+                x_len = x_item_seqlens[i]
+                cap_len = cap_item_seqlens[i]
+                unified.append(torch.cat([x[i][:x_len], cap_feats[i][:cap_len]]))
+                unified_freqs_cis.append(torch.cat([x_freqs_cis[i][:x_len], cap_freqs_cis[i][:cap_len]]))
+            unified_item_seqlens = [a + b for a, b in zip(cap_item_seqlens, x_item_seqlens)]
+        else:
+            # [image ; positive ; negative ; empty] per row; also stamps the joint layers.
+            unified, unified_freqs_cis, unified_item_seqlens = routed.pack(
+                self, x, x_freqs_cis, x_item_seqlens, x_inner_pad_mask,
+                cap_feats, cap_freqs_cis, cap_item_seqlens, device)
         assert unified_item_seqlens == [len(_) for _ in unified]
         unified_max_item_seqlen = max(unified_item_seqlens)
 
@@ -792,6 +822,8 @@ class ZImageTransformer2DModel(nn.Module):
         # cap_feats / the prompt_embeds list the denoising loop built). image_len is the image
         # (prefix) length shared by every row. OFF by default (_negpip_request is None).
         negpip_request = getattr(self, "_negpip_request", None)
+        if routed is not None:
+            negpip_request = routed.negpip_request(negpip_request, cap_item_seqlens)
         negpip_installed = False
         if negpip_request is not None:
             try:
@@ -889,6 +921,8 @@ class ZImageTransformer2DModel(nn.Module):
             for layer in self.layers:
                 layer.attention._style_ctx = None
                 layer.attention.block_idx = None
+        if routed is not None:
+            routed.release(self)
 
         unified = self.all_final_layer[f"{patch_size}-{f_patch_size}"](unified, adaln_input)
         unified = list(unified.unbind(dim=0))

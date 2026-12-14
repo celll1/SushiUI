@@ -10,6 +10,7 @@
   ],
   "negative_attention_routing": [
     "iris_3b",
+    "zimage",
     "flux2",
     "ideogram4",
     "lens",
@@ -22,6 +23,7 @@
   ],
   "negative_attention_scale": [
     "iris_3b",
+    "zimage",
     "flux2",
     "ideogram4",
     "lens",

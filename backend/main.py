@@ -1,3 +1,11 @@
+import os
+
+# PyTorch's Windows CPU allocator (mimalloc) decommits freed memory only on later
+# allocator activity, so an unloaded model's weights stayed committed after a model
+# switch. Purge on free in the serving process; read once when torch loads below.
+_PURGE_DELAY_SET = "MIMALLOC_PURGE_DELAY" not in os.environ
+os.environ.setdefault("MIMALLOC_PURGE_DELAY", "0")
+
 from fastapi import FastAPI, Request, WebSocket, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -32,6 +40,8 @@ Image.MAX_IMAGE_PIXELS = None
 print("[PIL] MAX_IMAGE_PIXELS limit removed (can handle large images)")
 
 from api import router, websocket_endpoint
+if _PURGE_DELAY_SET:
+    os.environ.pop("MIMALLOC_PURGE_DELAY")  # training subprocesses keep mimalloc's default
 from api.logs import router as logs_router
 from api.routes import APP_VERSION
 from api.error_handlers import register_error_handlers

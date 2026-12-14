@@ -7,7 +7,8 @@ _MATH_CHUNK_BYTES = 256 * 1024 ** 2
 def attention_with_lse(query, key, value, key_valid=None):
     """Non-causal BSHD attention returning ``(output, lse)``; ``lse`` is fp32 ``[B, H, S_q]``.
 
-    ``key_valid`` ([B, S_k] bool) excludes keys per batch row.
+    ``key_valid`` ([B, S_k] bool) excludes keys per batch row. Grouped K/V heads
+    (query heads a multiple of key heads) are expanded only where the kernel needs it.
     """
     if key_valid is not None and not bool(key_valid.all()):
         parts = [attention_with_lse(query[b:b + 1], key[b:b + 1, key_valid[b]], value[b:b + 1, key_valid[b]])
@@ -17,10 +18,18 @@ def attention_with_lse(query, key, value, key_valid=None):
         if query.dtype in (torch.float16, torch.bfloat16) and _flash_attn_func() is not None:
             out, lse, _ = _flash_attn_func()(query, key, value, return_attn_probs=True)
             return out, lse
+        key, value = _expand_heads(query, key, value)
         q, k, v = (t.transpose(1, 2) for t in (query, key, value))
         out, lse = torch.ops.aten._scaled_dot_product_efficient_attention(q, k, v, None, True)[:2]
         return out.transpose(1, 2), lse[..., :query.shape[1]].float()
-    return _math_attention(query, key, value)
+    return _math_attention(query, *_expand_heads(query, key, value))
+
+
+def _expand_heads(query, key, value):
+    repeat = query.shape[2] // key.shape[2]
+    if repeat == 1:
+        return key, value
+    return key.repeat_interleave(repeat, 2), value.repeat_interleave(repeat, 2)
 
 
 def _flash_attn_func():

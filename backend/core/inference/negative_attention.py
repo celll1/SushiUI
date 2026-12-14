@@ -110,8 +110,6 @@ def packed_routed_attention(q, k, v, image, texts, routing, text_attention):
     for start, end in texts:
         out[..., start:end, :] = text_attention(q[..., start:end, :], torch.cat((k[..., start:end, :], image_k), -2),
                                                 torch.cat((v[..., start:end, :], image_v), -2))
-    if k.shape[1] != q.shape[1]:
-        k, v = (value.repeat_interleave(q.shape[1] // value.shape[1], 1) for value in (k, v))
 
     def bshd(value):
         return value.transpose(1, 2)

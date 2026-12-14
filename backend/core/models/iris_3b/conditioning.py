@@ -22,7 +22,11 @@ def encode_conditioning(encoder, cfg, params, guidance, device, model_key=None, 
         raise ValueError("Iris conditioning requires paths or images, not both")
     if reference_image_paths is not None or reference_images is not None:
         cache_enabled = False
-    negative = params["negative_prompt"] if requires_negative(float(params["cfg_scale"]), guidance) else None
+    from core.inference.negative_attention import routed_negative_prompt, routing_enabled
+    # Routing moves the Negative Prompt out of CFG's unconditional branch.
+    negative = (("" if routing_enabled(params) else params["negative_prompt"])
+                if requires_negative(float(params["cfg_scale"]), guidance) else None)
+    routed = routed_negative_prompt(params)
     nag = (guidance["nag_negative_prompt"] or params["negative_prompt"]) if nag_enabled(guidance) else None
     key = conditioning_cache_key(
         "iris_3b", model_key, cache_identity, getattr(encoder, "tokenizer", None), device, cfg.dtype,
@@ -30,7 +34,7 @@ def encode_conditioning(encoder, cfg, params, guidance, device, model_key=None, 
         getattr(getattr(encoder,"decoder",None),"_iris_runtime_quantization",{}).get("selection"),
         cfg.attn_implementation, cfg.on_caption_overflow,
         _template_ids(encoder, "_prefix_ids"), _template_ids(encoder, "_suffix_ids"),
-        getattr(encoder, "_pad_id", None), params["prompt"], negative, nag,
+        getattr(encoder, "_pad_id", None), params["prompt"], negative, nag, routed,
     )
     cached, hit = generation_prompt_cache.get(encoder, key, "cpu") if cache_enabled else (None, False)
     if hit:
@@ -54,7 +58,12 @@ def encode_conditioning(encoder, cfg, params, guidance, device, model_key=None, 
         check_cancelled()
         nag_negative = encoder.null(nag) if nag is not None else None
         check_cancelled()
-        result = (positive, unconditional, nag_negative)
+        routed_negative = routed_null = None
+        if routed is not None:
+            routed_negative = encoder.null(routed)
+            routed_null = unconditional if negative == "" else encoder.null("")
+            check_cancelled()
+        result = (positive, unconditional, nag_negative, routed_negative, routed_null)
         # Cache tensors explicitly: the shared tree copier does not copy dataclasses.
         if cache_enabled:
             generation_prompt_cache.put(encoder, key, tuple(

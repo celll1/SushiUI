@@ -9,6 +9,7 @@
     "anima"
   ],
   "negative_attention_routing": [
+    "iris_3b",
     "anima",
     "qwen_image_21",
     "moss_image",
@@ -16,6 +17,7 @@
     "sdxl"
   ],
   "negative_attention_scale": [
+    "iris_3b",
     "anima",
     "qwen_image_21",
     "moss_image",

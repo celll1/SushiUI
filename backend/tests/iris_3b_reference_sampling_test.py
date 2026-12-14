@@ -31,7 +31,7 @@ def test_real_reference_conditioning_is_ordered_uncached_and_negative_text_only(
     monkeypatch.setattr(generation_prompt_cache, 'get', lambda *a, **k: pytest.fail('references must bypass text cache'))
     monkeypatch.setattr(generation_prompt_cache, 'put', lambda *a, **k: pytest.fail('references must bypass text cache'))
     try:
-        first, negative, nag = conditions(encoder, paths, nag_enable=True, nag_negative_prompt='red dog')
+        first, negative, nag, _, _ = conditions(encoder, paths, nag_enable=True, nag_negative_prompt='red dog')
         with Image.open(paths[0]) as red, Image.open(paths[1]) as blue:
             expected = encoder.encode(['red fox'], [[red, blue]])
         torch.testing.assert_close(first.embeddings, expected.embeddings, rtol=0, atol=0)

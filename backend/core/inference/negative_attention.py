@@ -49,6 +49,14 @@ def routing_alpha(params) -> float:
     return ALPHA_PER_SCALE * float(scale)
 
 
+def routed_negative_prompt(params):
+    """The Negative Prompt to subtract, or None when routing is off, its scale is 0 or the prompt is blank."""
+    if not routing_enabled(params) or routing_alpha(params) == 0:
+        return None
+    prompt = params.get("negative_prompt") or ""
+    return prompt if prompt.strip() else None
+
+
 def null_centered_subtract(z_pos: torch.Tensor, z_neg: torch.Tensor, z_null: torch.Tensor,
                            alpha: float, cap: float = DELTA_CAP,
                            feature_dims: Sequence[int] = (-1,)) -> torch.Tensor:

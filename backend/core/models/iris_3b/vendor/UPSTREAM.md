@@ -58,6 +58,12 @@ The optional SushiUI `block_capture` callback exports native main/PiT image
 block outputs after checkpoint regions. Standard control uses these explicit
 outputs; backward replay does not depend on temporary block hooks.
 
+`models/dit.py` embeds text through `_embed_text` (upstream code, moved). When
+SushiUI arms `_iris_negative_attention` for one inference forward, it appends
+the negative and empty-prompt texts, each embedded the same way and with its own
+text RoPE positions; SushiUI's attention dispatch then routes trunk attention.
+Unarmed forwards retain native behavior.
+
 SushiUI native Control training marks its frozen eval-mode base for requested
 checkpoint replay under enabled autograd. No-grad inference and other eval models
 retain no checkpoint regions. Other training features have independent gates.

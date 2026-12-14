@@ -257,6 +257,24 @@ class IrisDiT(nn.Module):
         return self._rope_pix[key]
 
     # -- forward ---------------------------------------------------------------
+    def _embed_text(self, y: torch.Tensor, y_mask: torch.Tensor | None) -> torch.Tensor:
+        cfg = self.cfg
+        y = y[:, : cfg.text_len]
+        if self._adapter_needs_mask:
+            if y_mask is None:
+                raise ValueError(
+                    f"model.text_adapter='{cfg.text_adapter}' masks pad text positions and therefore "
+                    f"requires y_mask (the encoder's [B, T] attention mask); it was not passed at "
+                    f"{_caller_site()}. Silently running maskless would train and sample under "
+                    "different attention than every other call site."
+                )
+            y = self.y_embedder(y, y_mask[:, : cfg.text_len])
+        else:
+            y = self.y_embedder(y)  # linear adapter is mask-agnostic by design
+        if self.y_pos_embedding is not None:
+            y = y + self.y_pos_embedding[:, : y.shape[1]].to(y.dtype)
+        return y
+
     def forward(
         self,
         x: torch.Tensor,
@@ -308,23 +326,14 @@ class IrisDiT(nn.Module):
         cond = F.silu(t_emb)
 
         input_text = y
-        y = y[:, : cfg.text_len]
-        if self._adapter_needs_mask:
-            if y_mask is None:
-                raise ValueError(
-                    f"model.text_adapter='{cfg.text_adapter}' masks pad text positions and therefore "
-                    f"requires y_mask (the encoder's [B, T] attention mask); it was not passed at "
-                    f"{_caller_site()}. Silently running maskless would train and sample under "
-                    "different attention than every other call site."
-                )
-            y = self.y_embedder(y, y_mask[:, : cfg.text_len])
-        else:
-            y = self.y_embedder(y)  # linear adapter is mask-agnostic by design
-        if self.y_pos_embedding is not None:
-            y = y + self.y_pos_embedding[:, : y.shape[1]].to(y.dtype)
+        y = self._embed_text(y, y_mask)
 
         rope_img = region_rope(self,grid,x.device,"main",partition_input)
         rope_txt = self._fetch_rope_txt(y.shape[1], x.device)
+        # SushiUI negative attention routing appends its negative and empty texts.
+        routed = getattr(self, "_iris_negative_attention", None)
+        if routed is not None:
+            y, rope_txt = routed.pack(self, y, rope_txt)
 
         from core.models.iris_3b.checkpointing import training_replay_enabled
         policy = self.activation_checkpointing if training_replay_enabled(self) else "none"

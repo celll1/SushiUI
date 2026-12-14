@@ -150,7 +150,7 @@
     {
       "path": "models/dit.py",
       "upstream_sha256": "c7ffdf46a466765995ffdd057f491bb5c52055d6ebc5e1b287db73f654a467fd",
-      "adapted_lf_sha256": "e04177e779be59c1b6af7ab0035d0edd3b483f021bad1525eaaf95bfe703c0e2",
+      "adapted_lf_sha256": "7179d0c957d2779ca945a99f66a3af59fbbe22f7e208ef1b2ba0dc00269c19b0",
       "changes": [
         "import namespace",
         "modification notice",
@@ -158,7 +158,8 @@
         "optional SushiUI RGB global summary embedding injection",
         "optional SushiUI shared native Control TREAD indices and conditional feature routing",
         "optional SushiUI shared Control stochastic-depth state and protected TREAD spans",
-        "optional SushiUI folded Control trunk and Standard branch output capture"
+        "optional SushiUI folded Control trunk and Standard branch output capture",
+        "optional SushiUI negative attention routing text packing"
       ]
     },
     {

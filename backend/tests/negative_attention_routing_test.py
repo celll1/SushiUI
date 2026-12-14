@@ -633,6 +633,111 @@ def test_moss_runtime_routes_positive_forwards_only():
     assert any(is_positive for is_positive, _ in seen) and not all(is_positive for is_positive, _ in seen)
 
 
+def _tiny_iris(dual_depth=1, depth=2):
+    from dataclasses import replace
+    from core.models.iris_3b.vendor.models import IrisDiT
+    from iris_3b_native_test import tiny_config
+    cfg = tiny_config()
+    cfg.model = replace(cfg.model, dual_depth=dual_depth, depth=depth, adaln_zero_init=False, num_kv_heads=2)
+    torch.manual_seed(31)
+    model = IrisDiT(cfg.model).eval()
+    torch.nn.init.normal_(model.final_layer.linear.weight, std=.03)
+    return model, cfg
+
+
+def _iris_text(scale=1., valid=5):
+    return torch.randn(1, 8, 2, 32) * scale, torch.tensor([[1] * valid + [0] * (8 - valid)])
+
+
+def test_iris_routing_identity_and_alignment():
+    from core.models.iris_3b.attention import attention_backend
+    from core.models.iris_3b.negative_attention import RoutedText
+    model, _ = _tiny_iris()
+    torch.manual_seed(5)
+    image, time = torch.randn(1, 3, 8, 12), torch.tensor([600.])
+    positive, negative, empty = _iris_text(valid=7), _iris_text(3., valid=3), _iris_text(valid=1)
+
+    def run(routed=None, text=positive, target=model):
+        with torch.no_grad(), attention_backend(target, GENERATION_DEFAULTS["attention_type"]):
+            if routed is None:
+                return target(image, time, text[0], y_mask=text[1]).x
+            with routed.armed(target):
+                return target(image, time, text[0], y_mask=text[1]).x
+
+    plain = run()
+    torch.testing.assert_close(run(RoutedText(*negative, *empty, 0.)), plain, atol=1e-5, rtol=1e-5)
+    torch.testing.assert_close(run(RoutedText(*empty, *empty, 1.)), plain, atol=1e-5, rtol=1e-5)
+    assert not torch.allclose(run(RoutedText(*negative, *empty, 1.)), plain, atol=1e-4)
+    assert getattr(model, "_iris_negative_attention", None) is None
+
+    for dual_depth in (0, 1):
+        one, _ = _tiny_iris(dual_depth=dual_depth, depth=1)
+        captured = []
+        one.blocks[0].register_forward_hook(lambda _module, _args, output: captured.append(output[1]))
+        run(RoutedText(*negative, *empty, 1.), target=one)
+        run(text=negative, target=one)
+        routed, own = captured
+        torch.testing.assert_close(routed[:, 8:16], own, atol=1e-5, rtol=1e-5)
+
+
+def test_iris_runtime_routes_positive_forwards_only():
+    from core.models.iris_3b.attention import attention_backend
+    from core.models.iris_3b.runtime import sample
+    from core.models.iris_3b.vendor.text.base import TextEncoding
+    model, cfg = _tiny_iris()
+    positive, negative, empty = (TextEncoding(*_iris_text()) for _ in range(3))
+    seen = []
+    original = model.forward
+
+    def spy(x, time, text, **kwargs):
+        seen.append((x.shape[0], getattr(model, "_iris_negative_attention", None) is not None,
+                     torch.equal(text, positive.embeddings)))
+        return original(x, time, text, **kwargs)
+
+    model.forward = spy
+    request = dict(alpha=.5, negative=negative, null=empty)
+    with attention_backend(model, GENERATION_DEFAULTS["attention_type"]):
+        sample(model, cfg, positive, empty, height=8, width=12, steps=2, cfg_scale=3., seed=4,
+               device="cpu", sampler="euler", negative_attention=request)
+        with pytest.raises(ValueError, match="NAG"):
+            sample(model, cfg, positive, empty, height=8, width=12, steps=2, cfg_scale=3., seed=4,
+                   device="cpu", sampler="euler", negative_attention=request, nag_negative=negative,
+                   guidance=dict(nag_enable=True, nag_scale=2.))
+    assert seen and all(rows == 1 and routed == is_positive for rows, routed, is_positive in seen)
+    assert {is_positive for _, _, is_positive in seen} == {True, False}
+
+
+def test_iris_conditioning_moves_the_negative_out_of_cfg():
+    from core.models.iris_3b.conditioning import encode_conditioning
+    from core.models.iris_3b.guidance import resolve_guidance
+    from core.models.iris_3b.nag import resolve_nag
+    from core.models.iris_3b.vendor.text.base import TextEncoding
+    from iris_3b_native_test import tiny_config
+
+    class Encoder:
+        calls = []
+
+        def to(self, device):
+            return self
+
+        def encode(self, prompts):
+            self.calls.append(prompts[0])
+            return TextEncoding(torch.zeros(1, 8, 2, 32), torch.ones(1, 8))
+
+        def null(self, prompt=""):
+            self.calls.append(prompt)
+            return TextEncoding(torch.zeros(1, 8, 2, 32), torch.ones(1, 8))
+
+    params = dict(prompt="fox", negative_prompt="hat", cfg_scale=3.)
+    guidance = resolve_guidance(params) | resolve_nag(params)
+    off = encode_conditioning(Encoder(), tiny_config().text_encoder, params, guidance, "cpu", cache_enabled=False)
+    assert Encoder.calls == ["fox", "hat"] and off[3:] == (None, None)
+    Encoder.calls.clear()
+    routed = encode_conditioning(Encoder(), tiny_config().text_encoder, params | dict(negative_attention_routing=True),
+                                 guidance, "cpu", cache_enabled=False)
+    assert Encoder.calls == ["fox", "", "hat"] and routed[4] is routed[1]
+
+
 # ---------------------------------------------------------------- API contract
 
 def test_contract_scope_openapi_and_capabilities():
@@ -641,10 +746,10 @@ def test_contract_scope_openapi_and_capabilities():
     for defaults in (GENERATION_DEFAULTS, OUTPAINT_DEFAULTS):
         assert defaults["negative_attention_routing"] is False and defaults["negative_attention_scale"] == 1.0
     for key in ("negative_attention_routing", "negative_attention_scale"):
-        assert IMAGE_PARAMETER_ARCHITECTURES[key] == ("anima", "qwen_image_21", "moss_image", "sd15", "sdxl")
+        assert IMAGE_PARAMETER_ARCHITECTURES[key] == ("iris_3b", "anima", "qwen_image_21", "moss_image", "sd15", "sdxl")
 
     for arch, kept in (("sdxl", True), ("anima", True), ("qwen_image_21", True), ("moss_image", True),
-                       ("flux2", False)):
+                       ("iris_3b", True), ("flux2", False)):
         params = {"negative_attention_routing": True, "negative_attention_scale": 1.2}
         prune_image_parameters(params, arch)
         assert ("negative_attention_routing" in params) is kept

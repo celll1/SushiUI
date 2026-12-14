@@ -79,7 +79,15 @@ class Iris3BMixin:
         from core.models.iris_3b.generation_memory import validate as validate_memory
         validate_memory(self.iris_3b_components["transformer"],resolved,self.device)
         from core.models.iris_3b.style_generation import normalize_styles
-        normalize_styles(self.iris_3b_components["transformer"],resolved)
+        styles,_=normalize_styles(self.iris_3b_components["transformer"],resolved)
+        from core.inference.negative_attention import routed_negative_prompt
+        from core.models.iris_3b.nag import enabled as nag_enabled
+        if routed_negative_prompt(resolved) is not None:
+            conflicts=[name for name,active in (("NAG",nag_enabled(resolve_nag(resolved))),("style transfer",bool(styles)),
+                ("residual U-Net topology",getattr(self.iris_3b_components["transformer"],"_residual_unet_spec",None) is not None)) if active]
+            if conflicts:
+                from api.error_handlers import ValidationError
+                raise ValidationError("Iris negative attention routing cannot be combined with "+", ".join(conflicts))
         validate_selection(resolved['attention_type'])
         if resolved['attention_impl']!='conduit':
             raise ValueError("Iris attention_impl requires conduit")
@@ -218,7 +226,10 @@ class Iris3BMixin:
                         if was_staged:placement.stage()
                     return last_conditioning
                 adapters.set_step(0,int(params['steps']))
-                positive,negative,nag_negative = conditioning(0,int(params['steps']))
+                positive,negative,nag_negative,routed_negative,routed_null = conditioning(0,int(params['steps']))
+                from core.inference.negative_attention import routing_alpha
+                negative_attention=None if routed_negative is None else dict(
+                    alpha=routing_alpha(params),negative=routed_negative,null=routed_null)
                 placement.stage()
                 model.eval()
                 def before_step(index,total):
@@ -238,7 +249,8 @@ class Iris3BMixin:
                         nag_negative=nag_negative,attention_type=params["attention_type"],
                         schedule_type=params["schedule_type"],control_context=control,
                         conditioning_provider=conditioning if adapters.has_text_adapters else None,
-                        spectrum_params=params,forecast_identity=adapters.forecast_identity,style_executor=styles,guide_executor=references)
+                        spectrum_params=params,forecast_identity=adapters.forecast_identity,style_executor=styles,guide_executor=references,
+                        negative_attention=negative_attention)
                     from api.generation_utils import extract_fp8_gemm_info
                     # Adapter teardown restores execution flags before the API records metadata.
                     components['_quantized_gemm_path']=extract_fp8_gemm_info(self)

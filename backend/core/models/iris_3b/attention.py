@@ -58,10 +58,13 @@ def install_attention(model,backend,*,nag=None,query_chunk_tokens=None):
         query_chunk_tokens=TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"]
     validate_query_chunk_tokens(query_chunk_tokens)
     selected=validate_selection(backend)
+    from .negative_attention import ATTRIBUTE as ROUTED
+    trunk={id(module) for block in getattr(model,"blocks",()) for module in block.modules()
+           if isinstance(module,(JointAttention,SingleStreamBlock))}
     snapshots=[]
     for module in model.modules():
         if not isinstance(module,(SelfAttention,JointAttention,SingleStreamBlock)):continue
-        def scaled(q,k,v,backend=None,attn_mask=None,enable_gqa=False,sparse_prefix_tokens=None,_module=module):
+        def scaled(q,k,v,backend=None,attn_mask=None,enable_gqa=False,sparse_prefix_tokens=None,_module=module,_trunk=id(module) in trunk):
             # Match SDPA autocast before the shared dispatch validates Q/K/V.
             if torch.is_autocast_enabled(q.device.type):
                 eligible=(torch.float16,torch.bfloat16,torch.float32)
@@ -69,7 +72,11 @@ def install_attention(model,backend,*,nag=None,query_chunk_tokens=None):
                     dtype=torch.get_autocast_dtype(q.device.type)
                     q,k,v=(t.to(dtype=dtype) for t in (q,k,v))
             mode=AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE
-            if getattr(_module,"_iris_style_info",None) is not None:
+            routed=getattr(model,ROUTED,None) if _trunk else None
+            if routed is not None:
+                out=routed.attend(q,k,v,backend=selected,mode=mode,enable_gqa=enable_gqa,
+                    query_chunk_tokens=query_chunk_tokens)
+            elif getattr(_module,"_iris_style_info",None) is not None:
                 from .style_attention import dispatch_style
                 out=dispatch_style(_module,full_kv_attention,q,k,v,backend=selected,attn_mask=attn_mask,
                     enable_gqa=enable_gqa,mode=mode,query_chunk_tokens=query_chunk_tokens)

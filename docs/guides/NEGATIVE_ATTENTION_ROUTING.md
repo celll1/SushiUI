@@ -61,6 +61,7 @@ scale 2 is still bounded.
 | SD1.5 / SDXL | `attn2` NegPip and NAG processors. Routing installs the NegPip processors even when there are no signed weights. |
 | Qwen-Image 2.1 | `QwenImage21AttnProcessor` target-image rows, in both the cached decode and the segmented prefill path (see below). |
 | MOSS-Image | Packed joint sequence with a routed attention context (`core/models/moss_image/negative_attention.py`; see below). |
+| Iris-3B | Packed text stream with routed trunk attention (`core/models/iris_3b/negative_attention.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -69,9 +70,9 @@ Every other architecture declares the feature unsupported in
 - the request gets an `unsupported_param` warning.
 
 The other joint-attention DiTs (FLUX.2, Z-Image, Lens, Ideogram4, MiniT2I,
-Krea2, MOSS, Iris) update text tokens inside every block. There, the negative and
-empty contexts would also have to carry their own text streams through every
-block. That is not implemented.
+Krea2) update text tokens inside every block. There, the negative and empty
+contexts would also have to carry their own text streams through every block.
+That is not implemented.
 
 ## Joint attention: log-sum-exp split (Qwen-Image 2.1)
 
@@ -146,6 +147,33 @@ The split matches three full attentions within bf16 rounding (max abs
 difference 5e-4 to 1e-3). In the unfused PyTorch merge, the elementwise fp32
 work took 3.3 ms at 4096 tokens, which is why the merge runs as a kernel.
 
+## Joint attention with evolving text (Iris-3B)
+
+Iris trunk attention is text-first, `[text ; image]`: dual-stream MM-DiT blocks
+followed by single-stream blocks. The text is padded to `text_len`, and the
+trunk never masks it.
+
+- A routed positive forward appends the negative and empty texts to the text
+  stream: `[positive ; negative ; empty ; image]`. Each text goes through the
+  text adapter and the learned position table on its own. The text RoPE
+  restarts for each text, so every text keeps its own forward's positions. The
+  image RoPE does not depend on the text length.
+- Trunk attention (`JointAttention` and `SingleStreamBlock` in `model.blocks`)
+  takes the routed path in `attention.install_attention`:
+  - image queries: `joint_routed_output`, with grouped K/V heads expanded.
+    This dense path bypasses the selected `attention_type` and
+    `sparse_attention`;
+  - each text's queries: `[own text ; image]`.
+- A routed row carries three times the text tokens, so a CFG pair runs as two
+  forwards: the empty-prompt row plain, the positive row routed. FBCache and
+  Spectrum keep separate banks for the two. A Standard ControlNet branch then
+  also runs once per half.
+- ControlNet composes. LLLite skips the packed text prefix by its length, and
+  the Standard branch runs on the positive text only.
+
+Refused with routing on Iris-3B: NAG, style transfer and residual U-Net
+topologies. Training forwards never route.
+
 ## Encoding
 
 **Anima** (`pipeline_backends/anima.py`):
@@ -167,6 +195,12 @@ work took 3.3 ms at 4096 tokens, which is why the merge runs as a kernel.
 - The negative text and `""` are encoded with the same condition images as the
   positive prompt.
 - With `cfg_scale > 1`, true CFG runs with the empty prompt.
+
+**Iris-3B** (`core/models/iris_3b/conditioning.py`):
+
+- The negative text and `""` are encoded with the positive prompt's template.
+- With CFG on, the CFG empty-prompt encoding is also the null context.
+- Text-adapter LoRA refreshes re-encode both.
 
 **SD and Anima:**
 
@@ -251,3 +285,21 @@ routing.
 | Routing at scale 8 | The witch is gone | 26.8 s |
 
 At CFG 1, MOSS output degrades with or without a negative prompt.
+
+**Iris-3B** (original weights, 1024×1024, 40 steps, `dpmpp_2m`, CFG 3). Cases: a
+witch with "hat, headwear" as the negative, and a maid with "black dress, dark
+clothes".
+
+| Configuration | Witch | Maid | Time per image |
+|---|---|---|---|
+| Empty negative | Hat | White dress, black hair | 29.5–29.6 s |
+| True-CFG negative | Hat | Brown hair, warmer palette | 29.9–31.9 s |
+| Routing at scale 1 | Hat | Brown hair, warmer palette | 32.4–32.9 s |
+| Routing at scale 2 | Smaller hat | Pink hair and dress | 29.3–30.4 s |
+| Routing at scale 4 | Hat removed | – | 29.1 s |
+| Routing at scale 8 | Two figures; the composition drifts | – | 29.6 s |
+| CFG 1, routing at scale 2 | Hat | Pink dress; cluttered composition | 19.4–19.5 s |
+
+The maid shows no black dress with an empty negative, so that case shows only
+the direction: routing moves the image the way the true-CFG negative does.
+Scale 0 reproduces the empty-negative image.

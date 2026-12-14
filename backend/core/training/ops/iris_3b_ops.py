@@ -344,7 +344,7 @@ def generate_sample(trainer, ctx):
             trainer._check_stop_requested()
             return False
         from core.models.iris_3b.conditioning import encode_conditioning
-        positive, negative, nag_negative = encode_conditioning(encoder, encoder.cfg,
+        positive, negative, nag_negative, _, _ = encode_conditioning(encoder, encoder.cfg,
             dict(prompt=ctx.prompt, negative_prompt=ctx.negative_prompt, cfg_scale=ctx.guidance_scale),
             guidance, "cpu" if getattr(trainer, "_text_encoding_mode", None) == "cpu_prefetch" else trainer.device,
             cache_enabled=False, reference_image_paths=ctx.reference_image_paths, cancelled=cancelled)

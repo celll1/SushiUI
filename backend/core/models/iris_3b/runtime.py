@@ -2,6 +2,7 @@
 
 from core.inference.cancellation import GenerationCancelled
 
+from contextlib import nullcontext
 import math
 import torch
 
@@ -26,7 +27,9 @@ def training_loss(model, cfg, pixels, embeddings, mask, *, timestep_idx=None, no
 @torch.no_grad()
 def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, seed,
            device, sampler, strength=1.0, source=None, mask=None, step_callback=None,
-           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None, conditioning_provider=None, spectrum_params=None, forecast_identity=None, style_executor=None, guide_executor=None):
+           cancelled=None, before_step=None, guidance=None, fix_steps=None, outpaint_noise_init=False, nag_negative=None, attention_type=None, schedule_type=None, control_context=None, conditioning_provider=None, spectrum_params=None, forecast_identity=None, style_executor=None, guide_executor=None, negative_attention=None):
+    """``negative_attention``: ``dict(alpha, negative, null)`` routes the negative through attention;
+    a ``conditioning_provider`` then refreshes the two encodings as its 4th and 5th items."""
     from .sampling_schedule import time_grid, validate_schedule
     schedule_type = validate_schedule(schedule_type)
     controls = resolve_guidance(guidance)
@@ -84,7 +87,11 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         raise IrisCancelled("Iris generation cancelled")
     if source is not None and strength == 0:
         return source.clone()
-    def prepare_conditioning(positive, negative, nag_negative):
+    if negative_attention is not None:
+        from .negative_attention import validate as validate_routing
+        validate_routing(model, nag=nag_enabled(nag_controls),
+                         style=style_executor is not None and style_executor.enabled)
+    def prepare_conditioning(positive, negative, nag_negative, routed_negative=None, routed_null=None):
         if positive.embeddings.shape[0] != batch:
             raise ValueError("Iris scheduled conditioning must preserve batch size")
         cond = positive.embeddings.to(device=device, dtype=dtype)
@@ -103,15 +110,25 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
                 raise ValueError("Iris NAG requires negative conditioning")
             nag_text=nag_negative.embeddings.to(device=device,dtype=dtype).expand(batch,*([-1]*(cond.ndim-1)))
             nag_mask=nag_negative.mask.to(device=device).expand(batch,-1)
-        return cond, cond_mask, null, cfg_mask, nag_text, nag_mask
-    cond, cond_mask, null, cfg_mask, nag_text, nag_mask = prepare_conditioning(positive, negative, nag_negative)
+        routed = None
+        if negative_attention is not None:
+            if routed_negative is None or routed_null is None:
+                raise ValueError("Iris negative attention routing requires negative and empty-prompt conditioning")
+            from .negative_attention import RoutedText
+            rows = [(text.embeddings.to(device=device, dtype=dtype).expand(batch, *([-1] * (cond.ndim - 1))),
+                     text.mask.to(device=device).expand(batch, -1)) for text in (routed_negative, routed_null)]
+            routed = RoutedText(*rows[0], *rows[1], negative_attention["alpha"])
+        return cond, cond_mask, null, cfg_mask, nag_text, nag_mask, routed
+    cond, cond_mask, null, cfg_mask, nag_text, nag_mask, routed = prepare_conditioning(
+        positive, negative, nag_negative,
+        *(() if negative_attention is None else (negative_attention["negative"], negative_attention["null"])))
     def check_cancel():
         if cancelled is not None and cancelled():
             raise IrisCancelled("Iris generation cancelled")
     evaluation_phase=0
     def plain_predict(x, time, text):
         check_cancel()
-        selected_mask = cond_mask if text is cond else cfg_mask
+        selected_mask = cond_mask if text is cond else cfg_mask[:x.shape[0]]
         sigma=float(time[0])/cfg.flow.num_train_timesteps
         noise_ratio=sigma/max(1-sigma,1e-8)
         if nag_text is not None and (nag_controls["nag_sigma_end"]==0 or noise_ratio>=nag_controls["nag_sigma_end"]):
@@ -122,7 +139,8 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
             with attention_backend(model,attention_type or GENERATION_DEFAULTS["attention_type"],nag=context):
                 output=model(torch.cat([x,x[start:start+batch]]).to(dtype),torch.cat([time,time[start:start+batch]]),torch.cat([text,nag_text]),y_mask=torch.cat([selected_mask,nag_mask]),**control_kwargs(x.shape[0]//batch+1)).x
             return output[:x.shape[0]].float()
-        return model(x.to(dtype), time, text, y_mask=selected_mask,**control_kwargs(x.shape[0]//batch)).x.float()
+        with routed.armed(model) if routed is not None and text is cond else nullcontext():
+            return model(x.to(dtype), time, text, y_mask=selected_mask,**control_kwargs(x.shape[0]//batch)).x.float()
     def actual_predict(x,time,text):
         if style_executor is None or not style_executor.enabled:return plain_predict(x,time,text)
         first=0 if text is cond else batch
@@ -130,10 +148,13 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
             sigma=float(time[0])/cfg.flow.num_train_timesteps,time=time,
             positive=cond,positive_mask=cond_mask,first=first,batch=batch)
     def predict(x,time,text):
+        if routed is not None and x.shape[0]==2*batch:
+            # Routed rows carry extra text tokens, so the CFG pair runs as two forwards.
+            return torch.cat([predict(x[:batch],time[:batch],null),predict(x[batch:],time[batch:],cond)])
         check_cancel()
         sigma=float(time[0])/cfg.flow.num_train_timesteps
         nag_active=nag_text is not None and (nag_controls["nag_sigma_end"]==0 or sigma/max(1-sigma,1e-8)>=nag_controls["nag_sigma_end"])
-        key=(evaluation_phase,tuple(x.shape),nag_active)
+        key=(evaluation_phase,tuple(x.shape),nag_active)+((text is cond,) if routed is not None else ())
         def actual():
             with first_block.frame(model,key):return actual_predict(x,time,text)
         return forecasting.predict(key,actual)
@@ -173,7 +194,7 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
         if conditioning_provider is not None:
             check_cancel()
             # Refresh after adapter activation; Heun corrections share this step's encoding.
-            cond, cond_mask, null, cfg_mask, nag_text, nag_mask = prepare_conditioning(
+            cond, cond_mask, null, cfg_mask, nag_text, nag_mask, routed = prepare_conditioning(
                 *conditioning_provider(index-1,total))
         identity=forecast_identity(index-1,total) if forecast_identity is not None else None
         forecasting.begin_step(index-1,identity)

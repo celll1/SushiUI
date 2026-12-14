@@ -13797,7 +13797,7 @@
   "schema_version": 1,
   "source_sha256": {
     "backend/api/__init__.py": "8e6fc12868172f4bd95ce23fb766a0bab62b7711a05169c5a22854ed66fb20a6",
-    "backend/api/arch_capabilities.py": "3862149e8451d218b5f6dff0ca9cd7704007ec891cce628dd332979e2363ee8c",
+    "backend/api/arch_capabilities.py": "a4974cd71885c96403519351756e2ede3e41095269ddf3393eb9c5242c68f5b3",
     "backend/api/param_defaults.py": "4801258c418deff647be38e0999d271e97e0f5c4ae1d2eac5b47a77aae6ed6f1",
     "backend/api/routes.py": "0eb18289f10e6dfb075177a0ef7b7bfc770b71adf2a746d71d2e53c76b4f3e85",
     "backend/core/adapters/__init__.py": "9282bb0532f8028d71b713f54c7f13d090675c3b11f5b881421b429e0497b557",
@@ -14117,7 +14117,7 @@
     "backend/core/models/ming_image_01/dataset.py": "21f3db7d093f2a67dc04b6909a57bea4303040bf17984337d5c8e93b5ecfebec",
     "backend/core/models/ming_image_01/discovery.py": "0f13f03145afb79764f5ed5f67df3315e46f7afe8d2846cee9edcf699c549b87",
     "backend/core/models/ming_image_01/flow.py": "dc0c598f775b24ea65016d073d58c4b5e8ff47fe2d8515b2312ad676cb84d1dd",
-    "backend/core/models/ming_image_01/generation.py": "6bdd1628fbafcc60831598908e78765a25ddb4fbc03f66f8ea42c5741f1638f2",
+    "backend/core/models/ming_image_01/generation.py": "0358fda37aed0e3fbd1c8cd4686176055b60bcd44aa22f6656749380240bab06",
     "backend/core/models/ming_image_01/generation_adapters.py": "f2ece65b84dca7bfc01affd6036c564a8950499737b4357b441e17fe21511f15",
     "backend/core/models/ming_image_01/generation_preview.py": "f4639bf42a6a1cee212404d3d87da701a64997e3a03b8c5eb92ada22836f340a",
     "backend/core/models/ming_image_01/guidance.py": "310a8146c57ba1def97dc0c1b49fe7a518371a2e564a06a36ae90404685facb8",
@@ -14125,7 +14125,7 @@
     "backend/core/models/ming_image_01/loader.py": "f7db11cd795053a92b1ade3f308f96ea43a3eeac2246a39077c0308af452dacf",
     "backend/core/models/ming_image_01/lora.py": "8bdb900b3a9f21085644ebd9aabcd26da54504403bce70f8b778c9bc72755576",
     "backend/core/models/ming_image_01/model_definition.py": "a96419d80df87feb7d4ee03b9a3e6d29b07ec278887339766380f90f82942575",
-    "backend/core/models/ming_image_01/negative_attention.py": "e4e61156649636014cc502e127446a9d0220acc6b26799afc0fe00730eaf1dd0",
+    "backend/core/models/ming_image_01/negative_attention.py": "db5285b24a6602c343f5ef947ca62694679f9d8d1131f5d070635b74c78416a1",
     "backend/core/models/ming_image_01/partition.py": "5be08c2dc319fb4c2c9a838c73de0e006679ef5761c62e3369c7fb03fe8e6a29",
     "backend/core/models/ming_image_01/partition_generation.py": "7671802cb0386e8a2c0942d34a1afa43d1588471b07c59cb5dddb1ae36c9eeb0",
     "backend/core/models/ming_image_01/partition_global.py": "a401260fb2b61756954f5cc5de9cb18aaeab69653d6b1ee1dcf1ad336ab438b5",
@@ -14139,7 +14139,7 @@
     "backend/core/models/ming_image_01/residency.py": "d4210aa1f58dc9c102a85d53cb6be4f6f76a273f83e1cf1686a6682a06676653",
     "backend/core/models/ming_image_01/residual_unet.py": "4e3c457dbea25990014e49d74618dfa6ec4f19b29b4577c75b4e6311784746e4",
     "backend/core/models/ming_image_01/results.py": "f6878644345a6c06056a270f94848e7e4e43514aef9f27f5d5cbb59ead69c556",
-    "backend/core/models/ming_image_01/sampling.py": "d8279c8356a3e2c25c3572a34c7513696d1b7dc1bfb6dbb76c1b35373bb2a89e",
+    "backend/core/models/ming_image_01/sampling.py": "b9c96d6ee2380c8a35793b9ef28b6f4727f9645fe0a2bca60791464bd20ff447",
     "backend/core/models/ming_image_01/style_generation.py": "bc53282b84e997ae1205f721dcb07e2c804d0b5957df982560ef5f612ef633ee",
     "backend/core/models/ming_image_01/style_transfer.py": "ee64786b955b947253770a3254b71d655fbe0ddde4589ca514e563b61a37896b",
     "backend/core/models/ming_image_01/training.py": "0a407a25d1466a207c4cf15d4b1cedab3d0404fc376e6a003ca6df295fbb570c",
@@ -14435,10 +14435,10 @@
     "backend/core/models/sensenova/mot_cpu_staging.py": "8431c58b31210664b174a80ce48d1b0de45e10c750d3524ec4d26947e3c9142c",
     "backend/core/models/sensenova/mot_phase_eviction.py": "10e59ad5c88ffab7c5506fbad4deb6f89e166f00767cb2d78a05fcc000fe9aa0",
     "backend/core/models/sensenova/mot_weight_selector.py": "9ff92c2c1e30d20c28175dda965e69a2df2d473a685afc8771130db37a8e184c",
-    "backend/core/models/sensenova/negative_attention.py": "8680c4e9f05930157e0bd6d9967bd09ac3d246b5f3c1bfc6f69aaf033d198946",
+    "backend/core/models/sensenova/negative_attention.py": "7d27d1312370ca913dd6d100b18989b7a7e80b6951b395c7d8a0794c240edbfd",
     "backend/core/models/sensenova/residual_unet.py": "82708076ca933b2622b56edc920efe2827ec51a224fd882fe434caed33231dac",
     "backend/core/models/sensenova/sensenova_lora.py": "d30d8ceeab4ee72b34df0c48bea9fefe9d974f6402712d2c6432aa78c06a5760",
-    "backend/core/models/sensenova/sensenova_pipeline_ops.py": "b4603dfd5efedd72b41e723498639c4387edd0ab579970b5288f0b30b5be9f96",
+    "backend/core/models/sensenova/sensenova_pipeline_ops.py": "09aa641d4381eaecaf073c7f707efe4fd79b72171ad42429f949a051ec2198de",
     "backend/core/models/sensenova/smoke.py": "014f543d2fed9171627db4f963a9ee3e28fb902d4b1686b145ed1b5f96c783db",
     "backend/core/models/sensenova/text_output.py": "5d15f3b5685313f0e98ff69abcdfb4f9f18fd0da2d64440e46a85191710d1b20",
     "backend/core/models/sensenova/vae_alignment.py": "c7906a44d6ce3b47afbb50761d5eaf073a4df492257059f6649c854f4fd72e9b",
@@ -14916,7 +14916,7 @@
     "frontend/src/components/training/trainingParams.ts": "84c58efcae8870e12417c085311ff9ffffed46975104c0f8ac5dcef6e3c24db4",
     "frontend/src/components/training/trainingRequestError.ts": "cdcbad1bf18b7c1342ef64d2279d20227837bc1d1ee607b037c60ff593eec9c4",
     "frontend/src/components/training/vae/VaeTrainingConfig.tsx": "964609adf49b8be1ce07b8a25318d423009134786c0ac347c3f0382fa862c778",
-    "frontend/src/utils/api.ts": "b10aed64d3cb999c52df8b94af5ba67cb04985c5484ee3f6594a481e199486da"
+    "frontend/src/utils/api.ts": "98a372df19744b1c92121599d9261168380b241e2f87f04f9a2a28a8603c771b"
   },
   "standalone": {
     "captioner": {

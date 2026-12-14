@@ -63,6 +63,7 @@ scale 2 is still bounded.
 | MOSS-Image | Packed joint sequence with a routed attention context (`core/models/moss_image/negative_attention.py`; see below). |
 | Iris-3B | Packed text stream with routed trunk attention (`core/models/iris_3b/negative_attention.py`; see below). |
 | Krea 2 | Packed text stream with routed main-block attention (`core/models/krea2/negative_attention.py`; see below). |
+| Ideogram 4 | Packed text stream in the conditional transformer with attention processors swapped for one forward (`core/models/ideogram4/negative_attention.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -70,7 +71,7 @@ Every other architecture declares the feature unsupported in
 - the parameters are pruned, and
 - the request gets an `unsupported_param` warning.
 
-The other joint-attention DiTs (FLUX.2, Z-Image, Lens, Ideogram4, MiniT2I)
+The other joint-attention DiTs (FLUX.2, Z-Image, Lens, MiniT2I)
 update text tokens inside every block. There, the negative and empty contexts
 would also have to carry their own text streams through every block. That is
 not implemented.
@@ -197,6 +198,30 @@ Refused with routing on Krea 2: residual U-Net topologies and block spatial
 operators. The loaded topology is checked before text encoding, and again after
 LoRA loading. Style transfer composes. Training forwards never route.
 
+## Asymmetric CFG (Ideogram 4)
+
+Ideogram 4's CFG unconditional branch is a separate text-free transformer.
+Without routing, the Negative Prompt is used only as the NAG fallback; routing
+applies it inside the conditional transformer.
+
+- The conditional transformer is single-stream over `[left padding ; text ;
+  image]` and updates text tokens in every block. A block-diagonal segment mask
+  isolates the padding from the real tokens.
+- A routed conditional forward packs the real tokens of each text, `[positive ;
+  negative ; empty ; image]`, with each text's own features, position ids
+  (0..n−1) and NegPip V weights. Image positions start at
+  `IMAGE_POSITION_OFFSET` whatever the text length.
+- The conditional transformer's attention processors are swapped for that
+  forward only: image queries take the log-sum-exp split, and each text's
+  queries attend `[own text ; image]`. The vendored files are unchanged.
+- The unconditional transformer is never routed. FBCache and Spectrum are
+  invalidated when a prompt-schedule segment changes.
+- The image-query path bypasses the selected `attention_type`.
+
+Refused with routing on Ideogram 4: NAG, style transfer and residual U-Net
+topologies. Training forwards never route, and training preview samples still
+refuse negative prompts.
+
 ## Encoding
 
 **Anima** (`pipeline_backends/anima.py`):
@@ -230,6 +255,15 @@ LoRA loading. Style transfer composes. Training forwards never route.
 - The negative text and `""` are encoded with the positive prompt's template.
 - With CFG on, the CFG empty-prompt encoding is also the null context. CFG off,
   including distilled models, encodes `""` on its own.
+
+**Ideogram 4** (`pipeline_backends/ideogram4.py::_ideogram4_routed_contexts`):
+
+- The negative text and `""` are encoded with the positive prompt's template.
+  There is no CFG text encoding to reuse, so `""` is always encoded on its own.
+- Both are encoded at a 1×1 image grid, since the text features do not depend
+  on the grid, and are cached under their own key.
+- Prompt schedules encode each segment's negative; a segment with a blank
+  negative runs plain.
 
 **SD and Anima:**
 

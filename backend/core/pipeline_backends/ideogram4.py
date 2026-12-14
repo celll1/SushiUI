@@ -555,28 +555,42 @@ class Ideogram4Mixin:
     def _ideogram4_encode_schedule(self, params, cfg, steps, device, dtype, model_key, keep_encoder, style_active):
         from core.inference.cancellation import raise_if_cancelled
         from core.inference.negpip_ideogram4 import build_ideogram4_negpip_weights
+        from core.inference.negative_attention import routed_negative_prompt
 
         use_nag = not style_active and bool(params.get("nag_enable")) and float(params.get("nag_scale", 5.0)) > 1.0
         nag = (params.get("nag_negative_prompt") or params.get("negative_prompt") or "") if use_nag else ""
-        schedule = build_prompt_schedule(steps, cfg["prompt"], nag_negative=nag)
+        routed = routed_negative_prompt(params)
+        schedule = build_prompt_schedule(steps, cfg["prompt"], negative=routed or "", nag_negative=nag)
         tokenizer = self.ideogram4_components["tokenizer"]
         kept = keep_encoder
 
         def encode(texts):
             nonlocal kept
             raise_if_cancelled()
+            # Routed texts first: the positive's call decides whether the text encoder stays resident.
+            contexts, moved = (self._ideogram4_routed_contexts(params, cfg, texts.negative, device, dtype, model_key)
+                               if texts.negative.strip() else (None, False))
             enc_cfg = {**cfg, "prompt": texts.positive}
             enc_params = {**params, "_resolved_nag_prompt": texts.nag_negative}
             cond, nag_cfg, kept = self._ideogram4_encode_conditioning(
                 enc_params, enc_cfg, device, dtype, model_key, keep_encoder, include_guidance=not style_active,
             )
+            if moved and not kept:
+                self._ideogram4_move("text_encoder", "cpu")
             rows = None
-            if not style_active and texts.has_negative_weight:
+            # The routed negative carries its own NegPip weights; it must not switch the positive's on.
+            if not style_active and texts._replace(negative="").has_negative_weight:
                 weights = build_ideogram4_negpip_weights(
                     texts.positive, tokenizer, cfg["max_sequence_length"], cfg["grid_h"], cfg["grid_w"],
                     device, dtype, nag_negative_prompt=texts.nag_negative if use_nag else None,
                 )
                 rows = torch.stack([weights["pos"], weights["nag_neg"]]) if use_nag else weights["pos"][None]
+            if contexts is not None:
+                from core.inference.negative_attention import routing_alpha
+                from core.models.ideogram4.negative_attention import build_request
+                cond["negative_attention"] = build_request(
+                    cond, *contexts, routing_alpha(params),
+                    None if rows is None else rows[0, :cfg["max_sequence_length"]])
             return cond, nag_cfg, rows
 
         encoded = encode_conditioning_schedule(schedule, encode)
@@ -592,7 +606,6 @@ class Ideogram4Mixin:
             conditioning_cache_key, generation_prompt_cache,
         )
         from core.keep_hot import discard_resident, is_resident
-        from core.models.ideogram4.ideogram4_pipeline_ops import encode_prompt
 
         nag_enable = bool(params.get("nag_enable", False))
         nag_scale = float(params.get("nag_scale", 5.0))
@@ -624,23 +637,9 @@ class Ideogram4Mixin:
 
         if not was_resident:
             self._ideogram4_move("text_encoder", device)
-        from core.inference.negpip_ideogram4 import build_ideogram4_text_weights
-        from core.prompts.prompt_parser import parse_prompt_attention
 
         def encode(text):
-            has_syntax = any(char in text for char in "()[]\\")
-            clean = "".join(part for part, _ in parse_prompt_attention(text)) if has_syntax else text
-            value = encode_prompt(
-                text_encoder, tokenizer, clean, grid_h=cfg["grid_h"], grid_w=cfg["grid_w"],
-                max_sequence_length=cfg["max_sequence_length"], device=device,
-            )
-            value["llm_features"] = value["llm_features"].to(dtype)
-            if has_syntax and not use_negpip:
-                weights = build_ideogram4_text_weights(text, tokenizer, cfg["max_sequence_length"], device, dtype)
-                feature_length = value["llm_features"].shape[1]
-                weights = torch.nn.functional.pad(weights, (0, feature_length - weights.shape[0]), value=1)
-                value["llm_features"] = value["llm_features"] * weights[None, :, None]
-            return value
+            return self._ideogram4_encode_text(text, cfg, device, dtype, use_negpip)
 
         cond = encode(cfg["prompt"])
         cond["neg_llm_features"] = cond["neg_llm_features"].to(dtype)
@@ -661,6 +660,71 @@ class Ideogram4Mixin:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         return cond, nag_cfg, keep_text_encoder
+
+    def _ideogram4_encode_text(self, text, cfg, device, dtype, use_negpip, grid=None):
+        """One ``encode_prompt`` result; emphasis scales the features unless NegPip scales V instead."""
+        from core.inference.negpip_ideogram4 import build_ideogram4_text_weights
+        from core.models.ideogram4.ideogram4_pipeline_ops import encode_prompt
+        from core.prompts.prompt_parser import parse_prompt_attention
+
+        tokenizer = self.ideogram4_components["tokenizer"]
+        grid_h, grid_w = grid or (cfg["grid_h"], cfg["grid_w"])
+        has_syntax = any(char in text for char in "()[]\\")
+        clean = "".join(part for part, _ in parse_prompt_attention(text)) if has_syntax else text
+        value = encode_prompt(
+            self.ideogram4_components["text_encoder"], tokenizer, clean, grid_h=grid_h, grid_w=grid_w,
+            max_sequence_length=cfg["max_sequence_length"], device=device,
+        )
+        value["llm_features"] = value["llm_features"].to(dtype)
+        if has_syntax and not use_negpip:
+            weights = build_ideogram4_text_weights(text, tokenizer, cfg["max_sequence_length"], device, dtype)
+            feature_length = value["llm_features"].shape[1]
+            weights = torch.nn.functional.pad(weights, (0, feature_length - weights.shape[0]), value=1)
+            value["llm_features"] = value["llm_features"] * weights[None, :, None]
+        return value
+
+    @torch.no_grad()
+    def _ideogram4_routed_contexts(self, params, cfg, negative, device, dtype, model_key):
+        """``((negative, empty), moved)``: text segments for routing, each encoded as its own positive
+        forward would be, and whether the text encoder was moved to ``device`` (the caller offloads it)."""
+        from core.inference.negpip_ideogram4 import build_ideogram4_text_weights
+        from core.inference.prompt_embedding_cache import conditioning_cache_key, generation_prompt_cache
+        from core.models.ideogram4.negative_attention import text_segment
+        from core.prompts.prompt_parser import prompt_has_negative_weight
+
+        text_encoder = self.ideogram4_components["text_encoder"]
+        tokenizer = self.ideogram4_components["tokenizer"]
+        segments, moved = [], False
+        for text in (negative, ""):
+            use_negpip = prompt_has_negative_weight(text)
+            key = conditioning_cache_key("ideogram4_routed_text", model_key, tokenizer, device, dtype,
+                                         text, cfg["max_sequence_length"], use_negpip)
+            segment, hit = generation_prompt_cache.get(text_encoder, key, device)
+            if not hit:
+                self._ideogram4_move("text_encoder", device)
+                moved = True
+                # Text features do not depend on the image grid; a 1x1 grid skips the image-sized padding.
+                encoded = self._ideogram4_encode_text(text, cfg, device, dtype, use_negpip, grid=(1, 1))
+                weights = (build_ideogram4_text_weights(text, tokenizer, cfg["max_sequence_length"], device, dtype)
+                           if use_negpip else None)
+                segment = text_segment(encoded, weights)
+                generation_prompt_cache.put(text_encoder, key, segment)
+            segments.append(segment)
+        return tuple(segments), moved
+
+    def _ideogram4_negative_attention_preflight(self, params):
+        """Run after ``_ideogram4_rewiring_preflight``, which records a residual topology."""
+        from core.inference.negative_attention import routed_negative_prompt
+        if routed_negative_prompt(params) is None:
+            return
+        from api.error_handlers import ValidationError
+        from api.param_defaults import GENERATION_DEFAULTS
+        nag = bool(params.get("nag_enable")) and float(params.get("nag_scale", GENERATION_DEFAULTS["nag_scale"])) > 1.0
+        style = bool(params.get("style_transfers") or (params.get("style_transfer") or {}).get("image"))
+        conflicts = [name for name, active in (("NAG", nag), ("style transfer", style),
+                     ("residual U-Net topology", params.get("dit_rewiring_actual") is not None)) if active]
+        if conflicts:
+            raise ValidationError("Ideogram 4 negative attention routing cannot be combined with " + ", ".join(conflicts))
 
     def _ideogram4_wrap_nag(self, transformer, nag_cfg):
         """Wrap the conditional transformer with the NAG wrapper (in place of the raw
@@ -988,6 +1052,7 @@ class Ideogram4Mixin:
         dtype = torch.bfloat16
         cfg = self._ideogram4_common_params(params, 1024, 1024)
         prepared_loras = self._ideogram4_rewiring_preflight(params, cfg)
+        self._ideogram4_negative_attention_preflight(params)
         scheduler = self.ideogram4_components["scheduler"]
         advanced_cfg = self._ideogram4_advanced_cfg(params)
 
@@ -1170,6 +1235,7 @@ class Ideogram4Mixin:
         dtype = torch.bfloat16
         cfg = self._ideogram4_common_params(params, init_image.width, init_image.height)
         prepared_loras = self._ideogram4_rewiring_preflight(params, cfg)
+        self._ideogram4_negative_attention_preflight(params)
         denoising_strength = float(params.get("denoising_strength", 0.7))
         scheduler = self.ideogram4_components["scheduler"]
         advanced_cfg = self._ideogram4_advanced_cfg(params)
@@ -1354,6 +1420,7 @@ class Ideogram4Mixin:
         dtype = torch.bfloat16
         cfg = self._ideogram4_common_params(params, init_image.width, init_image.height)
         prepared_loras = self._ideogram4_rewiring_preflight(params, cfg)
+        self._ideogram4_negative_attention_preflight(params)
         denoising_strength = float(params.get("denoising_strength", 0.8))
         mask_blur = int(params.get("mask_blur", 4))
         scheduler = self.ideogram4_components["scheduler"]

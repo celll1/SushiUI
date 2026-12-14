@@ -10,6 +10,7 @@
   ],
   "negative_attention_routing": [
     "iris_3b",
+    "ideogram4",
     "anima",
     "krea2",
     "qwen_image_21",
@@ -19,6 +20,7 @@
   ],
   "negative_attention_scale": [
     "iris_3b",
+    "ideogram4",
     "anima",
     "krea2",
     "qwen_image_21",

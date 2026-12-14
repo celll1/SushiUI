@@ -582,6 +582,9 @@ def _ideogram4_cond_pass(
     forward (with the style context disarmed beforehand by the caller so
     ``_apply_style_hook`` short-circuits and no ref K/V gets injected) without
     duplicating the pack/slice logic."""
+    if cond.get("negative_attention") is not None:
+        from .negative_attention import routed_cond_pass
+        return routed_cond_pass(transformer, latents, cond, t_model)
     max_text = cond["max_text_tokens"]
     t_dtype = transformer.dtype
     text_z_padding = torch.zeros(
@@ -1019,6 +1022,10 @@ def _run_loop(
     style_multi_active = (
         style_refs is not None and len(style_refs) > 1 and bool(style_processors)
     )
+    if style_active or style_multi_active:
+        from .negative_attention import requested
+        if requested(cond, conditioning_schedule):
+            raise ValueError("Ideogram 4 negative attention routing cannot be combined with style transfer")
 
     # FBCache: two instances (cond/uncond) for the two-transformer-object CFG. None when
     # inactive/guarded (Spectrum, block swap, or style transfer). Attached to the REAL

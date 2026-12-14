@@ -3,6 +3,7 @@
 import AdvancedCfgControls from "./AdvancedCfgControls";
 
 import AnimaOptimizationControls from "../common/AnimaOptimizationControls";
+import AnimaNegPipControls from "../common/AnimaNegPipControls";
 import FixedConditionKVControls from "../common/FixedConditionKVControls";
 
 import RuntimeTextQuantization from "./RuntimeTextQuantization";
@@ -209,6 +210,8 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   anima_cfg_batch: undefined,
   anima_fuse_pointwise: undefined,
   anima_reuse_allocator: undefined,
+  anima_negpip_negative_routing: undefined,
+  anima_negpip_negative_scale: undefined,
   cross_attention_kv_cache: undefined,
   cross_attention_kv_cache_max_mb: undefined,
   moss_image_options: undefined,
@@ -3290,6 +3293,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       {!supportsNegativePrompt && (
         <p className="text-xs text-gray-500">Unavailable for the loaded model; the saved value is preserved.</p>
       )}
+      <AnimaNegPipControls params={params} onChange={changes => setParams(previous => ({ ...previous, ...changes }))} />
       {!isVideo && developerMode && (
         <div className="mt-3 flex items-center space-x-2">
           <input

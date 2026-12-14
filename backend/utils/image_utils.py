@@ -143,6 +143,7 @@ def save_image_with_metadata(
 
     for key in ('cfg_initial_update_enabled', 'cfg_initial_update_max_rms', 'cfg_initial_update_sigma_min',
                 'cfg_guidance_interval_enabled', 'cfg_guidance_interval_sigma_max',
+                'anima_negpip_negative_routing', 'anima_negpip_negative_scale',
                 'initial_noise_lowfreq_strength', 'initial_noise_lowfreq_grid'):
         if key in params:
             metadata.add_text(key, str(params[key]))

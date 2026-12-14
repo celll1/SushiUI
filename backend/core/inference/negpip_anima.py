@@ -48,7 +48,8 @@ contains a negative weight (see ``negpip_active`` / ``build_anima_negpip``).
 Positive-only prompts never touch this module and are byte-identical to before.
 """
 
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Tuple
+import math
 
 import torch
 import torch.nn as nn
@@ -120,6 +121,62 @@ def negpip_active(prompt: str, negative_prompt: str = "") -> bool:
     from core.prompts.prompt_parser import prompt_has_negative_weight
     return bool(prompt_has_negative_weight(prompt or "")
                 or prompt_has_negative_weight(negative_prompt or ""))
+
+
+def _escape_emphasis_fragment(text: str) -> str:
+    return (
+        text.replace("\\", "\\\\")
+        .replace("(", "\\(")
+        .replace(")", "\\)")
+        .replace("[", "\\[")
+        .replace("]", "\\]")
+    )
+
+
+def route_negative_via_negpip(
+    positive: str,
+    negative: str,
+    scale: float = 1.0,
+) -> Tuple[str, str]:
+    """Route ``negative`` into ``positive`` as NegPip negative-weighted tokens and
+    return ``(routed_positive, "")`` so CFG uses Anima's empty null branch.
+
+    Preserves any existing A1111 emphasis inside ``negative`` by multiplying each
+    fragment weight by ``-scale`` and escaping literal brackets.
+    """
+    pos = positive or ""
+    neg = negative or ""
+    scale_f = float(scale)
+    if not math.isfinite(scale_f) or scale_f < 0.0:
+        raise ValueError(f"anima_negpip_negative_scale must be finite and >= 0 (got {scale!r})")
+    if scale_f == 0.0 or not neg.strip():
+        return pos, ""
+
+    from core.prompts.prompt_parser import parse_prompt_attention
+
+    parsed = [(t, float(w)) for (t, w) in parse_prompt_attention(neg) if t and t != "BREAK"]
+    if not parsed:
+        return pos, ""
+
+    # Merge adjacent fragments sharing the same weight so emitted groups stay compact.
+    merged = []
+    for text, weight in parsed:
+        if merged and abs(merged[-1][1] - weight) <= 1e-6:
+            merged[-1] = (merged[-1][0] + text, merged[-1][1])
+        else:
+            merged.append((text, weight))
+
+    parts = []
+    for text, weight in merged:
+        if abs(weight) <= 1e-6:
+            continue
+        signed_w = -scale_f * weight
+        parts.append(f"({_escape_emphasis_fragment(text)}:{signed_w:.6g})")
+    if not parts:
+        return pos, ""
+
+    sep = ", " if pos.strip() else ""
+    return f"{pos}{sep}{''.join(parts)}", ""
 
 
 class AnimaNegPipWrapper(nn.Module):

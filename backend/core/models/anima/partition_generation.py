@@ -170,6 +170,24 @@ class AnimaPartitionExecutor:
         return output
 
 
+class _NegPipPartitionDriver:
+    """Arm an AnimaNegPipWrapper's per-token V weights across every tile/stage of a partitioned call."""
+
+    def __init__(self, negpip_wrapper, executor):
+        self._negpip = negpip_wrapper
+        self._executor = executor
+
+    def __call__(self, *args, **kwargs):
+        w = self._negpip.token_weights
+        for ca in self._negpip._cross_attns:
+            ca._negpip_weights = w
+        try:
+            return self._executor(*args, **kwargs)
+        finally:
+            for ca in self._negpip._cross_attns:
+                ca._negpip_weights = None
+
+
 def generation_model(model, options, *, cancelled=None, wrapped=False, reference=False):
     settings = normalize_partition_config((options or {}).get("anima_partition"))
     if settings["mode"] == "off":
@@ -178,6 +196,10 @@ def generation_model(model, options, *, cancelled=None, wrapped=False, reference
         return model
     if wrapped:
         raise ValueError("Anima partition generation does not support guidance wrappers")
+    from core.inference.negpip_anima import AnimaNegPipWrapper
+    if isinstance(model, AnimaNegPipWrapper):
+        executor = AnimaPartitionExecutor(model.transformer, settings, options=options, cancelled=cancelled)
+        return _NegPipPartitionDriver(model, executor)
     return AnimaPartitionExecutor(model, settings, options=options, cancelled=cancelled)
 
 

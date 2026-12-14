@@ -486,6 +486,8 @@ export default function GenerationQueueProcessor() {
       anima_cfg_batch: p.anima_cfg_batch,
       anima_fuse_pointwise: p.anima_fuse_pointwise,
       anima_reuse_allocator: p.anima_reuse_allocator,
+      anima_negpip_negative_routing: p.anima_negpip_negative_routing,
+      anima_negpip_negative_scale: p.anima_negpip_negative_scale,
       cross_attention_kv_cache: p.cross_attention_kv_cache,
       cross_attention_kv_cache_max_mb: p.cross_attention_kv_cache_max_mb,
       qwen_image_21_kv_cache: p.qwen_image_21_kv_cache,

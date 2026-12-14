@@ -8,6 +8,12 @@
   "anima_reuse_allocator": [
     "anima"
   ],
+  "anima_negpip_negative_routing": [
+    "anima"
+  ],
+  "anima_negpip_negative_scale": [
+    "anima"
+  ],
   "anima_partition": [
     "anima"
   ],

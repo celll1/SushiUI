@@ -55,6 +55,8 @@ export interface LoopGenerationStep {
   cfg_initial_update_sigma_min?: number;
   cfg_guidance_interval_enabled?: boolean;
   cfg_guidance_interval_sigma_max?: number;
+  anima_negpip_negative_routing?: boolean;
+  anima_negpip_negative_scale?: number;
   dynamic_threshold_percentile?: number;
   dynamic_threshold_mimic_scale?: number;
 

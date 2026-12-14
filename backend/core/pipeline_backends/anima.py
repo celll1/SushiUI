@@ -334,7 +334,8 @@ class AnimaMixin:
             return
         if schedule is None:
             schedule = self._anima_prompt_schedule(params, int(params.get("steps", GENERATION_DEFAULTS["steps"])))
-        wrapped = any(texts.has_negative_weight or texts.nag_negative for texts in schedule.values)
+        # NegPip is supported in partitioned generation via _NegPipPartitionDriver; NAG remains refused.
+        wrapped = any(texts.nag_negative for texts in schedule.values)
         try:
             generation_model(self.anima_components["transformer"], params, wrapped=bool(wrapped),
                 reference=bool(params.get("style_transfer") or params.get("style_transfers")))
@@ -420,7 +421,14 @@ class AnimaMixin:
         if not (params.get("nag_enable")
                 and abs(float(params.get("nag_scale", 1.0) or 1.0) - 1.0) > 1e-5):
             nag_text = ""
-        return build_prompt_schedule(steps, params.get("prompt") or "", negative, nag_text)
+        schedule = build_prompt_schedule(steps, params.get("prompt") or "", negative, nag_text)
+        if params.get("anima_negpip_negative_routing", GENERATION_DEFAULTS["anima_negpip_negative_routing"]):
+            from core.inference.negpip_anima import route_negative_via_negpip
+            scale = params.get("anima_negpip_negative_scale", GENERATION_DEFAULTS["anima_negpip_negative_scale"])
+            schedule = schedule.map(
+                lambda texts: PromptTexts(*route_negative_via_negpip(texts.positive, texts.negative, scale), texts.nag_negative)
+            )
+        return schedule
 
     def _anima_encode_schedule(
         self, schedule, text_encoder, qwen3_tokenizer, t5_tokenizer, guidance_scale, params,

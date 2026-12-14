@@ -631,6 +631,19 @@ def _apply_advanced_cfg(
     return v, cfg_now, cfg_metrics
 
 
+def _has_non_negpip_wrapper(nag_transformer, nag_wrapper) -> bool:
+    """True when a guidance wrapper other than plain NegPip (e.g. NAG) is active."""
+    if nag_wrapper is not None:
+        return True
+    if nag_transformer is None:
+        return False
+    from core.inference.negpip_anima import AnimaNegPipWrapper
+    return (
+        not isinstance(nag_transformer, AnimaNegPipWrapper)
+        or nag_transformer.transformer is not _unwrap_transformer(nag_transformer.transformer)
+    )
+
+
 def _anima_style_capture(
     real_transformer, style_cfg, style_ref_x0: torch.Tensor, style_eps_ref: torch.Tensor,
     sigma_now_f: float, progress: float, cond_embeds: Dict[str, torch.Tensor],
@@ -784,7 +797,7 @@ def sample_txt2img(
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
     from .partition_generation import generation_model, report_partition
     partition_options = dict(cancelled=raise_if_cancelled,
-        wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        wrapped=_has_non_negpip_wrapper(nag_transformer, nag_wrapper),
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = generation_model(cond_transformer, spectrum_params, **partition_options)
     uncond_transformer = generation_model(uncond_transformer, spectrum_params, **partition_options)
@@ -1086,7 +1099,7 @@ def sample_img2img(
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
     from .partition_generation import generation_model, report_partition
     partition_options = dict(cancelled=raise_if_cancelled,
-        wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        wrapped=_has_non_negpip_wrapper(nag_transformer, nag_wrapper),
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = generation_model(cond_transformer, spectrum_params, **partition_options)
     uncond_transformer = generation_model(uncond_transformer, spectrum_params, **partition_options)
@@ -1370,7 +1383,7 @@ def sample_inpaint(
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
     from .partition_generation import generation_model, report_partition
     partition_options = dict(cancelled=raise_if_cancelled,
-        wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        wrapped=_has_non_negpip_wrapper(nag_transformer, nag_wrapper),
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = generation_model(cond_transformer, spectrum_params, **partition_options)
     uncond_transformer = generation_model(uncond_transformer, spectrum_params, **partition_options)

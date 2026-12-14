@@ -116,5 +116,18 @@ class DefaultsTest(unittest.TestCase):
         self.assertEqual(properties["std"]["exclusiveMinimum"], 0)
 
 
+class RemovedAdaptiveTest(unittest.TestCase):
+    def test_only_an_off_block_is_accepted(self):
+        from core.training.timestep_sampler import reject_removed_adaptive
+
+        reject_removed_adaptive(None)
+        reject_removed_adaptive({"distribution": "uniform"})
+        reject_removed_adaptive({"distribution": "uniform", "adaptive": {"mode": "off"}})
+        reject_removed_adaptive({"distribution": "uniform", "adaptive": {"bins": 8}})
+        for mode in ("observe", "auto", "bounded"):
+            with self.assertRaisesRegex(ValueError, "has been removed"):
+                reject_removed_adaptive({"adaptive": {"mode": mode}})
+
+
 if __name__ == "__main__":
     unittest.main()

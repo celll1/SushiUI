@@ -7777,23 +7777,6 @@ export interface TrainingRunCreateRequest {
       interpolation: string;  // "quantile" | "mixture"
       from?: TimestepSamplingConfig | null;  // null => resolved server-side
     };
-    adaptive?: {
-      mode: "off" | "observe" | "auto" | "bounded";
-      warmup_updates: number;
-      control_interval: number;
-      bins: number;
-      log_snr_min: number;
-      log_snr_max: number;
-      coverage_floor: number;
-      max_density_ratio: number;
-      controller_gain: number;
-      morph_updates: number;
-      cooldown_updates: number;
-      min_observations: number;
-      auto_observe_controls: number;
-      auto_min_bin_observations: number;
-      auto_min_bin_probability: number;
-    };
   };
   // FLUX.2/SenseNova explicit arm; SD/SDXL mirrors a selected SigLIP2 VE.
   use_reference_images?: boolean;
@@ -8999,23 +8982,6 @@ export interface TimestepDistributionStatus {
   fallback_reason?: string | null;
   lam?: number;
   global_step?: number | null;
-  adaptive?: {
-    mode: "off" | "observe" | "auto" | "bounded";
-    effective_mode: "off" | "observe" | "bounded";
-    action: string;
-    control_count: number;
-    observations_since_control: number;
-    counts: number[];
-    fast_ema: Array<number | null>;
-    slow_ema: Array<number | null>;
-    density_ratio: number[];
-    auto_promoted: boolean;
-    auto_promotion_update?: number | null;
-    auto_ready_bins: number;
-    auto_required_bins: number;
-    mean_x0_loss?: number | null;
-    mean_controller_loss?: number | null;
-  };
 }
 
 export interface TimestepDistributionStatusResponse {

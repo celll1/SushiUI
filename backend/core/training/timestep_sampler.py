@@ -570,6 +570,18 @@ def validate_morph_config(morph: Dict[str, Any]) -> None:
         canonicalize_timestep_config(morph["from"])
 
 
+def reject_removed_adaptive(sampling: Any) -> None:
+    """Refuse an old config's ``adaptive`` block unless its mode is ``off``, which is ignored."""
+    if not isinstance(sampling, dict) or sampling.get("adaptive") is None:
+        return
+    adaptive = sampling["adaptive"]
+    mode = adaptive.get("mode", "off") if isinstance(adaptive, dict) else adaptive
+    if str(mode).lower() != "off":
+        raise ValueError(
+            f"adaptive timestep sampling has been removed; adaptive.mode={mode!r} "
+            "cannot run (drop the block or set mode 'off')")
+
+
 def sampler_to_config(sampler: 'TimestepSampler') -> Dict[str, Any]:
     """The canonical config of a plain (non-morph) sampler instance."""
     config: Dict[str, Any] = {

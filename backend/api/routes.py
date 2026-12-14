@@ -16996,32 +16996,16 @@ def _check_timestep_sampling(request) -> None:
     if not sampling:
         return
     from core.training.timestep_sampler import (
-        canonicalize_timestep_config, validate_morph_config,
-    )
-    from core.training.adaptive_timestep import (
-        adaptive_timestep_unsupported_reason, validate_adaptive_timestep_config,
+        canonicalize_timestep_config, reject_removed_adaptive, validate_morph_config,
     )
 
     try:
+        reject_removed_adaptive(dict(sampling))
         canonicalize_timestep_config(
-            {k: v for k, v in dict(sampling).items()
-             if k not in ("morph", "adaptive")})
+            {k: v for k, v in dict(sampling).items() if k != "morph"})
         morph = dict(sampling).get("morph")
         if morph is not None:
             validate_morph_config(morph)
-        adaptive = dict(sampling).get("adaptive")
-        if adaptive is not None:
-            adaptive = validate_adaptive_timestep_config(adaptive)
-            if adaptive["mode"] != "off" and bool(dict(morph or {}).get("enabled")):
-                raise ValueError("adaptive and morph cannot both be enabled")
-            if adaptive["mode"] != "off":
-                from core.model_loader import ModelLoader
-
-                arch = str(ModelLoader.detect_model_type(
-                    getattr(request, "base_model_path", "")))
-                refusal = adaptive_timestep_unsupported_reason(arch)
-                if refusal is not None:
-                    raise ValueError(refusal)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"timestep_sampling: {exc}")
 

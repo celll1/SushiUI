@@ -219,7 +219,6 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/guides/TRAINING_LIVE_SAMPLE_SETTINGS.md](TRAINING_LIVE_SAMPLE_SETTINGS.md) | Training Monitor sample settings that apply to future images during a live run. |
 | [docs/guides/TRAINING_DIAGNOSTICS_AND_AUXILIARY_LOSSES.md](TRAINING_DIAGNOSTICS_AND_AUXILIARY_LOSSES.md) | Shipped diagnostics and auxiliary losses. |
 | [docs/guides/TIMESTEP_DISTRIBUTION_MORPH_DESIGN.md](TIMESTEP_DISTRIBUTION_MORPH_DESIGN.md) | Morphing the timestep distribution across a resume: design and where it lives. |
-| [docs/guides/ADAPTIVE_TIMESTEP_DESIGN.md](ADAPTIVE_TIMESTEP_DESIGN.md) | Metric-driven flow-timestep adaptation: log-SNR bins, safety bounds, resume state, and support boundary. |
 | [docs/guides/CONVERGENCE_PHASE1_SENSENOVA.md](CONVERGENCE_PHASE1_SENSENOVA.md) | SenseNova diagnostic measurements. |
 | [docs/guides/SENSENOVA_LATENT_REFINER_DESIGN.md](SENSENOVA_LATENT_REFINER_DESIGN.md) | Implemented local refiner for latent SenseNova: attach/resume and generation contracts; matched quality/convergence gate remains pending. |
 | [docs/decisions/LOCAL_LATENT_REFINER_DESIGN.md](../decisions/LOCAL_LATENT_REFINER_DESIGN.md) | Common target-grid residual contract: native prediction/clock ports, image/video/audio axes, leak-free inputs and resume; common core and first Anima port implemented experimentally. |

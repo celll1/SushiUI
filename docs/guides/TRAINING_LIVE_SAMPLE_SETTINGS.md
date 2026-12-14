@@ -25,7 +25,7 @@ scheduled sampling.
 
 This is intentionally separate from LR controls and timestep distribution.
 LR commands must apply before forward because fused backward can advance the
-optimizer inside backward. The timestep controller runs on successful optimizer
+optimizer inside backward. The timestep morph advances on successful optimizer
 updates. Sample settings have no optimizer effect and use their own replacement
 state rather than the LR command queue. The JSON atomic-write primitive is
 shared; the API semantics and application seams are not.

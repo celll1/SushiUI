@@ -806,8 +806,8 @@ export interface GenerationParams {
   anima_cfg_batch?: boolean;
   anima_fuse_pointwise?: boolean;
   anima_reuse_allocator?: boolean;
-  anima_negpip_negative_routing?: boolean;
-  anima_negpip_negative_scale?: number;
+  negative_attention_routing?: boolean;
+  negative_attention_scale?: number;
   cross_attention_kv_cache?: boolean;
   cross_attention_kv_cache_max_mb?: number;
   qwen_image_21_kv_cache?: boolean;
@@ -1597,8 +1597,8 @@ export interface GeneratedImage {
   cfg_initial_update_sigma_min?: string;
   cfg_guidance_interval_enabled?: string;
   cfg_guidance_interval_sigma_max?: string;
-  anima_negpip_negative_routing?: string;
-  anima_negpip_negative_scale?: string;
+  negative_attention_routing?: string;
+  negative_attention_scale?: string;
   initial_noise_lowfreq_strength?: string;
   initial_noise_lowfreq_grid?: string;
   dynamic_threshold_percentile?: string;
@@ -3033,8 +3033,8 @@ export const generateTxt2Img = async (params: GenerationParams, requestOptions?:
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_enabled");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_sigma_max");
-  appendGenerationScalar(formData, paramsWithImages, "anima_negpip_negative_routing");
-  appendGenerationScalar(formData, paramsWithImages, "anima_negpip_negative_scale");
+  appendGenerationScalar(formData, paramsWithImages, "negative_attention_routing");
+  appendGenerationScalar(formData, paramsWithImages, "negative_attention_scale");
   appendGenerationScalar(formData, paramsWithImages, "initial_noise_lowfreq_strength");
   appendGenerationScalar(formData, paramsWithImages, "initial_noise_lowfreq_grid");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
@@ -3403,8 +3403,8 @@ export const generateImg2Img = async (
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_enabled");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_sigma_max");
-  appendGenerationScalar(formData, paramsWithImages, "anima_negpip_negative_routing");
-  appendGenerationScalar(formData, paramsWithImages, "anima_negpip_negative_scale");
+  appendGenerationScalar(formData, paramsWithImages, "negative_attention_routing");
+  appendGenerationScalar(formData, paramsWithImages, "negative_attention_scale");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
   appendGenerationScalar(formData, paramsWithImages, "nag_enable");
@@ -4380,8 +4380,8 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_enabled");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_sigma_max");
-  appendGenerationScalar(formData, paramsWithImages, "anima_negpip_negative_routing");
-  appendGenerationScalar(formData, paramsWithImages, "anima_negpip_negative_scale");
+  appendGenerationScalar(formData, paramsWithImages, "negative_attention_routing");
+  appendGenerationScalar(formData, paramsWithImages, "negative_attention_scale");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
   appendGenerationScalar(formData, paramsWithImages, "nag_enable");
@@ -4626,8 +4626,8 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_enabled");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_sigma_max");
-  appendGenerationScalar(formData, paramsWithImages, "anima_negpip_negative_routing");
-  appendGenerationScalar(formData, paramsWithImages, "anima_negpip_negative_scale");
+  appendGenerationScalar(formData, paramsWithImages, "negative_attention_routing");
+  appendGenerationScalar(formData, paramsWithImages, "negative_attention_scale");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
   appendGenerationScalar(formData, paramsWithImages, "nag_enable");

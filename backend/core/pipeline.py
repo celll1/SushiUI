@@ -2866,10 +2866,13 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         start_step=0, region_requested=False,
     ):
         from core.inference.cancellation import raise_if_cancelled
+        from core.inference.negative_attention import routing_alpha, routing_enabled
 
         prompt = params.get("prompt") or ""
         negative = params.get("negative_prompt") or ""
         nag_enabled = bool(params.get("nag_enable"))
+        routing = routing_enabled(params)
+        alpha = routing_alpha(params) if routing else 0.0
         nag = (params.get("nag_negative_prompt") or negative) if nag_enabled else ""
         active_steps = max(0, steps - start_step)
         if any("[" in text and ":" in text for text in (prompt, negative, nag)):
@@ -2881,30 +2884,49 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                   for texts in dict.fromkeys(schedule.values)}
         keep_encoder = self._stage_sd_text_encoders_for_conditioning(
             pipeline, first.positive, first.negative, signed[first], model_key, cpu_encoding, keep_encoder,
-            allow_cache_bypass=len(schedule.values) == 1 and not nag_enabled and not region_requested,
+            allow_cache_bypass=len(schedule.values) == 1 and not nag_enabled and not region_requested and not routing,
         )
 
         def encode(texts):
             raise_if_cancelled()
             use_negpip = signed[texts]
+            cfg_negative = "" if routing else texts.negative
             embeddings = self._encode_prompt_with_weights(
-                texts.positive, texts.negative, pipeline=pipeline, skip_emphasis=use_negpip,
+                texts.positive, cfg_negative, pipeline=pipeline, skip_emphasis=use_negpip,
             )
-            nag_embeds = nag_pooled = weights = None
+            nag_embeds = nag_pooled = weights = routed = null = None
             if nag_enabled:
                 _, nag_embeds, _, nag_pooled = self._encode_prompt_with_weights(
                     "", texts.nag_negative, pipeline=pipeline, skip_emphasis=use_negpip,
                 )
+            if routing and alpha > 0 and texts.negative.strip():
+                # Each encoded on its own (own chunking, no padding to the CFG pair).
+                routed = self._encode_prompt_with_weights(
+                    texts.negative, "", pipeline=pipeline, skip_emphasis=use_negpip)[0]
+                null = self._encode_prompt_with_weights("", "", pipeline=pipeline, skip_emphasis=use_negpip)[0]
+            dtype = getattr(pipeline, "dtype", torch.float16)
             if use_negpip:
                 weights = self._build_negpip_weights(
-                    texts.positive, texts.negative, pipeline, *embeddings[:2],
-                    getattr(pipeline, "dtype", torch.float16),
+                    texts.positive, cfg_negative, pipeline, *embeddings[:2], dtype,
                     nag_negative_prompt=texts.nag_negative, nag_negative_prompt_embeds=nag_embeds,
                 )
-            value = SDConditioning(*embeddings, nag_embeds, nag_pooled, weights)
+                if routed is not None:
+                    weights["routed"] = self._build_negpip_weights(
+                        texts.negative, "", pipeline, routed, None, dtype)["pos"]
+            value = SDConditioning(*embeddings, nag_embeds, nag_pooled, weights, routed, null)
             return value.to("cpu") if len(schedule.values) > 1 else value
 
         return schedule.map(encode), keep_encoder
+
+    @staticmethod
+    def _sd_negative_attention(params, first_conditioning):
+        """``(alpha, first-segment SDNegativeAttention or None)`` for the sampling loops."""
+        from core.inference.negative_attention import routing_alpha, routing_enabled
+        from core.inference.negative_attention_sd import build_state
+        if not routing_enabled(params):
+            return 0.0, None
+        alpha = routing_alpha(params)
+        return alpha, build_state(alpha, first_conditioning)
 
     def _sd_conditioning_with_vision(self, schedule, params, device):
         first = schedule.values[0].to(device)
@@ -4701,7 +4723,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         first_conditioning, conditioning = self._sd_conditioning_with_vision(conditioning, params, device)
         (prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds,
-         nag_negative_prompt_embeds, nag_negative_pooled_prompt_embeds, negpip_weights) = first_conditioning
+         nag_negative_prompt_embeds, nag_negative_pooled_prompt_embeds, negpip_weights) = first_conditioning[:7]
+        negative_attention_alpha, negative_attention = self._sd_negative_attention(params, first_conditioning)
 
 
         from core.vram_optimization import move_unet_to_gpu
@@ -4935,6 +4958,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 original_size_h=params.get("original_size_h", 0),
                 original_size_scale=params.get("original_size_scale", 1.0),
                 negpip_weights=negpip_weights,
+                negative_attention=negative_attention,
+                negative_attention_alpha=negative_attention_alpha,
                 spectrum_enable=params.get("spectrum_enable", False),
                 spectrum_w=params.get("spectrum_w", 0.5),
                 spectrum_w_decay=params.get("spectrum_w_decay", 0.0),
@@ -5364,7 +5389,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         first_conditioning, conditioning = self._sd_conditioning_with_vision(conditioning, params, device)
         (prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds,
-         nag_negative_prompt_embeds, nag_negative_pooled_prompt_embeds, negpip_weights) = first_conditioning
+         nag_negative_prompt_embeds, nag_negative_pooled_prompt_embeds, negpip_weights) = first_conditioning[:7]
+        negative_attention_alpha, negative_attention = self._sd_negative_attention(params, first_conditioning)
 
 
 
@@ -5573,6 +5599,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 original_size_h=params.get("original_size_h", 0),
                 original_size_scale=params.get("original_size_scale", 1.0),
                 negpip_weights=negpip_weights,
+                negative_attention=negative_attention,
+                negative_attention_alpha=negative_attention_alpha,
                 spectrum_enable=params.get("spectrum_enable", False),
                 spectrum_w=params.get("spectrum_w", 0.5),
                 spectrum_w_decay=params.get("spectrum_w_decay", 0.0),
@@ -6005,7 +6033,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         first_conditioning, conditioning = self._sd_conditioning_with_vision(conditioning, params, device)
         (prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds,
-         nag_negative_prompt_embeds, nag_negative_pooled_prompt_embeds, negpip_weights) = first_conditioning
+         nag_negative_prompt_embeds, nag_negative_pooled_prompt_embeds, negpip_weights) = first_conditioning[:7]
+        negative_attention_alpha, negative_attention = self._sd_negative_attention(params, first_conditioning)
 
 
         controlnet_kwargs = {}
@@ -6146,6 +6175,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             original_size_h=params.get("original_size_h", 0),
             original_size_scale=params.get("original_size_scale", 1.0),
             negpip_weights=negpip_weights,
+            negative_attention=negative_attention,
+            negative_attention_alpha=negative_attention_alpha,
             spectrum_enable=params.get("spectrum_enable", False),
             spectrum_w=params.get("spectrum_w", 0.5),
             spectrum_w_decay=params.get("spectrum_w_decay", 0.0),

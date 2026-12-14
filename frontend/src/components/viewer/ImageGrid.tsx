@@ -658,8 +658,8 @@ export default function ImageGrid() {
       if (image.cfg_initial_update_sigma_min && Number.isFinite(Number(image.cfg_initial_update_sigma_min))) txt2imgParams.cfg_initial_update_sigma_min = Number(image.cfg_initial_update_sigma_min);
       txt2imgParams.cfg_guidance_interval_enabled = image.cfg_guidance_interval_enabled === "True";
       if (image.cfg_guidance_interval_sigma_max && Number.isFinite(Number(image.cfg_guidance_interval_sigma_max))) txt2imgParams.cfg_guidance_interval_sigma_max = Number(image.cfg_guidance_interval_sigma_max);
-      if (image.anima_negpip_negative_routing !== undefined) txt2imgParams.anima_negpip_negative_routing = image.anima_negpip_negative_routing === "True";
-      if (image.anima_negpip_negative_scale && Number.isFinite(Number(image.anima_negpip_negative_scale))) txt2imgParams.anima_negpip_negative_scale = Number(image.anima_negpip_negative_scale);
+      if (image.negative_attention_routing !== undefined) txt2imgParams.negative_attention_routing = image.negative_attention_routing === "True";
+      if (image.negative_attention_scale && Number.isFinite(Number(image.negative_attention_scale))) txt2imgParams.negative_attention_scale = Number(image.negative_attention_scale);
       if (image.initial_noise_lowfreq_strength && Number.isFinite(Number(image.initial_noise_lowfreq_strength))) txt2imgParams.initial_noise_lowfreq_strength = Number(image.initial_noise_lowfreq_strength);
       if (image.initial_noise_lowfreq_grid && Number.isFinite(Number(image.initial_noise_lowfreq_grid))) txt2imgParams.initial_noise_lowfreq_grid = Number(image.initial_noise_lowfreq_grid);
       if (image.cfg_schedule_type) {
@@ -777,8 +777,8 @@ export default function ImageGrid() {
       if (image.cfg_initial_update_sigma_min && Number.isFinite(Number(image.cfg_initial_update_sigma_min))) img2imgParams.cfg_initial_update_sigma_min = Number(image.cfg_initial_update_sigma_min);
       img2imgParams.cfg_guidance_interval_enabled = image.cfg_guidance_interval_enabled === "True";
       if (image.cfg_guidance_interval_sigma_max && Number.isFinite(Number(image.cfg_guidance_interval_sigma_max))) img2imgParams.cfg_guidance_interval_sigma_max = Number(image.cfg_guidance_interval_sigma_max);
-      if (image.anima_negpip_negative_routing !== undefined) img2imgParams.anima_negpip_negative_routing = image.anima_negpip_negative_routing === "True";
-      if (image.anima_negpip_negative_scale && Number.isFinite(Number(image.anima_negpip_negative_scale))) img2imgParams.anima_negpip_negative_scale = Number(image.anima_negpip_negative_scale);
+      if (image.negative_attention_routing !== undefined) img2imgParams.negative_attention_routing = image.negative_attention_routing === "True";
+      if (image.negative_attention_scale && Number.isFinite(Number(image.negative_attention_scale))) img2imgParams.negative_attention_scale = Number(image.negative_attention_scale);
       if (image.cfg_schedule_type) {
         img2imgParams.cfg_schedule_type = image.cfg_schedule_type;
       }
@@ -890,8 +890,8 @@ export default function ImageGrid() {
       if (image.cfg_initial_update_sigma_min && Number.isFinite(Number(image.cfg_initial_update_sigma_min))) inpaintParams.cfg_initial_update_sigma_min = Number(image.cfg_initial_update_sigma_min);
       inpaintParams.cfg_guidance_interval_enabled = image.cfg_guidance_interval_enabled === "True";
       if (image.cfg_guidance_interval_sigma_max && Number.isFinite(Number(image.cfg_guidance_interval_sigma_max))) inpaintParams.cfg_guidance_interval_sigma_max = Number(image.cfg_guidance_interval_sigma_max);
-      if (image.anima_negpip_negative_routing !== undefined) inpaintParams.anima_negpip_negative_routing = image.anima_negpip_negative_routing === "True";
-      if (image.anima_negpip_negative_scale && Number.isFinite(Number(image.anima_negpip_negative_scale))) inpaintParams.anima_negpip_negative_scale = Number(image.anima_negpip_negative_scale);
+      if (image.negative_attention_routing !== undefined) inpaintParams.negative_attention_routing = image.negative_attention_routing === "True";
+      if (image.negative_attention_scale && Number.isFinite(Number(image.negative_attention_scale))) inpaintParams.negative_attention_scale = Number(image.negative_attention_scale);
       if (image.cfg_schedule_type) {
         inpaintParams.cfg_schedule_type = image.cfg_schedule_type;
       }
@@ -1001,8 +1001,8 @@ export default function ImageGrid() {
       if (image.cfg_initial_update_sigma_min && Number.isFinite(Number(image.cfg_initial_update_sigma_min))) outpaintParams.cfg_initial_update_sigma_min = Number(image.cfg_initial_update_sigma_min);
       outpaintParams.cfg_guidance_interval_enabled = image.cfg_guidance_interval_enabled === "True";
       if (image.cfg_guidance_interval_sigma_max && Number.isFinite(Number(image.cfg_guidance_interval_sigma_max))) outpaintParams.cfg_guidance_interval_sigma_max = Number(image.cfg_guidance_interval_sigma_max);
-      if (image.anima_negpip_negative_routing !== undefined) outpaintParams.anima_negpip_negative_routing = image.anima_negpip_negative_routing === "True";
-      if (image.anima_negpip_negative_scale && Number.isFinite(Number(image.anima_negpip_negative_scale))) outpaintParams.anima_negpip_negative_scale = Number(image.anima_negpip_negative_scale);
+      if (image.negative_attention_routing !== undefined) outpaintParams.negative_attention_routing = image.negative_attention_routing === "True";
+      if (image.negative_attention_scale && Number.isFinite(Number(image.negative_attention_scale))) outpaintParams.negative_attention_scale = Number(image.negative_attention_scale);
       if (image.cfg_schedule_type) {
         outpaintParams.cfg_schedule_type = image.cfg_schedule_type;
       }
@@ -1512,8 +1512,8 @@ export default function ImageGrid() {
                   {selectedImage.cfg_guidance_interval_enabled === 'True' && <div>
                     <span className="text-gray-400">CFG guidance interval:</span> sigma ≤ {selectedImage.cfg_guidance_interval_sigma_max}
                   </div>}
-                  {selectedImage.anima_negpip_negative_routing === 'True' && <div>
-                    <span className="text-gray-400">NegPip Negative Routing:</span> strength {selectedImage.anima_negpip_negative_scale || "1.0"}
+                  {selectedImage.negative_attention_routing === 'True' && <div>
+                    <span className="text-gray-400">Negative attention routing:</span> strength {selectedImage.negative_attention_scale || "1.0"}
                   </div>}
                   {selectedImage.cfg_initial_update_enabled === 'True' && <div>
                     <span className="text-gray-400">Initial CFG update limit:</span> RMS {selectedImage.cfg_initial_update_max_rms}, sigma ≥ {selectedImage.cfg_initial_update_sigma_min}

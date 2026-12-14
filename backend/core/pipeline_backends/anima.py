@@ -334,7 +334,7 @@ class AnimaMixin:
             return
         if schedule is None:
             schedule = self._anima_prompt_schedule(params, int(params.get("steps", GENERATION_DEFAULTS["steps"])))
-        # NegPip is supported in partitioned generation via _NegPipPartitionDriver; NAG remains refused.
+        # NegPip and negative-attention routing are armed per tile (_ArmedPartitionDriver); NAG remains refused.
         wrapped = any(texts.nag_negative for texts in schedule.values)
         try:
             generation_model(self.anima_components["transformer"], params, wrapped=bool(wrapped),
@@ -421,43 +421,50 @@ class AnimaMixin:
         if not (params.get("nag_enable")
                 and abs(float(params.get("nag_scale", 1.0) or 1.0) - 1.0) > 1e-5):
             nag_text = ""
-        schedule = build_prompt_schedule(steps, params.get("prompt") or "", negative, nag_text)
-        if params.get("anima_negpip_negative_routing", GENERATION_DEFAULTS["anima_negpip_negative_routing"]):
-            from core.inference.negpip_anima import route_negative_via_negpip
-            scale = params.get("anima_negpip_negative_scale", GENERATION_DEFAULTS["anima_negpip_negative_scale"])
-            schedule = schedule.map(
-                lambda texts: PromptTexts(*route_negative_via_negpip(texts.positive, texts.negative, scale), texts.nag_negative)
-            )
-        return schedule
+        return build_prompt_schedule(steps, params.get("prompt") or "", negative, nag_text)
 
     def _anima_encode_schedule(
         self, schedule, text_encoder, qwen3_tokenizer, t5_tokenizer, guidance_scale, params,
         enc_device, device, dtype, model_key, keep_encoder, cpu_encoding, encoder_quantization,
     ):
         from core.inference.cancellation import raise_if_cancelled
+        from core.inference.negative_attention import routing_alpha, routing_enabled
         from core.inference.negpip_anima import build_anima_negpip_weights
+        from core.prompts.prompt_parser import prompt_has_negative_weight
 
         nag_enabled = any(texts.nag_negative for texts in schedule.values)
+        routing = routing_enabled(params)
+        alpha = routing_alpha(params) if routing else 0.0
         kept = keep_encoder
+
+        def negpip_weights(text, embed):
+            if embed is None:
+                return None
+            return build_anima_negpip_weights(text, embed["t5_input_ids"], t5_tokenizer, device, dtype)
 
         def encode(texts):
             nonlocal kept
             raise_if_cancelled()
-            embeds, kept = self._anima_encode_conditioning(
+            cfg_negative = "" if routing else texts.negative
+            routed_text = texts.negative if routing and alpha > 0 and texts.negative.strip() else None
+            (cond, uncond, nag, routed), kept = self._anima_encode_conditioning(
                 text_encoder, qwen3_tokenizer, t5_tokenizer,
-                texts.positive, texts.negative, guidance_scale, params,
+                texts.positive, cfg_negative, guidance_scale, params,
                 enc_device, device, dtype, model_key, keep_encoder, cpu_encoding, encoder_quantization,
                 nag_text=texts.nag_negative if nag_enabled else "",
                 schedule_nag=nag_enabled,
+                routed_negative=routed_text,
             )
+            # Must match _anima_encode_conditioning's skip_emphasis, or emphasis applies twice.
+            signed = PromptTexts(texts.positive, cfg_negative, texts.nag_negative).has_negative_weight \
+                or prompt_has_negative_weight(routed_text or "")
             weights = (None, None, None)
-            if texts.has_negative_weight:
-                weights = tuple(
-                    build_anima_negpip_weights(text, embed["t5_input_ids"], t5_tokenizer, device, dtype)
-                    if embed is not None else None
-                    for text, embed in zip(texts, embeds)
-                )
-            return (*embeds, weights)
+            if signed:
+                weights = tuple(negpip_weights(text, embed) for text, embed in
+                                zip((texts.positive, cfg_negative, texts.nag_negative), (cond, uncond, nag)))
+            if routed is not None:
+                routed = {"embeds": routed, "weights": negpip_weights(routed_text, routed) if signed else None}
+            return cond, uncond, nag, weights, routed
 
         encoded = encode_conditioning_schedule(schedule, encode)
         return encoded, kept
@@ -478,23 +485,28 @@ class AnimaMixin:
         keep_text_encoder,
         cpu_text_encoding,
         text_encoder_quantization,
-        *, nag_text=None, schedule_nag=False,
+        *, nag_text=None, schedule_nag=False, routed_negative=None,
     ):
-        """Own Anima's positive, CFG and NAG text-encoder phase."""
+        """Own Anima's positive, CFG, NAG and routed-negative text-encoder phase.
+
+        ``routed_negative`` (negative_attention_routing) is encoded on its own and
+        forces the empty-prompt branch, which is also the routing's null context."""
         from core.inference.prompt_embedding_cache import (
             conditioning_cache_key, generation_prompt_cache, tokenizer_cache_key,
         )
         from core.keep_hot import discard_resident, is_resident, mark_resident
         from core.models.anima.anima_pipeline_ops import encode_prompt
         from core.inference.initial_cfg import needs_cfg_branch
+        from core.prompts.prompt_parser import prompt_has_negative_weight
 
-        needs_branch = needs_cfg_branch(guidance_scale, params)
+        needs_branch = needs_cfg_branch(guidance_scale, params) or routed_negative is not None
         if nag_text is None:
             nag_text = params.get("nag_negative_prompt") or negative_prompt or ""
         nag_enabled = bool(params.get("nag_enable", False)) \
             and abs(float(params.get("nag_scale", 1.0) or 1.0) - 1.0) > 1e-5 \
             and (schedule_nag or bool(nag_text))
-        use_negpip = PromptTexts(prompt, negative_prompt, nag_text if nag_enabled else "").has_negative_weight
+        use_negpip = PromptTexts(prompt, negative_prompt, nag_text if nag_enabled else "").has_negative_weight \
+            or prompt_has_negative_weight(routed_negative or "")
         encoder_dtype = getattr(text_encoder, "dtype", None)
         if encoder_dtype is None:
             encoder_dtype = next(text_encoder.parameters()).dtype
@@ -508,6 +520,7 @@ class AnimaMixin:
             use_negpip,
             tokenizer_cache_key(t5_tokenizer),
             str(compute_dtype),
+            routed_negative,
         )
         cached, cache_hit = generation_prompt_cache.get(
             text_encoder, cache_key, output_device,
@@ -547,7 +560,15 @@ class AnimaMixin:
                 qwen3_max_length=None, t5_max_length=None,
                 skip_emphasis=use_negpip,
             )
-        result = (cond, uncond, nag_neg)
+        routed = None
+        if routed_negative is not None:
+            routed = encode_prompt(
+                text_encoder, qwen3_tokenizer, t5_tokenizer, routed_negative,
+                device=enc_device, dtype=compute_dtype,
+                qwen3_max_length=None, t5_max_length=None,
+                skip_emphasis=use_negpip,
+            )
+        result = (cond, uncond, nag_neg, routed)
         generation_prompt_cache.put(text_encoder, cache_key, result)
 
         if keep_text_encoder:
@@ -584,19 +605,26 @@ class AnimaMixin:
         )
 
     def _anima_conditioning_drivers(self, params, transformer, conditioning, first):
+        """Return ``(cond_driver, negpip_cond, negpip_uncond, nag_wrapper, routed_wrapper)``;
+        ``cond_driver`` is the outermost cond-pass wrapper or None."""
+        from core.inference.negative_attention import routing_alpha
+        from core.inference.negative_attention_anima import AnimaNegativeAttentionWrapper
         from core.inference.negpip_anima import AnimaNegPipWrapper
 
-        _, _, nag, (positive, negative, nag_weights) = first
+        _, uncond, nag, (positive, negative, nag_weights), routed = first
         nag_wrapper = self._anima_build_nag_wrapper(params, transformer, nag)
         if nag_wrapper is not None:
             nag_wrapper.neg_weights = nag_weights
-        cond_driver = nag_wrapper if nag_wrapper is not None else transformer
-        negpip_cond = negpip_uncond = None
+        cond_driver = nag_wrapper
+        negpip_cond = negpip_uncond = routed_wrapper = None
         if any(value[3][0] is not None for value in conditioning.values):
-            negpip_cond = AnimaNegPipWrapper(cond_driver, positive)
+            cond_driver = negpip_cond = AnimaNegPipWrapper(cond_driver or transformer, positive)
         if any(value[3][1] is not None for value in conditioning.values):
             negpip_uncond = AnimaNegPipWrapper(transformer, negative)
-        return negpip_cond, negpip_uncond, nag_wrapper
+        if any(value[4] is not None for value in conditioning.values):
+            cond_driver = routed_wrapper = AnimaNegativeAttentionWrapper(
+                cond_driver or transformer, routing_alpha(params), routed, uncond)
+        return cond_driver, negpip_cond, negpip_uncond, nag_wrapper, routed_wrapper
 
     def _anima_move(self, component_name: str, target_device: str,
                      quantization: Optional[str] = None):
@@ -1012,7 +1040,7 @@ class AnimaMixin:
                 cpu_text_encoding, text_encoder_quantization,
             )
             first_conditioning = move_conditioning(conditioning.values[0], device)
-            cond, uncond, _, _ = first_conditioning
+            cond, uncond = first_conditioning[:2]
 
             # Stage 2: denoising
             reference_guides = self._anima_prepare_reference_guides(params, width, height, device, seed, _kh_keep_vae)
@@ -1054,7 +1082,7 @@ class AnimaMixin:
                 if torch.cuda.is_available() and not _kh_keep_vae:
                     torch.cuda.empty_cache()
 
-            negpip_cond, negpip_uncond, nag_wrapper = self._anima_conditioning_drivers(
+            cond_driver, negpip_cond, negpip_uncond, nag_wrapper, routed_wrapper = self._anima_conditioning_drivers(
                 params, transformer, conditioning, first_conditioning,
             )
             try:
@@ -1075,13 +1103,14 @@ class AnimaMixin:
                     spectrum_params=params,
                     reference_guides=reference_guides,
                     control_conditions=params.get("controlnet_images"),
-                    nag_transformer=negpip_cond if negpip_cond is not None else nag_wrapper,
+                    nag_transformer=cond_driver,
                     negpip_uncond_transformer=negpip_uncond,
                     conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
                     nag_wrapper=nag_wrapper, negpip_cond_wrapper=negpip_cond,
+                    negative_attention_wrapper=routed_wrapper,
                 )
             finally:
-                for w in (negpip_uncond, negpip_cond, nag_wrapper):
+                for w in (routed_wrapper, negpip_uncond, negpip_cond, nag_wrapper):
                     if w is not None and hasattr(w, "restore"):
                         w.restore()
             # Optimistically mark/offload the transformer here; the success flag is
@@ -1283,7 +1312,7 @@ class AnimaMixin:
                 cpu_text_encoding, text_encoder_quantization,
             )
             first_conditioning = move_conditioning(conditioning.values[0], device)
-            cond, uncond, _, _ = first_conditioning
+            cond, uncond = first_conditioning[:2]
 
             # Denoise
             reference_guides = self._anima_prepare_reference_guides(params, width, height, device, seed, _kh_keep_vae)
@@ -1325,7 +1354,7 @@ class AnimaMixin:
                 if torch.cuda.is_available() and not _kh_keep_vae:
                     torch.cuda.empty_cache()
 
-            negpip_cond, negpip_uncond, nag_wrapper = self._anima_conditioning_drivers(
+            cond_driver, negpip_cond, negpip_uncond, nag_wrapper, routed_wrapper = self._anima_conditioning_drivers(
                 params, transformer, conditioning, first_conditioning,
             )
             try:
@@ -1347,13 +1376,14 @@ class AnimaMixin:
                     spectrum_params=params,
                     reference_guides=reference_guides,
                     control_conditions=params.get("controlnet_images"),
-                    nag_transformer=negpip_cond if negpip_cond is not None else nag_wrapper,
+                    nag_transformer=cond_driver,
                     negpip_uncond_transformer=negpip_uncond,
                     conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
                     nag_wrapper=nag_wrapper, negpip_cond_wrapper=negpip_cond,
+                    negative_attention_wrapper=routed_wrapper,
                 )
             finally:
-                for w in (negpip_uncond, negpip_cond, nag_wrapper):
+                for w in (routed_wrapper, negpip_uncond, negpip_cond, nag_wrapper):
                     if w is not None and hasattr(w, "restore"):
                         w.restore()
             # Optimistically mark/offload the transformer; _kh_gen_succeeded is set
@@ -1573,7 +1603,7 @@ class AnimaMixin:
                 cpu_text_encoding, text_encoder_quantization,
             )
             first_conditioning = move_conditioning(conditioning.values[0], device)
-            cond, uncond, _, _ = first_conditioning
+            cond, uncond = first_conditioning[:2]
 
             # Denoise
             reference_guides = self._anima_prepare_reference_guides(params, width, height, device, seed, _kh_keep_vae)
@@ -1615,7 +1645,7 @@ class AnimaMixin:
                 if torch.cuda.is_available() and not _kh_keep_vae:
                     torch.cuda.empty_cache()
 
-            negpip_cond, negpip_uncond, nag_wrapper = self._anima_conditioning_drivers(
+            cond_driver, negpip_cond, negpip_uncond, nag_wrapper, routed_wrapper = self._anima_conditioning_drivers(
                 params, transformer, conditioning, first_conditioning,
             )
             try:
@@ -1642,13 +1672,14 @@ class AnimaMixin:
                     spectrum_params=params,
                     reference_guides=reference_guides,
                     control_conditions=params.get("controlnet_images"),
-                    nag_transformer=negpip_cond if negpip_cond is not None else nag_wrapper,
+                    nag_transformer=cond_driver,
                     negpip_uncond_transformer=negpip_uncond,
                     conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
                     nag_wrapper=nag_wrapper, negpip_cond_wrapper=negpip_cond,
+                    negative_attention_wrapper=routed_wrapper,
                 )
             finally:
-                for w in (negpip_uncond, negpip_cond, nag_wrapper):
+                for w in (routed_wrapper, negpip_uncond, negpip_cond, nag_wrapper):
                     if w is not None and hasattr(w, "restore"):
                         w.restore()
             # Optimistically mark/offload the transformer; _kh_gen_succeeded is set

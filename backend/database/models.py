@@ -280,7 +280,7 @@ class GeneratedImage(GalleryBase):
                 result["cfg_schedule_power"] = str(self.parameters["cfg_schedule_power"])
             for key in ('cfg_initial_update_enabled', 'cfg_initial_update_max_rms', 'cfg_initial_update_sigma_min',
                         'cfg_guidance_interval_enabled', 'cfg_guidance_interval_sigma_max',
-                        'anima_negpip_negative_routing', 'anima_negpip_negative_scale',
+                        'negative_attention_routing', 'negative_attention_scale',
                         'initial_noise_lowfreq_strength', 'initial_noise_lowfreq_grid'):
                 if key in self.parameters:
                     result[key] = str(self.parameters[key])

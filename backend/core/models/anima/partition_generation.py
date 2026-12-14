@@ -170,22 +170,30 @@ class AnimaPartitionExecutor:
         return output
 
 
-class _NegPipPartitionDriver:
-    """Arm an AnimaNegPipWrapper's per-token V weights across every tile/stage of a partitioned call."""
+def armed_wrappers(model):
+    """Split a NegPip / negative-attention wrapper chain into ``(wrappers, base)``."""
+    from core.inference.negative_attention_anima import AnimaNegativeAttentionWrapper
+    from core.inference.negpip_anima import AnimaNegPipWrapper
+    wrappers = []
+    while isinstance(model, (AnimaNegPipWrapper, AnimaNegativeAttentionWrapper)):
+        wrappers.append(model)
+        model = model.transformer
+    return wrappers, model
 
-    def __init__(self, negpip_wrapper, executor):
-        self._negpip = negpip_wrapper
+
+class _ArmedPartitionDriver:
+    """Keep cross-attention wrapper state armed across every tile/stage of a partitioned call."""
+
+    def __init__(self, wrappers, executor):
+        self._wrappers = wrappers
         self._executor = executor
 
     def __call__(self, *args, **kwargs):
-        w = self._negpip.token_weights
-        for ca in self._negpip._cross_attns:
-            ca._negpip_weights = w
-        try:
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            for wrapper in self._wrappers:
+                stack.enter_context(wrapper.armed())
             return self._executor(*args, **kwargs)
-        finally:
-            for ca in self._negpip._cross_attns:
-                ca._negpip_weights = None
 
 
 def generation_model(model, options, *, cancelled=None, wrapped=False, reference=False):
@@ -196,11 +204,9 @@ def generation_model(model, options, *, cancelled=None, wrapped=False, reference
         return model
     if wrapped:
         raise ValueError("Anima partition generation does not support guidance wrappers")
-    from core.inference.negpip_anima import AnimaNegPipWrapper
-    if isinstance(model, AnimaNegPipWrapper):
-        executor = AnimaPartitionExecutor(model.transformer, settings, options=options, cancelled=cancelled)
-        return _NegPipPartitionDriver(model, executor)
-    return AnimaPartitionExecutor(model, settings, options=options, cancelled=cancelled)
+    wrappers, base = armed_wrappers(model)
+    executor = AnimaPartitionExecutor(base, settings, options=options, cancelled=cancelled)
+    return _ArmedPartitionDriver(wrappers, executor) if wrappers else executor
 
 
 def bounded_style_shape(model, options, shape, count):

@@ -65,8 +65,9 @@ def img2img_start_step(steps, strength):
     return int(steps * (1.0 - strength))
 
 
-def _apply_prompt_conditioning(conditioning, nag_wrapper, cond_wrapper, uncond_wrapper):
-    cond, uncond, nag, (positive, negative, nag_weights) = conditioning
+def _apply_prompt_conditioning(conditioning, nag_wrapper, cond_wrapper, uncond_wrapper,
+                               negative_attention_wrapper=None):
+    cond, uncond, nag, (positive, negative, nag_weights), routed = conditioning
     if nag_wrapper is not None:
         nag_wrapper.neg_embeds = nag
         nag_wrapper.neg_weights = nag_weights
@@ -74,6 +75,8 @@ def _apply_prompt_conditioning(conditioning, nag_wrapper, cond_wrapper, uncond_w
         cond_wrapper.token_weights = positive
     if uncond_wrapper is not None:
         uncond_wrapper.token_weights = negative
+    if negative_attention_wrapper is not None:
+        negative_attention_wrapper.set_conditioning(routed, uncond)
     return cond, uncond
 
 
@@ -631,17 +634,16 @@ def _apply_advanced_cfg(
     return v, cfg_now, cfg_metrics
 
 
-def _has_non_negpip_wrapper(nag_transformer, nag_wrapper) -> bool:
-    """True when a guidance wrapper other than plain NegPip (e.g. NAG) is active."""
+def _has_unarmable_wrapper(nag_transformer, nag_wrapper) -> bool:
+    """True when a guidance wrapper partition generation cannot arm per tile (e.g. NAG) is active."""
     if nag_wrapper is not None:
         return True
     if nag_transformer is None:
         return False
-    from core.inference.negpip_anima import AnimaNegPipWrapper
-    return (
-        not isinstance(nag_transformer, AnimaNegPipWrapper)
-        or nag_transformer.transformer is not _unwrap_transformer(nag_transformer.transformer)
-    )
+    from .partition_generation import armed_wrappers
+    _, base = armed_wrappers(nag_transformer)
+    # Wrappers delegate attribute lookups (``blocks``), so test for the wrapped child itself.
+    return "transformer" in getattr(base, "_modules", {})
 
 
 def _anima_style_capture(
@@ -739,6 +741,7 @@ def sample_txt2img(
     conditioning_schedule=None,
     nag_wrapper=None,
     negpip_cond_wrapper=None,
+    negative_attention_wrapper=None,
     style_cfg=None,
     style_ref_x0: Optional[torch.Tensor] = None,
     style_eps_ref: Optional[torch.Tensor] = None,
@@ -797,7 +800,7 @@ def sample_txt2img(
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
     from .partition_generation import generation_model, report_partition
     partition_options = dict(cancelled=raise_if_cancelled,
-        wrapped=_has_non_negpip_wrapper(nag_transformer, nag_wrapper),
+        wrapped=_has_unarmable_wrapper(nag_transformer, nag_wrapper),
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = generation_model(cond_transformer, spectrum_params, **partition_options)
     uncond_transformer = generation_model(uncond_transformer, spectrum_params, **partition_options)
@@ -858,7 +861,7 @@ def sample_txt2img(
         if conditioning is not None and conditioning.advance(sp_i, spectrum, fbcache_cond, fbcache_uncond):
             cond_embeds, uncond_embeds = _apply_prompt_conditioning(
                 move_conditioning(conditioning.current, device), nag_wrapper,
-                negpip_cond_wrapper, negpip_uncond_transformer,
+                negpip_cond_wrapper, negpip_uncond_transformer, negative_attention_wrapper,
             )
             packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
                 do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
@@ -1061,6 +1064,7 @@ def sample_img2img(
     conditioning_schedule=None,
     nag_wrapper=None,
     negpip_cond_wrapper=None,
+    negative_attention_wrapper=None,
     style_cfg=None,
     style_ref_x0: Optional[torch.Tensor] = None,
     style_eps_ref: Optional[torch.Tensor] = None,
@@ -1099,7 +1103,7 @@ def sample_img2img(
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
     from .partition_generation import generation_model, report_partition
     partition_options = dict(cancelled=raise_if_cancelled,
-        wrapped=_has_non_negpip_wrapper(nag_transformer, nag_wrapper),
+        wrapped=_has_unarmable_wrapper(nag_transformer, nag_wrapper),
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = generation_model(cond_transformer, spectrum_params, **partition_options)
     uncond_transformer = generation_model(uncond_transformer, spectrum_params, **partition_options)
@@ -1156,7 +1160,7 @@ def sample_img2img(
         if conditioning is not None and conditioning.advance(sp_i, spectrum, fbcache_cond, fbcache_uncond):
             cond_embeds, uncond_embeds = _apply_prompt_conditioning(
                 move_conditioning(conditioning.current, device), nag_wrapper,
-                negpip_cond_wrapper, negpip_uncond_transformer,
+                negpip_cond_wrapper, negpip_uncond_transformer, negative_attention_wrapper,
             )
             packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
                 do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
@@ -1341,6 +1345,7 @@ def sample_inpaint(
     conditioning_schedule=None,
     nag_wrapper=None,
     negpip_cond_wrapper=None,
+    negative_attention_wrapper=None,
     style_cfg=None,
     style_ref_x0: Optional[torch.Tensor] = None,
     style_eps_ref: Optional[torch.Tensor] = None,
@@ -1383,7 +1388,7 @@ def sample_inpaint(
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
     from .partition_generation import generation_model, report_partition
     partition_options = dict(cancelled=raise_if_cancelled,
-        wrapped=_has_non_negpip_wrapper(nag_transformer, nag_wrapper),
+        wrapped=_has_unarmable_wrapper(nag_transformer, nag_wrapper),
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = generation_model(cond_transformer, spectrum_params, **partition_options)
     uncond_transformer = generation_model(uncond_transformer, spectrum_params, **partition_options)
@@ -1448,7 +1453,7 @@ def sample_inpaint(
         if conditioning is not None and conditioning.advance(sp_i, spectrum, fbcache_cond, fbcache_uncond):
             cond_embeds, uncond_embeds = _apply_prompt_conditioning(
                 move_conditioning(conditioning.current, device), nag_wrapper,
-                negpip_cond_wrapper, negpip_uncond_transformer,
+                negpip_cond_wrapper, negpip_uncond_transformer, negative_attention_wrapper,
             )
             packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
                 do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,

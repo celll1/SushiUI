@@ -3,7 +3,7 @@
 import AdvancedCfgControls from "./AdvancedCfgControls";
 
 import AnimaOptimizationControls from "../common/AnimaOptimizationControls";
-import AnimaNegPipControls from "../common/AnimaNegPipControls";
+import NegativeAttentionControls from "../common/NegativeAttentionControls";
 import FixedConditionKVControls from "../common/FixedConditionKVControls";
 import OrderedSampleReferences from "../training/OrderedSampleReferences";
 import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
@@ -141,8 +141,8 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   anima_cfg_batch: undefined,
   anima_fuse_pointwise: undefined,
   anima_reuse_allocator: undefined,
-  anima_negpip_negative_routing: undefined,
-  anima_negpip_negative_scale: undefined,
+  negative_attention_routing: undefined,
+  negative_attention_scale: undefined,
   cross_attention_kv_cache: undefined,
   cross_attention_kv_cache_max_mb: undefined,
   moss_image_options: undefined,
@@ -3044,8 +3044,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         anima_cfg_batch: mainParams.anima_cfg_batch,
         anima_fuse_pointwise: mainParams.anima_fuse_pointwise,
         anima_reuse_allocator: mainParams.anima_reuse_allocator,
-        anima_negpip_negative_routing: mainParams.anima_negpip_negative_routing,
-        anima_negpip_negative_scale: mainParams.anima_negpip_negative_scale,
+        negative_attention_routing: mainParams.negative_attention_routing,
+        negative_attention_scale: mainParams.negative_attention_scale,
         cross_attention_kv_cache: mainParams.cross_attention_kv_cache,
         cross_attention_kv_cache_max_mb: mainParams.cross_attention_kv_cache_max_mb,
         qwen_image_21_kv_cache: mainParams.qwen_image_21_kv_cache,
@@ -3137,8 +3137,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         stepParams.cfg_initial_update_sigma_min = mainParams.cfg_initial_update_sigma_min;
         stepParams.cfg_guidance_interval_enabled = mainParams.cfg_guidance_interval_enabled;
         stepParams.cfg_guidance_interval_sigma_max = mainParams.cfg_guidance_interval_sigma_max;
-        stepParams.anima_negpip_negative_routing = mainParams.anima_negpip_negative_routing;
-        stepParams.anima_negpip_negative_scale = mainParams.anima_negpip_negative_scale;
+        stepParams.negative_attention_routing = mainParams.negative_attention_routing;
+        stepParams.negative_attention_scale = mainParams.negative_attention_scale;
         stepParams.dynamic_threshold_percentile = mainParams.dynamic_threshold_percentile;
         stepParams.dynamic_threshold_mimic_scale = mainParams.dynamic_threshold_mimic_scale;
       } else {
@@ -3152,8 +3152,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         stepParams.cfg_initial_update_sigma_min = step.cfg_initial_update_sigma_min ?? mainParams.cfg_initial_update_sigma_min;
         stepParams.cfg_guidance_interval_enabled = step.cfg_guidance_interval_enabled ?? mainParams.cfg_guidance_interval_enabled;
         stepParams.cfg_guidance_interval_sigma_max = step.cfg_guidance_interval_sigma_max ?? mainParams.cfg_guidance_interval_sigma_max;
-        stepParams.anima_negpip_negative_routing = step.anima_negpip_negative_routing ?? mainParams.anima_negpip_negative_routing;
-        stepParams.anima_negpip_negative_scale = step.anima_negpip_negative_scale ?? mainParams.anima_negpip_negative_scale;
+        stepParams.negative_attention_routing = step.negative_attention_routing ?? mainParams.negative_attention_routing;
+        stepParams.negative_attention_scale = step.negative_attention_scale ?? mainParams.negative_attention_scale;
         stepParams.dynamic_threshold_percentile = step.dynamic_threshold_percentile ?? mainParams.dynamic_threshold_percentile;
         stepParams.dynamic_threshold_mimic_scale = step.dynamic_threshold_mimic_scale ?? mainParams.dynamic_threshold_mimic_scale;
       }
@@ -4307,7 +4307,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       {!supportsNegativePrompt && (
         <p className="text-xs text-gray-500">Unavailable for the loaded model; the saved value is preserved.</p>
       )}
-      <AnimaNegPipControls params={params} onChange={changes => setParams(previous => ({ ...previous, ...changes }))} />
+      <NegativeAttentionControls params={params} onChange={changes => setParams(previous => ({ ...previous, ...changes }))} />
     </Card>
   );
 

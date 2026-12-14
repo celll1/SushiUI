@@ -196,6 +196,11 @@ class NAGAttnProcessor2_0:
                 value = value * w[:, None, :, None]
 
             hidden_states_all = self._compute_attention(query_expanded, key, value, attention_mask)
+            routed = getattr(self, "negative_attention", None)
+            if routed is not None:
+                cond = slice(origin_batch_size, 2 * origin_batch_size)
+                hidden_states_all[cond] = routed.subtract(attn, query_expanded[cond], hidden_states_all[cond],
+                                                          self._compute_attention)
             hidden_states_all = hidden_states_all.transpose(1, 2).reshape(context_batch, -1, attn.heads * head_dim).to(query.dtype)
 
             # Extract results. query_expanded = [uncond, cond, cond], so:

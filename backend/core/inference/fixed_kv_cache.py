@@ -163,10 +163,14 @@ def fixed_condition_cat(tensors, dim=0):
                          "condition_cat", extra=(dim,))[0]
 
 
+def project_cross_kv(attn, context, *, is_cross=True):
+    source = attn.norm_encoder_hidden_states(context) if is_cross and attn.norm_cross else context
+    return attn.to_k(source), attn.to_v(source)
+
+
 def sd_cross_kv(attn, context, *, is_cross=True, training=False):
     def compute():
-        source = attn.norm_encoder_hidden_states(context) if is_cross and attn.norm_cross else context
-        return attn.to_k(source), attn.to_v(source)
+        return project_cross_kv(attn, context, is_cross=is_cross)
     if not is_cross or training:
         return compute()
     return cached_condition(attn, (context,), (attn.to_k, attn.to_v,

@@ -48,8 +48,8 @@ contains a negative weight (see ``negpip_active`` / ``build_anima_negpip``).
 Positive-only prompts never touch this module and are byte-identical to before.
 """
 
-from typing import Optional, Dict, Any, Tuple
-import math
+from contextlib import contextmanager
+from typing import Optional
 
 import torch
 import torch.nn as nn
@@ -57,7 +57,7 @@ import torch.nn as nn
 # The patched cross-attention forward lives in nag_anima and already knows how
 # to read ``self._negpip_weights`` (folded into both the positive and the
 # NAG-negative context V). We reuse it so there is a single interception point.
-from core.inference.nag_anima import _patched_cross_attn_forward
+from core.inference.nag_anima import install_cross_attention_patch, remove_cross_attention_patch
 
 
 def build_anima_negpip_weights(prompt: str, t5_input_ids: torch.Tensor,
@@ -123,62 +123,6 @@ def negpip_active(prompt: str, negative_prompt: str = "") -> bool:
                 or prompt_has_negative_weight(negative_prompt or ""))
 
 
-def _escape_emphasis_fragment(text: str) -> str:
-    return (
-        text.replace("\\", "\\\\")
-        .replace("(", "\\(")
-        .replace(")", "\\)")
-        .replace("[", "\\[")
-        .replace("]", "\\]")
-    )
-
-
-def route_negative_via_negpip(
-    positive: str,
-    negative: str,
-    scale: float = 1.0,
-) -> Tuple[str, str]:
-    """Route ``negative`` into ``positive`` as NegPip negative-weighted tokens and
-    return ``(routed_positive, "")`` so CFG uses Anima's empty null branch.
-
-    Preserves any existing A1111 emphasis inside ``negative`` by multiplying each
-    fragment weight by ``-scale`` and escaping literal brackets.
-    """
-    pos = positive or ""
-    neg = negative or ""
-    scale_f = float(scale)
-    if not math.isfinite(scale_f) or scale_f < 0.0:
-        raise ValueError(f"anima_negpip_negative_scale must be finite and >= 0 (got {scale!r})")
-    if scale_f == 0.0 or not neg.strip():
-        return pos, ""
-
-    from core.prompts.prompt_parser import parse_prompt_attention
-
-    parsed = [(t, float(w)) for (t, w) in parse_prompt_attention(neg) if t and t != "BREAK"]
-    if not parsed:
-        return pos, ""
-
-    # Merge adjacent fragments sharing the same weight so emitted groups stay compact.
-    merged = []
-    for text, weight in parsed:
-        if merged and abs(merged[-1][1] - weight) <= 1e-6:
-            merged[-1] = (merged[-1][0] + text, merged[-1][1])
-        else:
-            merged.append((text, weight))
-
-    parts = []
-    for text, weight in merged:
-        if abs(weight) <= 1e-6:
-            continue
-        signed_w = -scale_f * weight
-        parts.append(f"({_escape_emphasis_fragment(text)}:{signed_w:.6g})")
-    if not parts:
-        return pos, ""
-
-    sep = ", " if pos.strip() else ""
-    return f"{pos}{sep}{''.join(parts)}", ""
-
-
 class AnimaNegPipWrapper(nn.Module):
     """Wraps an Anima transformer to arm a signed per-token V scale on its
     cross-attention for the duration of one forward pass.
@@ -205,52 +149,29 @@ class AnimaNegPipWrapper(nn.Module):
         while hasattr(real, "transformer") and not hasattr(real, "blocks"):
             real = real.transformer
         self._cross_attns = [block.cross_attn for block in real.blocks]
-
-        import types
-        self._patched_here = []
-        for ca in self._cross_attns:
-            already_patched = getattr(ca, "_negpip_or_nag_patched", False)
-            if not already_patched:
-                self._originals_map = getattr(self, "_originals_map", {})
-                self._originals_map[id(ca)] = ca.forward
-                ca._nag_armed = getattr(ca, "_nag_armed", False)
-                ca._nag_neg_context = getattr(ca, "_nag_neg_context", None)
-                ca._negpip_or_nag_patched = True
-                ca.forward = types.MethodType(_patched_cross_attn_forward, ca)
-                self._patched_here.append(ca)
-            # Ensure the attribute exists so the patched forward can read it.
-            if not hasattr(ca, "_negpip_weights"):
-                ca._negpip_weights = None
+        self._patched = install_cross_attention_patch(self._cross_attns)
 
     def restore(self):
-        """Restore any forwards this wrapper installed and clear NegPip state.
-
-        Only forwards patched *by this wrapper* are restored — a co-active NAG
-        wrapper restores its own. NegPip weight state is always cleared.
-        """
-        originals = getattr(self, "_originals_map", {})
-        for ca in self._patched_here:
-            orig = originals.get(id(ca))
-            if orig is not None:
-                ca.forward = orig
-            for attr in ("_negpip_or_nag_patched", "_negpip_weights"):
-                if hasattr(ca, attr):
-                    delattr(ca, attr)
-        # For modules we did NOT patch (NAG owns them), just clear our weights.
+        """Restore any forwards this wrapper installed (a co-active NAG wrapper
+        restores its own) and clear NegPip state."""
+        remove_cross_attention_patch(self._patched)
         for ca in self._cross_attns:
-            if ca not in self._patched_here and hasattr(ca, "_negpip_weights"):
-                ca._negpip_weights = None
+            if hasattr(ca, "_negpip_weights"):
+                delattr(ca, "_negpip_weights")
 
-    def forward(self, *args, **kwargs):
-        w = self.token_weights
+    @contextmanager
+    def armed(self):
         for ca in self._cross_attns:
-            ca._negpip_weights = w
+            ca._negpip_weights = self.token_weights
         try:
-            out = self.transformer(*args, **kwargs)
+            yield
         finally:
             for ca in self._cross_attns:
                 ca._negpip_weights = None
-        return out
+
+    def forward(self, *args, **kwargs):
+        with self.armed():
+            return self.transformer(*args, **kwargs)
 
     def __getattr__(self, name):
         try:

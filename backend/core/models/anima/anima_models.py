@@ -207,13 +207,15 @@ class Attention(nn.Module):
 
         from core.inference.fixed_kv_cache import cached_condition
         q = self.q_norm(rearrange(self.q_proj(x), "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim))
-        def project_kv():
-            k = self.k_norm(rearrange(self.k_proj(context), "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim))
-            v = self.v_norm(rearrange(self.v_proj(context), "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim))
-            return k, v
         k, v = cached_condition(self, (context,), (self.k_proj, self.v_proj, self.k_norm, self.v_norm),
-            project_kv, tag="anima_cross", extra=(self.n_heads, self.head_dim, self.qkv_format))
+            lambda: self.project_context_kv(context), tag="anima_cross",
+            extra=(self.n_heads, self.head_dim, self.qkv_format))
         return q, k, v
+
+    def project_context_kv(self, context):
+        k = self.k_norm(rearrange(self.k_proj(context), "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim))
+        v = self.v_norm(rearrange(self.v_proj(context), "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim))
+        return k, v
 
     def forward(self, x, attn_params, context=None, rope_emb=None, operator_grid=None,
                 global_kv=None, global_kv_capture_sink=None):

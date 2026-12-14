@@ -8,11 +8,15 @@
   "anima_reuse_allocator": [
     "anima"
   ],
-  "anima_negpip_negative_routing": [
-    "anima"
+  "negative_attention_routing": [
+    "anima",
+    "sd15",
+    "sdxl"
   ],
-  "anima_negpip_negative_scale": [
-    "anima"
+  "negative_attention_scale": [
+    "anima",
+    "sd15",
+    "sdxl"
   ],
   "anima_partition": [
     "anima"

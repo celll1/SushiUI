@@ -9,7 +9,6 @@ IMAGE_ARCHITECTURES = tuple(arch for arch in ARCH_UNSUPPORTED
 
 IMAGE_PARAMETER_ARCHITECTURES = {
     **dict.fromkeys(("anima_cfg_batch", "anima_fuse_pointwise", "anima_reuse_allocator",
-                    "anima_negpip_negative_routing", "anima_negpip_negative_scale",
                     "anima_partition", "cfg_initial_update_enabled", "cfg_initial_update_max_rms",
                     "cfg_initial_update_sigma_min", "cfg_guidance_interval_enabled",
                     "cfg_guidance_interval_sigma_max"), ("anima",)),
@@ -34,6 +33,7 @@ _IMAGE_FEATURE_FIELDS = {
     'use_torch_compile': ('use_torch_compile',),
     'cfg_schedule': tuple(key for key in GENERATION_DEFAULTS if key.startswith('cfg_schedule_')),
     'advanced_cfg': ('cfg_rescale_snr_alpha', 'dynamic_threshold_percentile', 'dynamic_threshold_mimic_scale'),
+    'negative_attention_routing': ('negative_attention_routing', 'negative_attention_scale'),
     **{feature: tuple(key for key in GENERATION_DEFAULTS if key.startswith(feature + '_'))
        for feature in ('spectrum', 'fbcache', 'nag')},
 }

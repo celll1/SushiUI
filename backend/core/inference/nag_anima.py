@@ -99,6 +99,10 @@ def _patched_cross_attn_forward(self, x, attn_params, context=None, rope_emb=Non
     v = _apply_negpip_v(v, negpip_w)
     z_pos = _attn.attention([q, k, v], attn_params=attn_params)
 
+    routed = getattr(self, "_negative_attention", None)
+    if routed is not None:
+        z_pos = routed.apply(self, q, z_pos, attn_params)
+
     if getattr(self, "_nag_armed", False):
         neg_context = getattr(self, "_nag_neg_context", None)
         if neg_context is not None:
@@ -118,6 +122,30 @@ def _patched_cross_attn_forward(self, x, attn_params, context=None, rope_emb=Non
             )
 
     return self.output_dropout(self.output_proj(z_pos))
+
+
+def install_cross_attention_patch(cross_attns):
+    """Install the shared patched forward on modules no other wrapper patched yet;
+    returns ``(module, original_forward)`` pairs for ``remove_cross_attention_patch``."""
+    import types
+    installed = []
+    for ca in cross_attns:
+        if not getattr(ca, "_negpip_or_nag_patched", False):
+            installed.append((ca, ca.__dict__.get("forward")))
+            ca._negpip_or_nag_patched = True
+            ca.forward = types.MethodType(_patched_cross_attn_forward, ca)
+    return installed
+
+
+def remove_cross_attention_patch(installed):
+    for ca, original in installed:
+        if original is None:
+            del ca.forward
+        else:
+            ca.forward = original
+        if hasattr(ca, "_negpip_or_nag_patched"):
+            delattr(ca, "_negpip_or_nag_patched")
+    installed.clear()
 
 
 class AnimaNAGWrapper(nn.Module):

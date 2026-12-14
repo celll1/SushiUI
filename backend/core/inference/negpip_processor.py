@@ -40,6 +40,7 @@ class NegPipAttnProcessor2_0:
             raise ImportError("NegPipAttnProcessor2_0 requires PyTorch 2.0+")
         self.token_weights = token_weights
         self.positive_context = None
+        self.negative_attention = None
         # Backend selector ("normal"/"sage"/"flash"); normalized and
         # capability-gated inside the unified conduit.
         self.attention_type = attention_type
@@ -124,6 +125,10 @@ class NegPipAttnProcessor2_0:
             value = value * w[:, None, :, None]   # [B, heads, seq, head_dim] *= [B,1,seq,1]
 
         hidden_states = self._attend(query, key, value, attention_mask)
+        if is_cross and self.negative_attention is not None:
+            from core.inference.negative_attention_sd import subtract_cond_rows
+            hidden_states = subtract_cond_rows(self.negative_attention, attn, query, hidden_states,
+                                               encoder_hidden_states, self.positive_context, self._attend)
         hidden_states = hidden_states.transpose(1, 2).reshape(batch_size, -1, attn.heads * head_dim)
         hidden_states = hidden_states.to(query.dtype)
 

@@ -884,7 +884,7 @@ def _resolve_sdxl_original_size(default_h: int, default_w: int,
     return int(round(default_h * s)), int(round(default_w * s))
 
 
-def _prompt_attention_weights(unet, nag_active, weights, positive_context):
+def _prompt_attention_weights(unet, nag_active, weights, positive_context, negative_attention=None):
     from core.inference.nag_processor import NAGAttnProcessor2_0
     from core.inference.negpip_processor import NegPipAttnProcessor2_0
 
@@ -892,9 +892,11 @@ def _prompt_attention_weights(unet, nag_active, weights, positive_context):
     for processor in unet.attn_processors.values():
         if isinstance(processor, NAGAttnProcessor2_0):
             processor.token_weights = nag_weights
+            processor.negative_attention = negative_attention
         elif isinstance(processor, NegPipAttnProcessor2_0):
             processor.token_weights = negpip_weights
             processor.positive_context = positive_context
+            processor.negative_attention = negative_attention
 
 
 def _install_prompt_attention(unet, nag_active, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type):
@@ -1958,6 +1960,8 @@ def custom_sampling_loop(
     original_size_h: int = 0,  # SDXL micro-cond override: explicit original height (0 = auto)
     original_size_scale: float = 1.0,  # SDXL micro-cond: original_size = output size * scale (when not explicit)
     negpip_weights: Optional[Dict[str, torch.Tensor]] = None,  # NegPip signed per-token weights {"pos","neg","nag_neg"}; auto-set when prompt has negative weights
+    negative_attention=None,  # first segment's SDNegativeAttention (negative_attention_routing), or None
+    negative_attention_alpha: float = 0.0,
     loop_decode: str = "full",  # Loop-generation decode mode: "full" (decode as usual) | "cheap"
                                 # (if a PidVaeWrapper is active, use its embedded real VAE instead of
                                 # the PiD student net; no-op otherwise) | "none" (skip decode entirely,
@@ -2121,11 +2125,15 @@ def custom_sampling_loop(
         conditioning_schedule is not None
         and any(value.weights is not None for value in conditioning_schedule.values)
     )
+    routing_active = negative_attention is not None or (
+        conditioning_schedule is not None
+        and any(value.routed is not None for value in conditioning_schedule.values)
+    )
     original_processors = _install_prompt_attention(
-        unet, nag_active, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+        unet, nag_active, negpip_active or routing_active, nag_scale, nag_tau, nag_alpha, attention_type,
     )
     if original_processors is not None:
-        _prompt_attention_weights(unet, nag_active, negpip_weights, prompt_embeds)
+        _prompt_attention_weights(unet, nag_active, negpip_weights, prompt_embeds, negative_attention)
     if nag_active:
         nag_negative_prompt_embeds = nag_negative_prompt_embeds.to(device=device, dtype=dtype)
     conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
@@ -2341,19 +2349,21 @@ def custom_sampling_loop(
         if conditioning is not None and conditioning.advance(i, spectrum, fbcache_ctrl):
             value = conditioning.current.to(device, dtype)
             (current_prompt_embeds, current_negative_prompt_embeds, current_pooled_prompt_embeds,
-             current_negative_pooled_prompt_embeds, nag_negative_prompt_embeds, _, negpip_weights) = value
+             current_negative_pooled_prompt_embeds, nag_negative_prompt_embeds, _, negpip_weights) = value[:7]
+            from core.inference.negative_attention_sd import build_state
+            negative_attention = build_state(negative_attention_alpha, value)
             if original_processors is not None:
-                _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds)
+                _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds, negative_attention)
 
         if nag_active and nag_sigma_end > 0.0 and i < len(sigma_scalars) and sigma_scalars[i] < nag_sigma_end:
             from core.inference.nag_processor import restore_original_processors
             restore_original_processors(unet, original_processors)
             nag_active = False
             original_processors = _install_prompt_attention(
-                unet, False, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+                unet, False, negpip_active or routing_active, nag_scale, nag_tau, nag_alpha, attention_type,
             )
-            if negpip_active:
-                _prompt_attention_weights(unet, False, negpip_weights, current_prompt_embeds)
+            if negpip_active or routing_active:
+                _prompt_attention_weights(unet, False, negpip_weights, current_prompt_embeds, negative_attention)
             for cache in (spectrum, fbcache_ctrl):
                 if cache is not None:
                     cache.invalidate()
@@ -2916,8 +2926,8 @@ def custom_sampling_loop(
             del rg["clean_latent"], rg["noise"]
         ref_guides.clear()
 
-    # Restore original processors if NAG or NegPip was active
-    if original_processors is not None and (nag_active or negpip_active):
+    # Restore original processors if NAG, NegPip or negative attention routing was active
+    if original_processors is not None and (nag_active or negpip_active or routing_active):
         from core.inference.nag_processor import restore_original_processors
         restore_original_processors(unet, original_processors)
 
@@ -3030,6 +3040,8 @@ def custom_img2img_sampling_loop(
     original_size_h: int = 0,  # SDXL micro-cond override: explicit original height (0 = auto)
     original_size_scale: float = 1.0,  # SDXL micro-cond: original_size = output size * scale (when not explicit)
     negpip_weights: Optional[Dict[str, torch.Tensor]] = None,  # NegPip signed per-token weights {"pos","neg","nag_neg"}; auto-set when prompt has negative weights
+    negative_attention=None,  # first segment's SDNegativeAttention (negative_attention_routing), or None
+    negative_attention_alpha: float = 0.0,
     loop_decode: str = "full",  # Loop-generation decode mode: "full" (decode as usual) | "cheap"
                                 # (if a PidVaeWrapper is active, use its embedded real VAE instead of
                                 # the PiD student net; no-op otherwise) | "none" (skip decode entirely,
@@ -3298,11 +3310,15 @@ def custom_img2img_sampling_loop(
         conditioning_schedule is not None
         and any(value.weights is not None for value in conditioning_schedule.values)
     )
+    routing_active = negative_attention is not None or (
+        conditioning_schedule is not None
+        and any(value.routed is not None for value in conditioning_schedule.values)
+    )
     original_processors = _install_prompt_attention(
-        unet, nag_active, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+        unet, nag_active, negpip_active or routing_active, nag_scale, nag_tau, nag_alpha, attention_type,
     )
     if original_processors is not None:
-        _prompt_attention_weights(unet, nag_active, negpip_weights, prompt_embeds)
+        _prompt_attention_weights(unet, nag_active, negpip_weights, prompt_embeds, negative_attention)
     if nag_active:
         nag_negative_prompt_embeds = nag_negative_prompt_embeds.to(device=device, dtype=dtype)
     conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
@@ -3425,19 +3441,21 @@ def custom_img2img_sampling_loop(
         if conditioning is not None and conditioning.advance(i, spectrum, fbcache_ctrl):
             value = conditioning.current.to(device, dtype)
             (current_prompt_embeds, current_negative_prompt_embeds, current_pooled_prompt_embeds,
-             current_negative_pooled_prompt_embeds, nag_negative_prompt_embeds, _, negpip_weights) = value
+             current_negative_pooled_prompt_embeds, nag_negative_prompt_embeds, _, negpip_weights) = value[:7]
+            from core.inference.negative_attention_sd import build_state
+            negative_attention = build_state(negative_attention_alpha, value)
             if original_processors is not None:
-                _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds)
+                _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds, negative_attention)
 
         if nag_active and nag_sigma_end > 0.0 and i < len(sigma_scalars) and sigma_scalars[i] < nag_sigma_end:
             from core.inference.nag_processor import restore_original_processors
             restore_original_processors(unet, original_processors)
             nag_active = False
             original_processors = _install_prompt_attention(
-                unet, False, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+                unet, False, negpip_active or routing_active, nag_scale, nag_tau, nag_alpha, attention_type,
             )
-            if negpip_active:
-                _prompt_attention_weights(unet, False, negpip_weights, current_prompt_embeds)
+            if negpip_active or routing_active:
+                _prompt_attention_weights(unet, False, negpip_weights, current_prompt_embeds, negative_attention)
             for cache in (spectrum, fbcache_ctrl):
                 if cache is not None:
                     cache.invalidate()
@@ -4000,8 +4018,8 @@ def custom_img2img_sampling_loop(
 
     print(f"[CustomSampling] Sampling complete, decoding latents")
 
-    # Restore original processors if NAG or NegPip was active
-    if original_processors is not None and (nag_active or negpip_active):
+    # Restore original processors if NAG, NegPip or negative attention routing was active
+    if original_processors is not None and (nag_active or negpip_active or routing_active):
         from core.inference.nag_processor import restore_original_processors
         restore_original_processors(unet, original_processors)
 
@@ -4181,6 +4199,8 @@ def custom_inpaint_sampling_loop(
     original_size_h: int = 0,  # SDXL micro-cond override: explicit original height (0 = auto)
     original_size_scale: float = 1.0,  # SDXL micro-cond: original_size = output size * scale (when not explicit)
     negpip_weights: Optional[Dict[str, torch.Tensor]] = None,  # NegPip signed per-token weights {"pos","neg","nag_neg"}; auto-set when prompt has negative weights
+    negative_attention=None,  # first segment's SDNegativeAttention (negative_attention_routing), or None
+    negative_attention_alpha: float = 0.0,
     loop_decode: str = "full",  # Loop-generation decode mode: "full" (decode as usual) | "cheap"
                                 # (if a PidVaeWrapper is active, use its embedded real VAE instead of
                                 # the PiD student net; no-op otherwise) | "none" (skip decode entirely,
@@ -4957,11 +4977,15 @@ def custom_inpaint_sampling_loop(
         conditioning_schedule is not None
         and any(value.weights is not None for value in conditioning_schedule.values)
     )
+    routing_active = negative_attention is not None or (
+        conditioning_schedule is not None
+        and any(value.routed is not None for value in conditioning_schedule.values)
+    )
     original_processors = _install_prompt_attention(
-        unet, nag_active, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+        unet, nag_active, negpip_active or routing_active, nag_scale, nag_tau, nag_alpha, attention_type,
     )
     if original_processors is not None:
-        _prompt_attention_weights(unet, nag_active, negpip_weights, prompt_embeds)
+        _prompt_attention_weights(unet, nag_active, negpip_weights, prompt_embeds, negative_attention)
     if nag_active:
         nag_negative_prompt_embeds = nag_negative_prompt_embeds.to(device=device, dtype=dtype)
     conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
@@ -5109,14 +5133,14 @@ def custom_inpaint_sampling_loop(
         # negpip_processor.py) -- the attention method's cross-attention hook
         # (attention_processors.UnifiedAttnProcessor._region_ctx) would never
         # be consulted in that case, so both methods share this gate.
-        _region_incompatible = nag_active or negpip_active or style_active or style_refs_active or \
+        _region_incompatible = nag_active or negpip_active or routing_active or style_active or style_refs_active or \
             spectrum is not None or fbcache_ctrl is not None
         if _region_incompatible:
-            print("[RegionalPrompt] requested but disabled (NAG / NegPip / style transfer / "
-                  "Spectrum / FBCache is active; needs a stable standard-CFG or OUTPAINT-B3 model call)")
+            print("[RegionalPrompt] requested but disabled (NAG / NegPip / negative attention routing / "
+                  "style transfer / Spectrum / FBCache is active; needs a stable standard-CFG or OUTPAINT-B3 model call)")
             _add_generation_warning(
-                "Regional additional prompt disabled: not compatible with NAG / NegPip / "
-                "style transfer / Spectrum / FBCache in this version.",
+                "Regional additional prompt disabled: not compatible with NAG / NegPip / negative attention "
+                "routing / style transfer / Spectrum / FBCache in this version.",
                 code="region_prompt_incompatible",
             )
         elif not ((abs(guidance_scale - 1.0) > 1e-5) or nag_active or negpip_active):
@@ -5360,19 +5384,21 @@ def custom_inpaint_sampling_loop(
         if conditioning is not None and conditioning.advance(i, spectrum, fbcache_ctrl):
             value = conditioning.current.to(device, dtype)
             (current_prompt_embeds, current_negative_prompt_embeds, current_pooled_prompt_embeds,
-             current_negative_pooled_prompt_embeds, nag_negative_prompt_embeds, _, negpip_weights) = value
+             current_negative_pooled_prompt_embeds, nag_negative_prompt_embeds, _, negpip_weights) = value[:7]
+            from core.inference.negative_attention_sd import build_state
+            negative_attention = build_state(negative_attention_alpha, value)
             if original_processors is not None:
-                _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds)
+                _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds, negative_attention)
 
         if nag_active and nag_sigma_end > 0.0 and i < len(sigma_scalars) and sigma_scalars[i] < nag_sigma_end:
             from core.inference.nag_processor import restore_original_processors
             restore_original_processors(unet, original_processors)
             nag_active = False
             original_processors = _install_prompt_attention(
-                unet, False, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+                unet, False, negpip_active or routing_active, nag_scale, nag_tau, nag_alpha, attention_type,
             )
-            if negpip_active:
-                _prompt_attention_weights(unet, False, negpip_weights, current_prompt_embeds)
+            if negpip_active or routing_active:
+                _prompt_attention_weights(unet, False, negpip_weights, current_prompt_embeds, negative_attention)
             for cache in (spectrum, fbcache_ctrl):
                 if cache is not None:
                     cache.invalidate()
@@ -6594,8 +6620,8 @@ def custom_inpaint_sampling_loop(
         from core.inference.attention_processors import set_region_context
         set_region_context(unet, None)
 
-    # Restore original processors if NAG or NegPip was active
-    if original_processors is not None and (nag_active or negpip_active):
+    # Restore original processors if NAG, NegPip or negative attention routing was active
+    if original_processors is not None and (nag_active or negpip_active or routing_active):
         from core.inference.nag_processor import restore_original_processors
         restore_original_processors(unet, original_processors)
 

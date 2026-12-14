@@ -22996,15 +22996,22 @@ components:
           description: Reuse bounded CUDA allocator workspaces under valid Anima keep-models-hot residency; release paths remain explicit.
           default: false
           example: false
-        anima_negpip_negative_routing:
+        negative_attention_routing:
           type: boolean
-          description: Anima only. Route the Negative Prompt into NegPip cross-attention Value subtraction (using -anima_negpip_negative_scale) while keeping the CFG unconditional branch empty, preserving framing and avoiding CFG overshoot on long negative prompts.
+          description: |
+            SD1.5, SDXL and Anima (cross-attention models). Moves the Negative Prompt out of CFG's unconditional
+            branch, which then uses the empty prompt, and subtracts it inside every cross-attention of the
+            conditional pass instead: z = z_pos - clamp_norm(alpha * (z_neg - z_null), 0.9 * ||z_pos||), where
+            z_pos / z_neg / z_null are the attention outputs of the same image queries against the positive,
+            negative and empty-prompt contexts and alpha = 0.5 * negative_attention_scale. The clamp is per image
+            token. Applies with CFG off as well. Prompt schedules, NegPip weights and NAG compose with it; NAG is
+            applied after the subtraction.
           default: false
           example: false
-        anima_negpip_negative_scale:
+        negative_attention_scale:
           type: number
           minimum: 0
-          description: Anima only. Positive magnitude multiplier applied as -scale to Negative Prompt tokens when anima_negpip_negative_routing is enabled (0 disables routed subtraction while keeping CFG uncond empty).
+          description: Strength of negative_attention_routing (alpha = 0.5 * scale). 0 drops the Negative Prompt while CFG's unconditional branch stays on the empty prompt.
           default: 1.0
           example: 1.0
         cross_attention_kv_cache:
@@ -30576,12 +30583,12 @@ components:
         cfg_guidance_interval_sigma_max:
           type: string
           description: Apply CFG at absolute sigma less than or equal to this value, including partial denoise trajectories. Range (0, 1]; 1 applies CFG on every step.
-        anima_negpip_negative_routing:
+        negative_attention_routing:
           type: string
-          description: Anima only. Whether the Negative Prompt was routed via NegPip cross-attention Value subtraction with an empty CFG unconditional branch.
-        anima_negpip_negative_scale:
+          description: Stringified boolean. Whether the Negative Prompt was applied as cross-attention subtraction with an empty-prompt CFG unconditional branch.
+        negative_attention_scale:
           type: string
-          description: Anima only. Stringified positive magnitude multiplier applied to Negative Prompt tokens under NegPip negative routing.
+          description: Stringified number. Strength of negative_attention_routing.
         initial_noise_lowfreq_strength:
           type: string
           description: Starting-noise low-frequency field strength (txt2img). Stringified number.

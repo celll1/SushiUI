@@ -27,7 +27,7 @@ def test_entry_dispatches_signed_prompt_without_foreign_local(monkeypatch, mode,
     owner._unload_lora_anima = Mock(return_value=0)
     owner._anima_rewiring_metadata = Mock()
     embeds = {"t5_input_ids": torch.zeros(1, 2, dtype=torch.long)}
-    owner._anima_encode_conditioning = Mock(return_value=((embeds, embeds, None), False))
+    owner._anima_encode_conditioning = Mock(return_value=((embeds, embeds, None, None), False))
     owner._anima_build_nag_wrapper = Mock(return_value=None)
     cond_wrapper = SimpleNamespace(restore=Mock())
     uncond_wrapper = SimpleNamespace(restore=Mock())

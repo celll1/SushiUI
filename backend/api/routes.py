@@ -597,8 +597,8 @@ class GenerationParams(BaseModel):
     anima_cfg_batch: bool = GENERATION_DEFAULTS["anima_cfg_batch"]
     anima_fuse_pointwise: bool = GENERATION_DEFAULTS["anima_fuse_pointwise"]
     anima_reuse_allocator: bool = GENERATION_DEFAULTS["anima_reuse_allocator"]
-    anima_negpip_negative_routing: bool = GENERATION_DEFAULTS["anima_negpip_negative_routing"]
-    anima_negpip_negative_scale: float = Field(default=GENERATION_DEFAULTS["anima_negpip_negative_scale"], ge=0, allow_inf_nan=False)
+    negative_attention_routing: bool = GENERATION_DEFAULTS["negative_attention_routing"]
+    negative_attention_scale: float = Field(default=GENERATION_DEFAULTS["negative_attention_scale"], ge=0, allow_inf_nan=False)
     cross_attention_kv_cache: bool = GENERATION_DEFAULTS["cross_attention_kv_cache"]
     cross_attention_kv_cache_max_mb: int = Field(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096, strict=True)
     qwen_image_21_kv_cache: bool = GENERATION_DEFAULTS["qwen_image_21_kv_cache"]
@@ -1388,8 +1388,8 @@ async def generate_txt2img(
     anima_cfg_batch: bool = Form(GENERATION_DEFAULTS["anima_cfg_batch"]),
     anima_fuse_pointwise: bool = Form(GENERATION_DEFAULTS["anima_fuse_pointwise"]),
     anima_reuse_allocator: bool = Form(GENERATION_DEFAULTS["anima_reuse_allocator"]),
-    anima_negpip_negative_routing: bool = Form(GENERATION_DEFAULTS["anima_negpip_negative_routing"]),
-    anima_negpip_negative_scale: float = Form(GENERATION_DEFAULTS["anima_negpip_negative_scale"], ge=0, allow_inf_nan=False),
+    negative_attention_routing: bool = Form(GENERATION_DEFAULTS["negative_attention_routing"]),
+    negative_attention_scale: float = Form(GENERATION_DEFAULTS["negative_attention_scale"], ge=0, allow_inf_nan=False),
     cross_attention_kv_cache: bool = Form(GENERATION_DEFAULTS["cross_attention_kv_cache"]),
     cross_attention_kv_cache_max_mb: int = Form(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
@@ -1641,8 +1641,8 @@ async def generate_txt2img(
             "anima_cfg_batch": anima_cfg_batch,
             "anima_fuse_pointwise": anima_fuse_pointwise,
             "anima_reuse_allocator": anima_reuse_allocator,
-            "anima_negpip_negative_routing": anima_negpip_negative_routing,
-            "anima_negpip_negative_scale": anima_negpip_negative_scale,
+            "negative_attention_routing": negative_attention_routing,
+            "negative_attention_scale": negative_attention_scale,
             "cross_attention_kv_cache": cross_attention_kv_cache,
             "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
@@ -2463,8 +2463,8 @@ async def generate_img2img(
     anima_cfg_batch: bool = Form(GENERATION_DEFAULTS["anima_cfg_batch"]),
     anima_fuse_pointwise: bool = Form(GENERATION_DEFAULTS["anima_fuse_pointwise"]),
     anima_reuse_allocator: bool = Form(GENERATION_DEFAULTS["anima_reuse_allocator"]),
-    anima_negpip_negative_routing: bool = Form(GENERATION_DEFAULTS["anima_negpip_negative_routing"]),
-    anima_negpip_negative_scale: float = Form(GENERATION_DEFAULTS["anima_negpip_negative_scale"], ge=0, allow_inf_nan=False),
+    negative_attention_routing: bool = Form(GENERATION_DEFAULTS["negative_attention_routing"]),
+    negative_attention_scale: float = Form(GENERATION_DEFAULTS["negative_attention_scale"], ge=0, allow_inf_nan=False),
     cross_attention_kv_cache: bool = Form(GENERATION_DEFAULTS["cross_attention_kv_cache"]),
     cross_attention_kv_cache_max_mb: int = Form(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
@@ -2740,8 +2740,8 @@ async def generate_img2img(
             "anima_cfg_batch": anima_cfg_batch,
             "anima_fuse_pointwise": anima_fuse_pointwise,
             "anima_reuse_allocator": anima_reuse_allocator,
-            "anima_negpip_negative_routing": anima_negpip_negative_routing,
-            "anima_negpip_negative_scale": anima_negpip_negative_scale,
+            "negative_attention_routing": negative_attention_routing,
+            "negative_attention_scale": negative_attention_scale,
             "cross_attention_kv_cache": cross_attention_kv_cache,
             "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
@@ -8010,8 +8010,8 @@ async def generate_inpaint(
     anima_cfg_batch: bool = Form(GENERATION_DEFAULTS["anima_cfg_batch"]),
     anima_fuse_pointwise: bool = Form(GENERATION_DEFAULTS["anima_fuse_pointwise"]),
     anima_reuse_allocator: bool = Form(GENERATION_DEFAULTS["anima_reuse_allocator"]),
-    anima_negpip_negative_routing: bool = Form(GENERATION_DEFAULTS["anima_negpip_negative_routing"]),
-    anima_negpip_negative_scale: float = Form(GENERATION_DEFAULTS["anima_negpip_negative_scale"], ge=0, allow_inf_nan=False),
+    negative_attention_routing: bool = Form(GENERATION_DEFAULTS["negative_attention_routing"]),
+    negative_attention_scale: float = Form(GENERATION_DEFAULTS["negative_attention_scale"], ge=0, allow_inf_nan=False),
     cross_attention_kv_cache: bool = Form(GENERATION_DEFAULTS["cross_attention_kv_cache"]),
     cross_attention_kv_cache_max_mb: int = Form(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
@@ -8324,8 +8324,8 @@ async def generate_inpaint(
             "anima_cfg_batch": anima_cfg_batch,
             "anima_fuse_pointwise": anima_fuse_pointwise,
             "anima_reuse_allocator": anima_reuse_allocator,
-            "anima_negpip_negative_routing": anima_negpip_negative_routing,
-            "anima_negpip_negative_scale": anima_negpip_negative_scale,
+            "negative_attention_routing": negative_attention_routing,
+            "negative_attention_scale": negative_attention_scale,
             "cross_attention_kv_cache": cross_attention_kv_cache,
             "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
@@ -8694,8 +8694,8 @@ async def generate_outpaint(
     anima_cfg_batch: bool = Form(OUTPAINT_DEFAULTS["anima_cfg_batch"]),
     anima_fuse_pointwise: bool = Form(OUTPAINT_DEFAULTS["anima_fuse_pointwise"]),
     anima_reuse_allocator: bool = Form(OUTPAINT_DEFAULTS["anima_reuse_allocator"]),
-    anima_negpip_negative_routing: bool = Form(OUTPAINT_DEFAULTS["anima_negpip_negative_routing"]),
-    anima_negpip_negative_scale: float = Form(OUTPAINT_DEFAULTS["anima_negpip_negative_scale"], ge=0, allow_inf_nan=False),
+    negative_attention_routing: bool = Form(OUTPAINT_DEFAULTS["negative_attention_routing"]),
+    negative_attention_scale: float = Form(OUTPAINT_DEFAULTS["negative_attention_scale"], ge=0, allow_inf_nan=False),
     cross_attention_kv_cache: bool = Form(OUTPAINT_DEFAULTS["cross_attention_kv_cache"]),
     cross_attention_kv_cache_max_mb: int = Form(OUTPAINT_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(OUTPAINT_DEFAULTS["qwen_image_21_kv_cache"]),
@@ -9067,8 +9067,8 @@ async def generate_outpaint(
             "anima_cfg_batch": anima_cfg_batch,
             "anima_fuse_pointwise": anima_fuse_pointwise,
             "anima_reuse_allocator": anima_reuse_allocator,
-            "anima_negpip_negative_routing": anima_negpip_negative_routing,
-            "anima_negpip_negative_scale": anima_negpip_negative_scale,
+            "negative_attention_routing": negative_attention_routing,
+            "negative_attention_scale": negative_attention_scale,
             "cross_attention_kv_cache": cross_attention_kv_cache,
             "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,

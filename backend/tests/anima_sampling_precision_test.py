@@ -37,8 +37,8 @@ def test_sampler_switches_context_lengths_nag_and_signed_weights(route):
                   guidance_scale=1., device="cpu", dtype=torch.float32, spectrum_params={},
                   generator=torch.Generator().manual_seed(0),
                   conditioning_schedule=StepSchedule((2, 4), (
-                      (before, None, before, (None, None, None)),
-                      (after, None, after, (-1, None, -2)),
+                      (before, None, before, (None, None, None), None),
+                      (after, None, after, (-1, None, -2), None),
                   )),
                   nag_wrapper=nag, negpip_cond_wrapper=cond_driver)
     if route == "txt2img":

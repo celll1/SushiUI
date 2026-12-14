@@ -250,7 +250,8 @@ def test_anima_cache_owns_cfg_and_nag_encodes(monkeypatch):
         ("text_encoder", "cpu"),
     ]
     assert not kept_first and not kept_second
-    for first_value, second_value in zip(first, second):
+    assert first[3] is None and second[3] is None
+    for first_value, second_value in zip(first[:3], second[:3]):
         assert torch.equal(first_value["prompt_embeds"], second_value["prompt_embeds"])
         assert first_value["prompt_embeds"].data_ptr() != second_value["prompt_embeds"].data_ptr()
 

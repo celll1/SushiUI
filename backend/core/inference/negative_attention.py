@@ -93,6 +93,33 @@ def joint_routed_output(query, image_key, image_value, contexts, routing):
     return routing.subtract(z_pos, z_neg, z_null, feature_dims=(-2, -1)).to(query.dtype)
 
 
+def packed_routed_attention(q, k, v, image, texts, routing, text_attention):
+    """Routed attention over one packed joint sequence, BHSD in and out, token order kept.
+
+    ``image`` and ``texts`` (positive, negative, null) are ``(start, end)`` token spans.
+    Image queries go through ``joint_routed_output``; each text's queries attend
+    ``[own text ; image]`` through ``text_attention(q, k, v)``, the architecture's
+    own BHSD dispatch (which handles grouped K/V heads itself).
+    """
+    if image[1] - image[0] + sum(end - start for start, end in texts) != q.shape[-2]:
+        raise ValueError("packed routed attention spans must cover the whole sequence")
+    image_k, image_v = k[..., image[0]:image[1], :], v[..., image[0]:image[1], :]
+    out = q.new_empty(*q.shape[:-1], v.shape[-1])
+    for start, end in texts:
+        out[..., start:end, :] = text_attention(q[..., start:end, :], torch.cat((k[..., start:end, :], image_k), -2),
+                                                torch.cat((v[..., start:end, :], image_v), -2))
+    if k.shape[1] != q.shape[1]:
+        k, v = (value.repeat_interleave(q.shape[1] // value.shape[1], 1) for value in (k, v))
+
+    def bshd(value):
+        return value.transpose(1, 2)
+
+    out[..., image[0]:image[1], :] = bshd(joint_routed_output(
+        bshd(q[..., image[0]:image[1], :]), bshd(k[..., image[0]:image[1], :]), bshd(v[..., image[0]:image[1], :]),
+        [(bshd(k[..., s:e, :]), bshd(v[..., s:e, :]), None) for s, e in texts], routing))
+    return out
+
+
 @dataclass
 class NegativeAttention:
     """Per-segment routing state: the negative / empty-prompt contexts in the

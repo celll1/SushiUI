@@ -12,7 +12,7 @@ from contextlib import contextmanager
 
 import torch
 
-from core.inference.negative_attention import NegativeAttention, joint_routed_output
+from core.inference.negative_attention import NegativeAttention, packed_routed_attention
 
 ATTRIBUTE = "_iris_negative_attention"
 
@@ -56,20 +56,8 @@ class RoutedText:
         """Text-first BHSD q/k/v of the packed sequence -> BHSD output."""
         from .attention import full_kv_attention
         length = self.text_length
-        segments = [(index * length, (index + 1) * length) for index in range(len(self.texts) + 1)]
-        start = segments[-1][1]
-        image_k, image_v = k[..., start:, :], v[..., start:, :]
-        texts = [full_kv_attention(q[..., s:e, :], torch.cat((k[..., s:e, :], image_k), -2),
-                                   torch.cat((v[..., s:e, :], image_v), -2), backend=backend, attn_mask=None,
-                                   enable_gqa=enable_gqa, mode=mode, query_chunk_tokens=query_chunk_tokens)
-                 for s, e in segments]
-        if enable_gqa:
-            k, v = (value.repeat_interleave(q.shape[1] // value.shape[1], 1) for value in (k, v))
-
-        def bshd(value):
-            return value.transpose(1, 2)
-
-        image = joint_routed_output(bshd(q[..., start:, :]), bshd(k[..., start:, :]), bshd(v[..., start:, :]),
-                                    [(bshd(k[..., s:e, :]), bshd(v[..., s:e, :]), None) for s, e in segments],
-                                    self.routing)
-        return torch.cat((*texts, bshd(image)), -2)
+        texts = [(index * length, (index + 1) * length) for index in range(len(self.texts) + 1)]
+        return packed_routed_attention(
+            q, k, v, (texts[-1][1], q.shape[-2]), texts, self.routing,
+            lambda q, k, v: full_kv_attention(q, k, v, backend=backend, attn_mask=None, enable_gqa=enable_gqa,
+                                              mode=mode, query_chunk_tokens=query_chunk_tokens))

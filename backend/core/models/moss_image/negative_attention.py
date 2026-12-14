@@ -10,7 +10,7 @@ of length L takes f in ``[positive length - L, positive length)``.
 """
 import torch
 
-from core.inference.negative_attention import NegativeAttention, joint_routed_output
+from core.inference.negative_attention import NegativeAttention, packed_routed_attention
 
 
 def validate(model, request, *, nag, partition, batch):
@@ -40,20 +40,11 @@ class RoutedJoint:
         from core.attention import AttentionMode
         from core.models.moss_image.attention import full_kv_attention
         q, k = q.to(v.dtype), k.to(v.dtype)
-        n = self.image_length
-        image_k, image_v = k[..., :n, :], v[..., :n, :]
-
-        def bshd(value):
-            return value.transpose(1, 2)
-
-        image = joint_routed_output(bshd(q[..., :n, :]), bshd(image_k), bshd(image_v),
-                                    [(bshd(k[..., s:e, :]), bshd(v[..., s:e, :]), None) for s, e in self.segments],
-                                    self.routing)
-        texts = [bshd(full_kv_attention(q[..., s:e, :], torch.cat((image_k, k[..., s:e, :]), -2),
-                                        torch.cat((image_v, v[..., s:e, :]), -2), backend=backend,
-                                        mode=AttentionMode.INFERENCE, query_chunk_tokens=query_chunk_tokens))
-                 for s, e in self.segments]
-        return torch.cat((image, *texts), 1).flatten(2)
+        out = packed_routed_attention(
+            q, k, v, (0, self.image_length), self.segments, self.routing,
+            lambda q, k, v: full_kv_attention(q, k, v, backend=backend, mode=AttentionMode.INFERENCE,
+                                              query_chunk_tokens=query_chunk_tokens))
+        return out.transpose(1, 2).flatten(2)
 
 
 def prepare_joint(model, video, positive, request, sample, height, width):

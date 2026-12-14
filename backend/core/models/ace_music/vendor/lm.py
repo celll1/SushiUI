@@ -1,7 +1,8 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash commit 6a0c54cd3d9c, Apache-2.0:
 # acemusic/backend/pytorch/lm_transformers.py, acemusic/backend/pytorch/loop_boundary.py,
 # acemusic/lm/loop_config.py.
-# Modifications: built on the SushiUI Qwen3.5 layers with per-visit caches; depth is a load argument.
+# Modifications: built on the SushiUI Qwen3.5 layers with per-visit caches; depth is a load argument;
+# single-token decode replayed from a CUDA graph (GraphStep).
 """ACE Music V1 Flash looped language model: 8 prelude, 8 core x depth, 8 coda layers."""
 from __future__ import annotations
 
@@ -110,32 +111,72 @@ class LoopedLM(nn.Module):
             raise ValueError(f"ACE Music context is capped at {self.loop.initial_state.shape[0]} tokens")
         return LMCache([self.config.layer_types[physical] for physical in self.layout], capacity)
 
-    def forward(self, input_ids, cache: LMCache | None = None):
-        """Final-normed hidden states of ``input_ids`` continuing ``cache``."""
+    def forward(self, input_ids, cache: LMCache | None = None, position=None):
+        """Final-normed hidden states of ``input_ids`` continuing ``cache``.
+
+        ``position`` (a one-element tensor) selects the static single-token decode: cache rows are
+        written in place at that position and ``cache.length`` is left to the caller.
+        """
         start = 0 if cache is None else cache.length
         length = input_ids.shape[1]
-        if start + length > self.loop.initial_state.shape[0]:
+        if position is None and start + length > self.loop.initial_state.shape[0]:
             raise ValueError("ACE Music context exceeded")
         hidden = self.embed_tokens(input_ids)
-        positions = torch.arange(start, start + length, device=hidden.device)
+        positions = position if position is not None else torch.arange(start, start + length, device=hidden.device)
         cos, sin = self.rotary(positions, hidden.dtype)
         loop, write = self.loop, None
         for visit, physical in enumerate(self.layout):
             if physical == CORE[0]:
                 if write is None:
                     write = (hidden @ loop.projection.T) * loop.scale
-                    state = loop.initial_state[start:start + length].to(hidden.dtype)
+                    state = loop.initial_state.index_select(0, positions).to(hidden.dtype)
                 else:
                     state = hidden
                 hidden = inject(state, loop.decay, write, loop.ortho_eps)
             slot = None if cache is None else cache.slots[visit]
-            hidden = self.layers[physical](hidden, cos, sin, causal=True, cache=slot)
-        if cache is not None:
+            hidden = self.layers[physical](hidden, cos, sin, causal=True, cache=slot, position=position)
+        if cache is not None and position is None:
             cache.length = start + length
         return self.norm(hidden)
 
     def logits(self, hidden):
         return nn.functional.linear(hidden, self.embed_tokens.weight)
+
+
+class GraphStep:
+    """Single-token decode of a prefilled ``LMCache`` replayed from one CUDA graph."""
+
+    def __init__(self, lm: LoopedLM, cache: LMCache, token: int, position: int):
+        device = lm.embed_tokens.weight.device
+        states = [slot for slot in cache.slots if isinstance(slot, GDNState)]
+        for slot in states:
+            slot.freeze()
+        self.lm, self.cache = lm, cache
+        self.token = torch.full((1, 1), int(token), dtype=torch.long, device=device)
+        self.position = torch.full((1,), int(position), dtype=torch.long, device=device)
+        saved = [(slot.conv.clone(), slot.recurrent.clone()) for slot in states]
+        stream = torch.cuda.Stream(device)
+        stream.wait_stream(torch.cuda.current_stream(device))
+        try:
+            with torch.cuda.stream(stream):
+                self._run()
+            torch.cuda.current_stream(device).wait_stream(stream)
+            self.graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(self.graph):
+                self.logits = self._run()
+        finally:
+            for slot, (conv, recurrent) in zip(states, saved):
+                slot.conv.copy_(conv)
+                slot.recurrent.copy_(recurrent)
+
+    def _run(self):
+        return self.lm.logits(self.lm(self.token, self.cache, position=self.position))[0, -1].float()
+
+    def __call__(self, token: int, position: int):
+        self.token.fill_(int(token))
+        self.position.fill_(int(position))
+        self.graph.replay()
+        return self.logits
 
 
 def checkpoint_key(name: str) -> str | None:

@@ -48,6 +48,7 @@ def test_forced_plan_loop_is_bounded():
     from core.models.ace_music.vendor import protocol as p
     from core.models.ace_music.vendor.stages import StageResult, StageRunner
     runner = StageRunner.__new__(StageRunner)
+    runner.warnings = []
     calls = []
 
     def sample(stage, prefix, ids, **kwargs):

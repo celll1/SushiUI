@@ -80,6 +80,30 @@ def test_looped_lm_cache_matches_full_forward(depth):
     torch.testing.assert_close(torch.cat(pieces, 1), full, rtol=1e-4, atol=1e-5)
 
 
+def test_static_decode_matches_eager_decode():
+    from core.models.ace_music.vendor.lm import LoopInjection, LoopedLM
+    from core.models.ace_music.vendor.qwen35 import GDNState
+    torch.manual_seed(9)
+    lm = LoopedLM(tiny_config(), depth=2).eval()
+    for parameter in lm.parameters():
+        parameter.data.normal_(0, 0.08)
+    lm.loop = LoopInjection.from_weights({"projection.weight": torch.randn(64, 64) * 0.1,
+                                          "log_a": torch.randn(64), "dt_bias": torch.randn(64)},
+                                         width=64, dtype=torch.float32, context=128, ortho_eps=1e-6)
+    ids = torch.randint(0, 97, (1, 26))
+    with torch.no_grad():
+        eager, static = lm.new_cache(40), lm.new_cache(40)
+        lm(ids[:, :20], eager)
+        lm(ids[:, :20], static)
+        for slot in static.slots:
+            if isinstance(slot, GDNState):
+                slot.freeze()
+        for index in range(20, 26):
+            expected = lm(ids[:, index:index + 1], eager)
+            actual = lm(ids[:, index:index + 1], static, position=torch.tensor([index]))
+            torch.testing.assert_close(actual, expected, rtol=1e-4, atol=1e-5)
+
+
 def test_seeded_noise_reproduces_upstream_bits():
     from core.models.ace_music.vendor.sampling import seeded_noise
     assert seeded_noise(4, 42)[0, :4].tolist() == [0.8773823380470276, -0.29204654693603516,

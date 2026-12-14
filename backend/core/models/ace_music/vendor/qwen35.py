@@ -1,7 +1,8 @@
 # Adapted from Hugging Face Transformers 5.17.0, src/transformers/models/qwen3_5/modeling_qwen3_5.py
 # (Copyright 2025 The Qwen Team and The HuggingFace Inc. team), Apache-2.0.
 # Modifications: text layers only; explicit caches; attention through the SushiUI conduit; the
-# mixers can return the query that the ACE Music refiner reads.
+# mixers can return the query that the ACE Music refiner reads; a static single-token decode mode
+# (in-place cache writes at a position tensor) for CUDA-graph replay.
 """Qwen3.5 text layers shared by the ACE Music language model and DiT towers."""
 from __future__ import annotations
 
@@ -198,6 +199,13 @@ class GDNState:
     def __init__(self):
         self.conv = None
         self.recurrent = None
+        self.static = False
+
+    def freeze(self):
+        """Own contiguous buffers that later steps update in place."""
+        self.conv = self.conv.contiguous().clone()
+        self.recurrent = self.recurrent.contiguous().clone()
+        self.static = True
 
 
 class KVCache:
@@ -212,14 +220,22 @@ class KVCache:
         count = key.shape[2]
         if self.key is None:
             shape = (key.shape[0], key.shape[1], self.capacity, key.shape[3])
-            self.key = key.new_empty(shape)
-            self.value = value.new_empty(shape)
+            # Zeroed: the static decode attends over every row, masked rows included.
+            self.key = key.new_zeros(shape)
+            self.value = value.new_zeros(shape)
         if self.length + count > self.capacity:
             raise ValueError(f"KV cache capacity {self.capacity} exceeded")
         self.key[:, :, self.length:self.length + count] = key
         self.value[:, :, self.length:self.length + count] = value
         self.length += count
         return self.key[:, :, :self.length], self.value[:, :, :self.length]
+
+    def write(self, key, value, position):
+        """Static decode: one row at a position tensor; the mask hides rows after it."""
+        self.key.index_copy_(2, position, key)
+        self.value.index_copy_(2, position, value)
+        visible = torch.arange(self.capacity, device=key.device) <= position
+        return self.key, self.value, visible[None, None, None, :]
 
 
 class GatedDeltaNet(nn.Module):
@@ -251,7 +267,10 @@ class GatedDeltaNet(nn.Module):
         if state is not None and state.conv is not None:
             window = torch.cat((state.conv, mixed), dim=-1)
             out = F.conv1d(window.to(weight.dtype), weight, groups=weight.shape[0])[..., -length:]
-            state.conv = window[..., -width:]
+            if state.static:
+                state.conv.copy_(window[..., -width:])
+            else:
+                state.conv = window[..., -width:]
         else:
             out = F.conv1d(mixed.to(weight.dtype), weight, padding=width - 1,
                            groups=weight.shape[0])[..., :length]
@@ -282,7 +301,10 @@ class GatedDeltaNet(nn.Module):
         out, final = rule(query_rep, key, value, g, beta, initial_state=previous,
                           output_final_state=state is not None)
         if state is not None:
-            state.recurrent = final
+            if state.static:
+                state.recurrent.copy_(final)
+            else:
+                state.recurrent = final
         out = self.norm(out.reshape(-1, self.head_v_dim), z.reshape(-1, self.head_v_dim))
         out = self.out_proj(out.reshape(batch, length, -1))
         return (out, query) if return_query else out
@@ -301,7 +323,7 @@ class Attention(nn.Module):
         self.q_norm = RMSNorm(self.head_dim, config.rms_norm_eps)
         self.k_norm = RMSNorm(self.head_dim, config.rms_norm_eps)
 
-    def forward(self, x, cos, sin, *, causal, cache: KVCache | None = None, return_query=False):
+    def forward(self, x, cos, sin, *, causal, cache: KVCache | None = None, return_query=False, position=None):
         batch, length, _ = x.shape
         query, gate = torch.chunk(self.q_proj(x).view(batch, length, -1, self.head_dim * 2), 2, dim=-1)
         gate = gate.reshape(batch, length, -1)
@@ -310,9 +332,11 @@ class Attention(nn.Module):
                          cos, sin)
         value = self.v_proj(x).view(batch, length, -1, self.head_dim).transpose(1, 2)
         past = 0 if cache is None else cache.length
-        if cache is not None:
-            key, value = cache.update(key, value)
         mask, is_causal = None, causal and length > 1
+        if position is not None:
+            key, value, mask = cache.write(key, value, position)
+        elif cache is not None:
+            key, value = cache.update(key, value)
         if is_causal and past:
             rows = torch.arange(length, device=x.device)[:, None] + past
             mask = (torch.arange(past + length, device=x.device)[None, :] <= rows)[None, None]
@@ -349,10 +373,11 @@ class DecoderLayer(nn.Module):
         self.input_layernorm = RMSNorm(config.hidden_size, config.rms_norm_eps)
         self.post_attention_layernorm = RMSNorm(config.hidden_size, config.rms_norm_eps)
 
-    def mix(self, x, cos, sin, *, causal, cache=None, reverse=False, return_query=False):
+    def mix(self, x, cos, sin, *, causal, cache=None, reverse=False, return_query=False, position=None):
         """Token mixer; ``reverse`` scans a GDN from the last row to the first."""
         if self.layer_type == FULL:
-            return self.self_attn(x, cos, sin, causal=causal, cache=cache, return_query=return_query)
+            return self.self_attn(x, cos, sin, causal=causal, cache=cache, return_query=return_query,
+                                  position=position)
         if not reverse:
             return self.linear_attn(x, cache, return_query=return_query)
         if cache is not None:
@@ -360,6 +385,7 @@ class DecoderLayer(nn.Module):
         result = self.linear_attn(x.flip(1), return_query=return_query)
         return tuple(value.flip(1) for value in result) if return_query else result.flip(1)
 
-    def forward(self, x, cos, sin, *, causal, cache=None, reverse=False):
-        x = x + self.mix(self.input_layernorm(x), cos, sin, causal=causal, cache=cache, reverse=reverse)
+    def forward(self, x, cos, sin, *, causal, cache=None, reverse=False, position=None):
+        x = x + self.mix(self.input_layernorm(x), cos, sin, causal=causal, cache=cache, reverse=reverse,
+                         position=position)
         return x + self.mlp(self.post_attention_layernorm(x))

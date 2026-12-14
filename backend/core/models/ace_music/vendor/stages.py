@@ -1,7 +1,7 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash commit 6a0c54cd3d9c, Apache-2.0:
 # acemusic/lm/stages.py (LMStages.run_stages) and acemusic/backend/pytorch/lm_transformers.py (sampling).
 # Modifications: synchronous single-song driver without the worker protocol, pause or resume events;
-# forced plan re-prefills are bounded and count as a failed plan attempt.
+# forced plan re-prefills are bounded and count as a failed plan attempt; CUDA-graph decode.
 """Plan, optional ABC score and music-token stages of the ACE Music language model."""
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 import torch
 
 from . import protocol as p
+from .lm import GraphStep
 
 STAGE_LIMITS = {"plan": p.PLAN_TOKENS, "abc": p.ABC_TOKENS}
 
@@ -82,7 +83,7 @@ class SongPlan:
 
 
 class StageRunner:
-    def __init__(self, lm, tokenizer, *, device, context: int = 24576):
+    def __init__(self, lm, tokenizer, *, device, context: int = 24576, graphs: bool = True):
         self.lm = lm
         self.tokenizer = tokenizer
         self.device = torch.device(device)
@@ -93,6 +94,8 @@ class StageRunner:
         self.stops = p.stop_token_ids(tokenizer)
         self.cot_stops = p.cot_stop_token_ids(tokenizer)
         self._masks = {}
+        self.graphs = graphs and self.device.type == "cuda"
+        self.warnings = []
 
     def encode(self, text: str) -> list[int]:
         return self.tokenizer.encode(text, add_special_tokens=False)
@@ -138,7 +141,7 @@ class StageRunner:
         tokens = torch.tensor([full], dtype=torch.long, device=self.device)
         logits = self.lm.logits(self.lm(tokens, cache)[:, -1:])[0, -1].float()
         prefill = time.perf_counter() - started
-        reason, produced = "length", 0
+        reason, produced, graph = "length", 0, None
         for index in range(remaining):
             if cancelled is not None and cancelled():
                 raise Cancelled
@@ -160,8 +163,18 @@ class StageRunner:
                     reason = "stop"
                     break
             if index + 1 < remaining:
-                step = torch.tensor([[token]], dtype=torch.long, device=self.device)
-                logits = self.lm.logits(self.lm(step, cache))[0, -1].float()
+                position = len(full) + index
+                if self.graphs and graph is None:
+                    try:
+                        graph = GraphStep(self.lm, cache, token, position)
+                    except RuntimeError as error:
+                        self.graphs = False
+                        self.warnings.append(f"CUDA-graph decode was unavailable ({error}); decoding eagerly")
+                if graph is not None:
+                    logits = graph(token, position)
+                else:
+                    step = torch.tensor([[token]], dtype=torch.long, device=self.device)
+                    logits = self.lm.logits(self.lm(step, cache))[0, -1].float()
         return StageResult(ids, reason, produced, time.perf_counter() - started, prefill)
 
     def run(self, options: dict, *, cancelled=None, on_token=None, log=None) -> SongPlan:
@@ -179,7 +192,7 @@ class StageRunner:
                 given[key] = str(int(value) if isinstance(value, float) and value.is_integer() else value)
         if o.get("duration"):
             given["duration"] = format(min(o["duration"], maximum), ".15g")
-        timings, warnings = {}, []
+        timings, warnings = {}, self.warnings
         prefix, ids, attempt, forced_passes = self.encode(chat), [], 0, 0
 
         def timed(stage, result):

@@ -3,6 +3,7 @@
 # Copyright (c) Ant Group. All rights reserved.
 
 import itertools
+import os
 from typing import Any, Dict, List, Optional, Union
 
 import torch
@@ -111,6 +112,19 @@ class BailingTokenizer(PreTrainedTokenizerFast):
 
         self.add_bos_token = add_bos_token
         self.check_special_tokens()
+
+    @classmethod
+    def convert_to_native_format(cls, trust_remote_code=False, **kwargs):
+        # Transformers 5 rebuilds subclasses with their own __init__ from the vocabulary
+        # alone, dropping merges, normalizer and byte-level pre-tokenizer. This __init__
+        # only forwards, so tokenizer.json is the complete backend.
+        tokenizer_file = kwargs.get("tokenizer_file")
+        if tokenizer_file is None or not os.path.isfile(tokenizer_file):
+            return super().convert_to_native_format(trust_remote_code=trust_remote_code, **kwargs)
+        from tokenizers import Tokenizer
+        kwargs = {key: value for key, value in kwargs.items() if key != "tokenizer_file"}
+        kwargs["tokenizer_object"] = Tokenizer.from_file(tokenizer_file)
+        return kwargs
 
     def check_special_tokens(self):
         '''

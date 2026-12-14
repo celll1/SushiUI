@@ -94,9 +94,10 @@ def test_content_fingerprints_and_semantic_inputs_invalidate_keys():
     assert key != latent_identity(**{**latent, "pixels": ["b", "a"]})
     assert key != latent_identity(**{**latent, "dtype": torch.bfloat16})
     args = dict(pixels=["a"], captions=["word5"], artifact_config="processor-tokenizer-config",
-        conditioner_weights=first, resolution=32, dtype=torch.float32, topology="dense", execution={"attention": "eager"})
+        conditioner_weights=first, tokenizer="merged-bpe", resolution=32, dtype=torch.float32, topology="dense",
+        execution={"attention": "eager"})
     key = conditioning_identity(**args)
-    for field, value in {"captions": ["word6"], "conditioner_weights": second,
+    for field, value in {"captions": ["word6"], "conditioner_weights": second, "tokenizer": "mergeless-bpe",
                          "resolution": 64, "topology": "unet", "artifact_config": "other-processor", "execution": {"attention": "other"}}.items():
         assert key != conditioning_identity(**{**args, field: value})
 

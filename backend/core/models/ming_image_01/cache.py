@@ -36,10 +36,20 @@ def latent_identity(*, pixels, vae_weights, vae_config, dtype, execution):
         layout="independent_rgba_frames_v1", posterior="mode", execution=execution))
 
 
-def conditioning_identity(*, pixels, captions, artifact_config, conditioner_weights, resolution, dtype, topology, execution):
+def tokenizer_identity(processor):
+    """Effective backend, not tokenizer.json: the file hash survived a merge-less load.
+
+    Padding/truncation are excluded; encoding a padded batch mutates them on the backend."""
+    backend = json.loads(processor.tokenizer.backend_tokenizer.to_str())
+    backend.pop("padding", None)
+    backend.pop("truncation", None)
+    return identity_key(backend)
+
+
+def conditioning_identity(*, pixels, captions, artifact_config, conditioner_weights, tokenizer, resolution, dtype, topology, execution):
     return identity_key(dict(version=VERSION, kind="conditioning", pixels=pixels,
         captions=captions, artifact_config=artifact_config, conditioner_weights=conditioner_weights,
-        resolution=resolution, dtype=str(dtype), topology=topology,
+        tokenizer=tokenizer, resolution=resolution, dtype=str(dtype), topology=topology,
         layout="native_queries_direct_v1", execution=execution))
 
 
@@ -153,6 +163,7 @@ def snapshot_cache_context(components, cache, *, execution, latent_enabled, cond
         conditioning_enabled=conditioning_enabled,
         vae_weights=module_fingerprint(components.vae) if latent_enabled else None,
         conditioner_weights=module_fingerprint(components.conditioner) if conditioning_enabled else None,
+        tokenizer=tokenizer_identity(components.processor) if conditioning_enabled else None,
         vae_config=dict(components.vae.config), artifact_config=components.artifact.config_fingerprint,
         vae_dtype=components.vae.dtype, conditioner_dtype=next(components.conditioner.parameters()).dtype,
         vae_versions=parameter_versions(components.vae),

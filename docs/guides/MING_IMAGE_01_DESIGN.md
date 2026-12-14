@@ -455,6 +455,23 @@ made before measurements. Update model facts, architecture reference,
 training/API guides, examples and capability documentation only as support
 actually ships.
 
+### Tokenizer loading defect (found 2026-12-15)
+
+The first official-weight GPU run (Design INT8 ConvRot package, 1024px txt2img,
+12 steps, cfg 1.0) ignored the prompt and rendered "HUMAN"/"ASSISTANT" as image
+text. Cause: under Transformers 5, `BailingTokenizer.from_pretrained` rebuilt a
+BPE from the vocabulary alone (zero merges, no NFC normalizer, no byte-level
+pre-tokenizer), so the prompt became single ASCII characters without spaces and
+non-ASCII text (the Chinese system prompt) was dropped; 113 tokens instead of 41
+for the same template. CPU tests built the tokenizer from an object and never
+took this path. The vendored tokenizer now loads the serialized `tokenizer.json`
+(`tests/ming_image_01_tokenizer_test.py`). The same processor serves training
+captions and `checkpoint.py` export, so conditioning computed or exported before
+the fix encoded the broken tokens. The conditioning cache identity now includes
+the effective tokenizer backend hash, so caches written before the fix are not
+reused. After the fix, both probe prompts followed the prompt without rendered
+template words; this is not the full acceptance matrix above.
+
 ## Decisions requiring owner review before numerical release
 
 - Exact Qwen prefix-K/V caching cannot transfer; use frozen-conditioning cache

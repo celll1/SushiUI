@@ -287,7 +287,8 @@ def record_cache_options(components, items, *, resolution, cache_context=None):
                 raise ValueError("Ming conditioner precision changed after cache identity capture")
             options["conditioning_key"] = conditioning_identity(pixels=pixels,
                 captions=[item.caption for item in items], artifact_config=context["artifact_config"],
-                conditioner_weights=context["conditioner_weights"], resolution=resolution, dtype=dtype,
+                conditioner_weights=context["conditioner_weights"], tokenizer=context["tokenizer"],
+                resolution=resolution, dtype=dtype,
                 topology=getattr(components.transformer, "_residual_unet_spec", None), execution=context["execution"])
     return options
 

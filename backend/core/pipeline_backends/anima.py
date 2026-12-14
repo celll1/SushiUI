@@ -519,19 +519,25 @@ class AnimaMixin:
             )
         cond = encode_prompt(
             text_encoder, qwen3_tokenizer, t5_tokenizer, prompt,
-            device=enc_device, dtype=compute_dtype, skip_emphasis=use_negpip,
+            device=enc_device, dtype=compute_dtype,
+            qwen3_max_length=None, t5_max_length=None,
+            skip_emphasis=use_negpip,
         )
         uncond = None
         if needs_branch:
             uncond = encode_prompt(
                 text_encoder, qwen3_tokenizer, t5_tokenizer, negative_prompt,
-                device=enc_device, dtype=compute_dtype, skip_emphasis=use_negpip,
+                device=enc_device, dtype=compute_dtype,
+                qwen3_max_length=None, t5_max_length=None,
+                skip_emphasis=use_negpip,
             )
         nag_neg = None
         if nag_enabled:
             nag_neg = encode_prompt(
                 text_encoder, qwen3_tokenizer, t5_tokenizer, nag_text,
-                device=enc_device, dtype=compute_dtype, skip_emphasis=use_negpip,
+                device=enc_device, dtype=compute_dtype,
+                qwen3_max_length=None, t5_max_length=None,
+                skip_emphasis=use_negpip,
             )
         result = (cond, uncond, nag_neg)
         generation_prompt_cache.put(text_encoder, cache_key, result)

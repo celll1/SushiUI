@@ -77,7 +77,7 @@ def test_every_sampler_uses_fixed_requested_grid(route, dtype, shift):
     effective = GENERATION_DEFAULTS['timestep_shift'] if shift is None else shift
     expected = AnimaFlowMatchScheduler(shift=effective)
     expected.set_timesteps(40, torch.device('cpu'))
-    assert observed == expected.timesteps.to(dtype).float().tolist()
+    assert observed == expected.timesteps.float().tolist()
     assert scheduler.effective_shift == effective
     assert bool(torch.isfinite(result).all())
 

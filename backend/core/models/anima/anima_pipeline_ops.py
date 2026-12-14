@@ -120,18 +120,46 @@ def _cleanup_anima_fbcache(real_transformer, fbcache_cond, fbcache_uncond):
 
 # --------- Tokenization & encoding ---------
 
+def _tokenize_single(tokenizer, prompt: str,
+                     max_length: Optional[int],
+                     min_length: int) -> Dict[str, torch.Tensor]:
+    if max_length is not None:
+        return tokenizer(
+            [prompt], return_tensors="pt", truncation=True,
+            padding="max_length", max_length=max_length,
+        )
+    enc = tokenizer([prompt], return_tensors="pt", truncation=False, padding=False)
+    input_ids = enc["input_ids"]
+    attn_mask = enc["attention_mask"]
+    cur_len = input_ids.shape[1]
+    if cur_len < min_length:
+        pad_len = min_length - cur_len
+        pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
+        pad_ids = torch.full((input_ids.shape[0], pad_len), pad_id, dtype=input_ids.dtype)
+        pad_mask = torch.zeros((attn_mask.shape[0], pad_len), dtype=attn_mask.dtype)
+        if getattr(tokenizer, "padding_side", "right") == "left":
+            input_ids = torch.cat([pad_ids, input_ids], dim=1)
+            attn_mask = torch.cat([pad_mask, attn_mask], dim=1)
+        else:
+            input_ids = torch.cat([input_ids, pad_ids], dim=1)
+            attn_mask = torch.cat([attn_mask, pad_mask], dim=1)
+    return {"input_ids": input_ids, "attention_mask": attn_mask}
+
+
 def tokenize_for_anima(qwen3_tokenizer, t5_tokenizer, prompt: str,
-                       qwen3_max_length: int = 512,
-                       t5_max_length: int = 512) -> Dict[str, torch.Tensor]:
-    """Produce Qwen3 + T5 token tensors for a single prompt."""
-    qwen3_enc = qwen3_tokenizer(
-        [prompt], return_tensors="pt", truncation=True,
-        padding="max_length", max_length=qwen3_max_length,
-    )
-    t5_enc = t5_tokenizer(
-        [prompt], return_tensors="pt", truncation=True,
-        padding="max_length", max_length=t5_max_length,
-    )
+                       qwen3_max_length: Optional[int] = 512,
+                       t5_max_length: Optional[int] = 512,
+                       *,
+                       qwen3_min_length: int = 512,
+                       t5_min_length: int = 512) -> Dict[str, torch.Tensor]:
+    """Produce Qwen3 + T5 token tensors for a single prompt.
+
+    Pass ``*_max_length=None`` to keep prompts longer than 512 tokens without
+    truncation while still padding shorter prompts up to ``*_min_length``
+    (matching ComfyUI's Anima encoder).
+    """
+    qwen3_enc = _tokenize_single(qwen3_tokenizer, prompt, qwen3_max_length, qwen3_min_length)
+    t5_enc = _tokenize_single(t5_tokenizer, prompt, t5_max_length, t5_min_length)
     return {
         "qwen3_input_ids": qwen3_enc["input_ids"],
         "qwen3_attn_mask": qwen3_enc["attention_mask"],
@@ -180,7 +208,7 @@ def _apply_emphasis_weights(
     return prompt_embeds_row * full_w.unsqueeze(-1)
 
 
-def _build_emphasis(prompt: str, qwen3_tokenizer, max_length: int):
+def _build_emphasis(prompt: str, qwen3_tokenizer, max_length: Optional[int]):
     """Strip A1111-style emphasis syntax from `prompt` and return
     (clean_prompt, per_qwen3_token_weights).
 
@@ -220,7 +248,7 @@ def _build_emphasis(prompt: str, qwen3_tokenizer, max_length: int):
 
     clean_text = "".join(clean_parts)
     # Truncate weight list to the same cap as the encoder input
-    if len(weights) > max_length:
+    if max_length is not None and len(weights) > max_length:
         weights = weights[:max_length]
     return clean_text, weights
 
@@ -230,8 +258,8 @@ def _build_emphasis(prompt: str, qwen3_tokenizer, max_length: int):
 def encode_prompt(text_encoder, qwen3_tokenizer, t5_tokenizer, prompt: str,
                   device: str = "cuda",
                   dtype: torch.dtype = torch.bfloat16,
-                  qwen3_max_length: int = 512,
-                  t5_max_length: int = 512,
+                  qwen3_max_length: Optional[int] = 512,
+                  t5_max_length: Optional[int] = 512,
                   skip_emphasis: bool = False) -> Dict[str, torch.Tensor]:
     """Run the Qwen3 text encoder and prepare the inputs the Anima DiT expects.
 
@@ -825,7 +853,7 @@ def sample_txt2img(
         collect_cfg_metrics = callback_requests(
             step_callback, "wants_cfg_metrics", i, num_inference_steps
         )
-        timestep = scheduler.get_timestep(i, device=torch.device(device), dtype=dtype)
+        timestep = scheduler.get_timestep(i, device=torch.device(device), dtype=torch.float32)
         timestep_batch = timestep.expand(latents.shape[0])
 
         # Conditional pass
@@ -1123,7 +1151,7 @@ def sample_img2img(
         collect_cfg_metrics = callback_requests(
             step_callback, "wants_cfg_metrics", i - start_step, total_style_steps
         )
-        timestep = scheduler.get_timestep(i, device=torch.device(device), dtype=dtype)
+        timestep = scheduler.get_timestep(i, device=torch.device(device), dtype=torch.float32)
         timestep_batch = timestep.expand(latents.shape[0])
 
         # Spectrum: forecast the model output (v) on skip steps
@@ -1415,7 +1443,7 @@ def sample_inpaint(
         collect_cfg_metrics = callback_requests(
             step_callback, "wants_cfg_metrics", i - start_step, total_style_steps
         )
-        timestep = scheduler.get_timestep(i, device=torch.device(device), dtype=dtype)
+        timestep = scheduler.get_timestep(i, device=torch.device(device), dtype=torch.float32)
         timestep_batch = timestep.expand(latents.shape[0])
 
         # Spectrum: forecast the model output (v) on skip steps

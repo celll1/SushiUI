@@ -1504,7 +1504,9 @@ class Anima(nn.Module):
                 external_x_t, self.pos_embedder, fps=fps, box=partition_box)
         if timesteps_B_T.ndim == 1:
             timesteps_B_T = timesteps_B_T.unsqueeze(1)
-        t_embedding_B_T_D, adaln_lora_B_T_3D = self.t_embedder(timesteps_B_T)
+        # Keep fp32 timesteps through sinusoidal encoding before casting to x dtype (ComfyUI predict2 parity).
+        t_sin_B_T_D = self.t_embedder[0](timesteps_B_T).to(x_B_T_H_W_D.dtype)
+        t_embedding_B_T_D, adaln_lora_B_T_3D = self.t_embedder[1](t_sin_B_T_D)
         t_embedding_B_T_D = self.t_embedding_norm(t_embedding_B_T_D)
 
         attn_params = attention.AttentionParams.create_attention_params(

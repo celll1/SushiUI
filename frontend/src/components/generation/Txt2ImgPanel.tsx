@@ -2168,6 +2168,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           ace_music_loop_depth: aceSource.ace_music_loop_depth,
           ace_music_decoder_half: aceSource.ace_music_decoder_half,
           ace_music_listening_master: aceSource.ace_music_listening_master,
+          keep_models_hot: aceSource.keep_models_hot,
           ace_music_penalty_window: aceSource.ace_music_penalty_window,
           temperature: aceSource.temperature,
           top_p: aceSource.top_p,

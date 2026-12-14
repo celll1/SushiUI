@@ -118,6 +118,11 @@ export default function AceMusicAudioControls<T extends GenerationParams>({ para
           onChange={(e) => set({ ace_music_listening_master: e.target.checked })} />
         Listening master (-16 LUFS gain and soft knee, as the release exports)
       </label>
+      <label className="mt-2 flex items-center gap-2 text-sm text-gray-300">
+        <input type="checkbox" checked={Boolean(value("keep_models_hot"))}
+          onChange={(e) => set({ keep_models_hot: e.target.checked })} />
+        Keep models on the GPU between generations (about 10 GB)
+      </label>
       <p className="text-xs text-gray-500 mt-2">
         The DiT runs without guidance, as in the release recipe. The plan, score, music tokens and latents are saved next
         to the audio.

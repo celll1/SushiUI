@@ -308,6 +308,7 @@ Proposed request fields (namespace `ace_music_*`; every default lives in `param_
 | P2 txt2music | done (API, sidecar, UI controls, gallery) | A.8 |
 | P3 edits | rerender, retake and extend_forward done (API); ABC retake, score-only cover UI and regenerate_range not implemented | A.9 |
 | P5 LM speed | CUDA-graph single-token decode done (falls back to eager with a warning if capture fails); fused GDN step / fla not done | A.10 |
+| P6 features | opt-in `keep_models_hot` for txt2aud (LM, text towers, DiT and decoder stay resident, 10.0 GiB; offloaded below 1.5 GB free VRAM or on any error); LoRA, compile, guidance ports not done | A.11 |
 
 Decisions taken in P2 (owner may revisit):
 - The windowed render assembles the full latent and **decodes it once**. Upstream streams each window through the decoder and crossfades PCM over the 256-frame overlap. The single decode makes `decode(sidecar latent)` equal the saved audio, which P3 edits rely on.
@@ -345,3 +346,4 @@ Decisions taken in P2 (owner may revisit):
   The API run saved the FLAC, waveform PNG and the `.acemusic.json`/`.npz` sidecar; the sidecar round-trips, and gallery deletion removes it.
 - A.9 (P3) API on a 30 s generated song: `aud2aud` rerender 8-14 s kept every sample outside the range after the FLAC round trip; retake at 12 s kept every earlier sample (LM wrote 450 tokens to the 30 s budget, ~23 s); `outpaint/audio` extend by 10 s gave 40 s with the plan duration 40 and every sample before the 0.1 s join kept; a rerender of the extended song also ran. `mode=cover` and an arbitrary upload are refused with 400. Listening acceptance by the owner is pending.
 - A.10 (P5) Eager decode launched ~2,600 kernels per token (~52 ms with sync, ~15 ms of GPU work). The static decode writes KV rows and GDN state in place at a position tensor and attends over the zero-initialised cache capacity with a mask; one CUDA graph per stage call replays it. Measured: first-step logits equal to eager, greedy plan identical 149/149, sampled music identical for 29 tokens then bf16 drift; music decode 29.6 -> 92.3 tok/s; a 45 s lyrics+ABC song 76 s -> 38.8 s (LM 64 s -> 25 s).
+- A.11 (P6) 30 s instrumental, graph decode, four consecutive `generate()` calls (keep off, on, on, off): 20.4 s (first read of the memory-mapped weights), 15.9 s, 14.7 s, 15.7 s; 10.0 GiB stays allocated while kept and 0.1 GiB after the keep-off run. The staging cost saved per generation is about 1-3 s; no cleaner comparison was run.

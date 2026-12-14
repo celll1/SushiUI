@@ -71,8 +71,53 @@ def _move(module, device, dtype=None):
     module.to(device=device, **({} if dtype is None else {"dtype": dtype}))
 
 
+class Residency:
+    """Stages modules on the device; with ``keep`` a successful generation leaves them there."""
+
+    def __init__(self, device, keep: bool, modules):
+        self.device, self.keep, self.modules = device, keep, list(modules)
+
+    def enter(self, module):
+        _move(module, self.device)
+
+    def leave(self, module):
+        if not self.keep:
+            _move(module, "cpu")
+            torch.cuda.empty_cache()
+
+    def abort(self):
+        """Offload every component, including ones a previous generation kept resident."""
+        for module in self.modules:
+            _move(module, "cpu")
+        torch.cuda.empty_cache()
+
+    def settle(self) -> bool:
+        """Whether the modules stay resident; offloads them when free VRAM is below the headroom."""
+        if not self.keep:
+            return False
+        from core.keep_hot import KEEP_HOT_VRAM_HEADROOM_BYTES, _add_generation_warning
+        if torch.device(self.device).type == "cuda" and \
+                torch.cuda.mem_get_info(self.device)[0] < KEEP_HOT_VRAM_HEADROOM_BYTES:
+            self.abort()
+            _add_generation_warning("ACE Music models were offloaded after generation: free VRAM is below the "
+                                    "keep-models-hot headroom", code="keep_models_hot_offloaded")
+            return False
+        return True
+
+
 @torch.inference_mode()
 def generate(components, params, device, seed, cancelled, progress) -> AceMusicTxt2AudResult:
+    dit = components["dit"]
+    residency = Residency(device, bool(params.get("keep_models_hot")),
+                          (components["lm"], dit.prompt_encoder, dit.lyrics_encoder, dit.model, components["decoder"]))
+    try:
+        return _generate(components, params, device, seed, cancelled, progress, residency)
+    except BaseException:
+        residency.abort()
+        raise
+
+
+def _generate(components, params, device, seed, cancelled, progress, residency) -> AceMusicTxt2AudResult:
     lm, dit, decoder = components["lm"], components["dit"], components["decoder"]
     options = resolve_options(params, seed)
     sampler = params["ace_music_sampler"]
@@ -99,17 +144,14 @@ def generate(components, params, device, seed, cancelled, progress) -> AceMusicT
         total = {"plan": p.PLAN_TOKENS, "abc": p.ABC_TOKENS, "music": lm_budget}[stage]
         progress(stage, produced, total)
 
-    try:
-        started = time.perf_counter()
-        lm.set_depth(depth)
-        _move(lm, device)
-        runner = StageRunner(lm, components["lm_tokenizer"], device=device)
-        song = runner.run(options, cancelled=cancelled, on_token=on_token,
-                          log=lambda message: print(f"[ACE Music] {message}"))
-        timings["lm"] = {"seconds": time.perf_counter() - started, "stages": song.timings}
-    finally:
-        _move(lm, "cpu")
-        torch.cuda.empty_cache()
+    started = time.perf_counter()
+    lm.set_depth(depth)
+    residency.enter(lm)
+    runner = StageRunner(lm, components["lm_tokenizer"], device=device)
+    song = runner.run(options, cancelled=cancelled, on_token=on_token,
+                      log=lambda message: print(f"[ACE Music] {message}"))
+    timings["lm"] = {"seconds": time.perf_counter() - started, "stages": song.timings}
+    residency.leave(lm)
     check()
 
     language = str(params.get("ace_music_language") or "").strip()
@@ -124,12 +166,9 @@ def generate(components, params, device, seed, cancelled, progress) -> AceMusicT
                                        ("lyric", dit.lyrics_encoder, lyric_text, LYRIC_TOKENS)):
         ids = tokenizer(text, add_special_tokens=False, truncation=True, max_length=limit,
                         return_tensors="pt").input_ids
-        try:
-            _move(encoder, device)
-            encoded[name] = encoder(ids.to(device))
-        finally:
-            _move(encoder, "cpu")
-    torch.cuda.empty_cache()
+        residency.enter(encoder)
+        encoded[name] = encoder(ids.to(device))
+        residency.leave(encoder)
     timings["condition"] = {"seconds": time.perf_counter() - started}
     check()
 
@@ -147,18 +186,15 @@ def generate(components, params, device, seed, cancelled, progress) -> AceMusicT
     started = time.perf_counter()
     latent = torch.zeros((0, 128), dtype=torch.float32, device=device)
     model = dit.model
-    try:
-        _move(model, device)
-        silence = dit.silence_latents[0].to(device)
-        for window in windows:
-            reference = latent[window.start:window.start + window.overlap]
-            result = denoise(model, silence, tokens[window.start:window.end], encoded["prompt"], encoded["lyric"],
-                             seed=seed, reference=reference, redo=window.redo, sampler=sampler, forwards=forwards,
-                             shift=shift, full_context=render_mode == "whole", on_forward=on_forward)
-            latent = torch.cat((latent[:window.start], result))
-    finally:
-        _move(model, "cpu")
-        torch.cuda.empty_cache()
+    residency.enter(model)
+    silence = dit.silence_latents[0].to(device)
+    for window in windows:
+        reference = latent[window.start:window.start + window.overlap]
+        result = denoise(model, silence, tokens[window.start:window.end], encoded["prompt"], encoded["lyric"],
+                         seed=seed, reference=reference, redo=window.redo, sampler=sampler, forwards=forwards,
+                         shift=shift, full_context=render_mode == "whole", on_forward=on_forward)
+        latent = torch.cat((latent[:window.start], result))
+    residency.leave(model)
     latent = latent.float().cpu()
     timings["dit"] = {"seconds": time.perf_counter() - started, "windows": len(windows), "forwards": total}
     check()
@@ -173,12 +209,15 @@ def generate(components, params, device, seed, cancelled, progress) -> AceMusicT
         chunks["done"] += 1
         progress("decode", chunks["done"], chunk_total)
 
-    try:
+    if half_decoder:
         _move(network, device)
-        pcm = AudioDecoder(network, half=half_decoder).decode(latent, on_chunk=on_chunk)
-    finally:
-        _move(network, "cpu")
+        pcm = AudioDecoder(network, half=True).decode(latent, on_chunk=on_chunk)
+        del network
         torch.cuda.empty_cache()
+    else:
+        residency.enter(network)
+        pcm = AudioDecoder(network).decode(latent, on_chunk=on_chunk)
+        residency.leave(network)
     if not torch.isfinite(pcm).all():
         raise FloatingPointError("ACE Music decoder produced non-finite audio")
     pcm = pcm.float().cpu().numpy()
@@ -194,7 +233,7 @@ def generate(components, params, device, seed, cancelled, progress) -> AceMusicT
         "render_mode": render_mode, "redo": redo, "loop_depth": depth, "decoder_half": half_decoder,
         "listening_master": output_gain is not None, "output_gain": output_gain,
         "dit_language": lyric_text.split("\n", 2)[1], "guidance": "none",
-        "decode": "single pass over the assembled latent",
+        "decode": "single pass over the assembled latent", "keep_models_hot": residency.settle(),
     }
     return AceMusicTxt2AudResult(waveform, p.SAMPLE_RATE, seed, song, latent,
                                  [(w.start, w.end, w.overlap, w.redo) for w in windows], effective, timings,

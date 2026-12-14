@@ -589,6 +589,7 @@ class Txt2AudRequest(BaseModel):
     ace_music_loop_depth: Optional[Literal[1, 2, 3]] = None
     ace_music_decoder_half: Optional[bool] = None
     ace_music_listening_master: Optional[bool] = None
+    keep_models_hot: Optional[bool] = None
     ace_music_penalty_window: Optional[int] = Field(None, ge=0, le=100)
 
 

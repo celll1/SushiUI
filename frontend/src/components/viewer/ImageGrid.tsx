@@ -709,7 +709,7 @@ export default function ImageGrid() {
         for (const key of ["audio_duration", "ace_music_auto_duration", "ace_music_abc", "ace_music_score",
           "ace_music_bpm", "ace_music_keyscale", "ace_music_timesignature", "ace_music_language", "ace_music_sampler",
           "ace_music_steps", "ace_music_render_mode", "ace_music_redo", "ace_music_loop_depth",
-          "ace_music_decoder_half", "ace_music_listening_master", "ace_music_penalty_window", "temperature", "top_p", "top_k", "repetition_penalty"]) {
+          "ace_music_decoder_half", "ace_music_listening_master", "ace_music_penalty_window", "keep_models_hot", "temperature", "top_p", "top_k", "repetition_penalty"]) {
           if (p[key] !== undefined) txt2imgParams[key] = p[key];
         }
         txt2imgParams.audio_defaults_arch = "ace_music";

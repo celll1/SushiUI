@@ -796,6 +796,7 @@ export interface AceMusicParams {
   ace_music_decoder_half?: boolean;
   ace_music_listening_master?: boolean;
   ace_music_penalty_window?: number;
+  keep_models_hot?: boolean;
 }
 
 export interface GenerationParams extends AceMusicParams {
@@ -4234,6 +4235,7 @@ export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: Ge
     ace_music_loop_depth: params.ace_music_loop_depth,
     ace_music_decoder_half: params.ace_music_decoder_half,
     ace_music_listening_master: params.ace_music_listening_master,
+    keep_models_hot: params.keep_models_hot,
     ace_music_penalty_window: params.ace_music_penalty_window,
     loras: params.loras,
     // `=== "none" -> null` mirrors every other sender: "none" is the UI's

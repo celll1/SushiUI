@@ -2198,6 +2198,8 @@ AUDIO_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "ace_music_decoder_half": False,
         # The release listening master: -16 LUFS track gain and an oversampled soft knee.
         "ace_music_listening_master": True,
+        # Leave the language model, DiT and decoder on the GPU after a successful generation.
+        "keep_models_hot": GENERATION_DEFAULTS["keep_models_hot"],
         "ace_music_penalty_window": 50,
         # Music-stage sampling; the plan and score stages keep the release recipe.
         "temperature": 1.0,

@@ -26818,6 +26818,13 @@ components:
           description: ACE Music only. Run the audio decoder in float16 (its inverse STFT stays float32); omitted resolves
             to false.
           example: false
+        keep_models_hot:
+          type: boolean
+          nullable: true
+          description: ACE Music only on this route. Leave the language model, DiT and decoder on the GPU after a
+            successful generation so the next one skips staging them; they are offloaded when free VRAM falls below the
+            1.5 GB headroom (with a warning) or when a generation fails. Omitted resolves to false.
+          example: false
         ace_music_listening_master:
           type: boolean
           nullable: true

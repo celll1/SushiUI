@@ -1682,7 +1682,7 @@ def validate_ace_music_request(params: Dict[str, Any], supplied: Dict[str, Any],
     controls = ("ace_music_auto_duration", "ace_music_abc", "ace_music_score", "ace_music_keyscale",
                 "ace_music_timesignature", "ace_music_language", "ace_music_sampler", "ace_music_render_mode",
                 "ace_music_redo", "ace_music_loop_depth", "ace_music_decoder_half", "ace_music_listening_master",
-                "ace_music_penalty_window",
+                "ace_music_penalty_window", "keep_models_hot",
                 "temperature", "top_p", "top_k", "repetition_penalty")
     supported = {"prompt", "lyrics", "audio_duration", "seed", "ace_music_bpm", "ace_music_steps", *controls}
     ignored = {"inference_steps", "guidance_scale", "shift", "sampler_mode", "vocal_language",

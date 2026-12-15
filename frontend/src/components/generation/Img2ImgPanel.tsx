@@ -41,6 +41,8 @@ import ImageEditor from "../common/ImageEditor";
 import TIPODialog, { TIPOSettings } from "../common/TIPODialog";
 import { fixFloatingPointParams } from "@/utils/numberUtils";
 import ImageViewer from "../common/ImageViewer";
+import AudioPlayer from "../media/AudioPlayer";
+import VideoPlayer from "../media/VideoPlayer";
 import PartitionImage from "../common/PartitionImage";
 import PostEditControls from "../common/PostEditControls";
 import VideoAccelerationControls from "../common/VideoAccelerationControls";
@@ -498,6 +500,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   // Video output (produced when a video model is loaded / img2vid queue item).
   const [generatedVideo, setGeneratedVideo] = useState<string | null>(null);
   const [generatedVideoInfo, setGeneratedVideoInfo] = useState<{ num_frames?: number; fps?: number; duration?: number } | null>(null);
+  // Gallery rows of the video/audio results (null for previews stored before it was kept).
+  const [generatedVideoGalleryId, setGeneratedVideoGalleryId] = useState<number | null>(null);
+  const [generatedAudioGalleryId, setGeneratedAudioGalleryId] = useState<number | null>(null);
   // Seed the last video result actually ran with, so the video card's seed
   // control has the same "reuse the seed from the preview" button the image
   // path has (StoredVideoPreview carries it, as it does in OutpaintPanel).
@@ -994,6 +999,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         setGeneratedVideo(savedVideo.url);
         setGeneratedVideoInfo(savedVideo.info);
         setGeneratedVideoSeed(savedVideo.seed ?? null);
+        setGeneratedVideoGalleryId(savedVideo.galleryId ?? null);
       }
 
       // Load preview audio (aud2aud result). Same reasoning as the video above:
@@ -1004,6 +1010,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       if (savedAudio) {
         setGeneratedAudio(savedAudio.url);
         setGeneratedAudioInfo(savedAudio.info);
+        setGeneratedAudioGalleryId(savedAudio.galleryId ?? null);
       }
 
       const savedInputRef = localStorage.getItem(INPUT_IMAGE_STORAGE_KEY);
@@ -1457,17 +1464,18 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         url: generatedVideo,
         info: generatedVideoInfo,
         seed: generatedVideoSeed,
+        galleryId: generatedVideoGalleryId,
       });
     }
-  }, [generatedVideo, generatedVideoInfo, generatedVideoSeed, isMounted]);
+  }, [generatedVideo, generatedVideoInfo, generatedVideoSeed, generatedVideoGalleryId, isMounted]);
 
   // Save preview audio to localStorage whenever it changes. Only the URL and
   // the duration/sample-rate line are stored -- never the audio bytes.
   useEffect(() => {
     if (isMounted && generatedAudio) {
-      saveAudioPreview(PREVIEW_KEYS, { url: generatedAudio, info: generatedAudioInfo });
+      saveAudioPreview(PREVIEW_KEYS, { url: generatedAudio, info: generatedAudioInfo, galleryId: generatedAudioGalleryId });
     }
-  }, [generatedAudio, generatedAudioInfo, isMounted]);
+  }, [generatedAudio, generatedAudioInfo, generatedAudioGalleryId, isMounted]);
 
   useEffect(() => {
     if (isMounted) {
@@ -2062,7 +2070,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       return;
     }
     try {
-      await sendVideoToOutpaint(generatedVideo);
+      await sendVideoToOutpaint(generatedVideo, { galleryId: generatedVideoGalleryId });
     } catch (error) {
       console.error("[Img2Img] Failed to send video to outpaint:", error);
       alert("Failed to send the video to outpaint");
@@ -2078,7 +2086,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       return;
     }
     try {
-      await sendVideoToInpaint(generatedVideo);
+      await sendVideoToInpaint(generatedVideo, { galleryId: generatedVideoGalleryId });
     } catch (error) {
       console.error("[Img2Img] Failed to send video to inpaint:", error);
       alert("Failed to send the video to inpaint");
@@ -2103,7 +2111,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       alert("No audio to send");
       return;
     }
-    void sendAudioToOutpaint(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
+    void sendAudioToOutpaint(generatedAudio, { galleryId: generatedAudioGalleryId, lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("outpaint");
   };
 
@@ -2114,7 +2122,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       alert("No audio to send");
       return;
     }
-    void sendAudioToImg2Img(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
+    void sendAudioToImg2Img(generatedAudio, { galleryId: generatedAudioGalleryId, lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("img2img");
   };
 
@@ -2314,8 +2322,10 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       [generatedImage, setGeneratedImage, null],
       [generatedVideo, setGeneratedVideo, null],
       [generatedVideoInfo, setGeneratedVideoInfo, null],
+      [generatedVideoGalleryId, setGeneratedVideoGalleryId, null],
       [generatedAudio, setGeneratedAudio, null],
       [generatedAudioInfo, setGeneratedAudioInfo, null],
+      [generatedAudioGalleryId, setGeneratedAudioGalleryId, null],
     ]),
     currentItem,
     progressSnapshot,
@@ -2352,6 +2362,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         setGeneratedAudio(null);
         setGeneratedAudioInfo(null);
       }
+      setGeneratedVideoGalleryId(null);
+      setGeneratedAudioGalleryId(null);
     },
   });
 
@@ -2377,6 +2389,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     } else if (result.kind === "video") {
       setGeneratedVideo(result.url);
       setGeneratedVideoInfo(result.info as typeof generatedVideoInfo);
+      setGeneratedVideoGalleryId(result.galleryId ?? null);
       setGeneratedVideoSeed(result.seed ?? null);
       setGeneratedVideoParams(result.params as Img2ImgParams);
       setGeneratedVideoWarnings(result.warnings ?? []);
@@ -2385,6 +2398,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     } else if (result.kind === "audio") {
       setGeneratedAudio(result.url);
       setGeneratedAudioInfo(result.info as typeof generatedAudioInfo);
+      setGeneratedAudioGalleryId(result.galleryId ?? null);
       setGeneratedAudioParams(result.params as Img2ImgParams);
       setGeneratedAudioWarnings(result.warnings ?? []);
       setGeneratedImage(null);
@@ -6437,15 +6451,19 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               >
                 {isVideo && generatedVideo ? (
                   <div className="w-full space-y-2">
-                    <video
+                    <VideoPlayer
+                      key={generatedVideo}
+                      variant="compact"
+                      imageId={generatedVideoGalleryId}
                       src={generatedVideo}
-                      className="w-full rounded-lg"
-                      controls
-                      loop
-                      muted
                       autoPlay
-                      playsInline
-                      onError={() => {
+                      initialMuted
+                      initialLoop
+                      metadataFps={generatedVideoInfo?.fps}
+                      metadataFrames={generatedVideoInfo?.num_frames ?? null}
+                      videoClassName="max-h-[60vh] w-full object-contain"
+                      downloadUrl={generatedVideo}
+                      onPlaybackError={() => {
                         // The file is gone (outputs/ cleared, run deleted) --
                         // show an empty preview rather than a dead player.
                         console.warn("[Img2Img] Preview video failed to load, clearing:", generatedVideo);
@@ -6469,11 +6487,12 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                   </div>
                 ) : isAudio && generatedAudio ? (
                   <div className="w-full space-y-2">
-                    <audio
+                    <AudioPlayer
+                      variant="compact"
+                      imageId={generatedAudioGalleryId}
                       src={generatedAudio}
-                      className="w-full"
-                      controls
-                      onError={() => {
+                      downloadUrl={generatedAudio}
+                      onPlaybackError={() => {
                         // The file is gone (outputs/ cleared, run deleted) --
                         // show an empty preview rather than a dead player.
                         console.warn("[Img2Img] Preview audio failed to load, clearing:", generatedAudio);
@@ -6653,7 +6672,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                     Use as reference video
                   </Button>
                   <SendToStudioButton
-                    media={{ kind: "video", url: generatedVideo, duration: generatedVideoInfo?.duration, width: params.width, height: params.height }}
+                    media={{ kind: "video", url: generatedVideo, galleryId: generatedVideoGalleryId ?? undefined, duration: generatedVideoInfo?.duration, width: params.width, height: params.height }}
                     parameters={{
                       ...(generatedVideoParams || params),
                       num_frames: generatedVideoInfo?.num_frames ?? generatedVideoParams?.num_frames ?? params.num_frames,
@@ -6676,7 +6695,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                     Send to img2img
                   </Button>
                   <SendToStudioButton
-                    media={{ kind: "audio", url: generatedAudio, duration: generatedAudioInfo?.duration }}
+                    media={{ kind: "audio", url: generatedAudio, galleryId: generatedAudioGalleryId ?? undefined, duration: generatedAudioInfo?.duration }}
                     parameters={generatedAudioParams || params}
                     className="col-span-2"
                   />

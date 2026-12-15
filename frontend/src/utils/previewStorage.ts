@@ -32,6 +32,8 @@
  * is reachable (`outputs/` can be cleared, or a run deleted from the gallery).
  */
 
+import { galleryIdOf } from "./galleryLink";
+
 export interface VideoPreviewInfo {
   num_frames?: number;
   fps?: number;
@@ -56,6 +58,8 @@ export interface StoredMediaPreview<TInfo> {
   info: TInfo | null;
   /** Seed of the run, when the panel exposes a "reuse seed" button. */
   seed?: number | null;
+  /** Gallery row of the result; absent for previews stored before it was kept. */
+  galleryId?: number | null;
 }
 
 export type StoredVideoPreview = StoredMediaPreview<VideoPreviewInfo>;
@@ -114,6 +118,7 @@ function loadMediaPreview<TInfo>(
       playbackUrl: typeof parsed.playbackUrl === "string" && parsed.playbackUrl ? parsed.playbackUrl : undefined,
       info: parsed.info ?? null,
       seed: parsed.seed ?? null,
+      galleryId: galleryIdOf(parsed.galleryId),
     };
   } catch (error) {
     console.warn(`[previewStorage] Failed to read stored ${label} preview:`, error);

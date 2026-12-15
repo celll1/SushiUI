@@ -2290,7 +2290,7 @@ test('root dispatch rechecks identity, handles cancel/removal during preflight a
       '@/contexts/StartupContext':{useStartup:()=>({modelLoaded:true,modelInfo:info,archCapabilities:{},resolveModality:()=>fresh.promise.then(modelInfo=>({fresh:mode!=='stale',modelInfo}))})},
       '@/utils/generationIdentity':helper,'@/utils/generationErrors':load('utils/generationErrors.ts'),
       '@/utils/loopGenerationInheritance':load('utils/loopGenerationInheritance.ts'),'@/utils/videoChain':{},'@/utils/outpaintQueueParams':{},
-      '@/utils/partitionOverlay':load('utils/partitionOverlay.ts'),
+      '@/utils/partitionOverlay':load('utils/partitionOverlay.ts'),'@/utils/galleryLink':load('utils/galleryLink.ts'),
       '../common/MiniMaxH3ReferenceSelector':{EMPTY_MINIMAX_H3_REFERENCES:{}},'@/utils/api':{
         generateTxt2Img:async(params,options)=>{seen.push({params,options});return {image:{filename:'synthetic.png',parameters:JSON.stringify({anima_partition_actual:partitionFixture()})}};},
         isLatentOnlyResult:()=>false,getResultFilename:()=> 'synthetic.png',getImageResultFiles:()=>[],getResultSeed:()=>1,getResultAncestralSeed:()=>-1,isGenerationStalledError:()=>false,
@@ -2804,7 +2804,7 @@ test('external generations: exact attribution, per-panel selection and result ma
   assert.equal(x.externalMediaResult(completed('text', {}), null), null);
   assert.equal(x.externalMediaResult(completed('image', {latent_id: 'l', seed: 1}), null), null);
   assert.deepEqual(x.externalMediaResult(completed('image', {filename: 'a.png', seed: 3}), null),
-    {kind: 'image', url: '/outputs/a.png', info: {}, seed: 3, ancestralSeed: null, params: {seed: 3}, ephemeral: true});
+    {kind: 'image', url: '/outputs/a.png', info: {}, seed: 3, ancestralSeed: null, params: {seed: 3}, ephemeral: true, galleryId: null});
   const video = x.externalMediaResult(completed('video', {image_id: 4}), {filename: 'v.mkv', preview_filename: 'v.mp4', is_video: true,
     num_frames: '97', fps: '24', duration: '4.04', seed: 9, prompt: 'p', parameters: {steps: 8}});
   assert.deepEqual([video.kind, video.url, video.playbackUrl, video.info, video.params.steps, video.params.seed, video.ephemeral],
@@ -3576,8 +3576,8 @@ test('video receivers apply a sent range after their own reset and only once the
   }
   for (const name of ['InpaintPanel', 'OutpaintPanel']) {
     const source = panel(name);
-    assert(source.includes('sendVideoToInpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() })'), `${name} sends a playable clip`);
-    assert(source.includes('sendVideoToOutpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() })'), `${name} sends a playable clip`);
+    assert(source.includes('sendVideoToInpaint(generatedVideoPlaybackUrl || generatedVideo, { galleryId: generatedVideoGalleryId, video: resultVideoInfo() })'), `${name} sends a playable clip`);
+    assert(source.includes('sendVideoToOutpaint(generatedVideoPlaybackUrl || generatedVideo, { galleryId: generatedVideoGalleryId, video: resultVideoInfo() })'), `${name} sends a playable clip`);
   }
   const helpers = fs.readFileSync(path.join(sourceRoot, 'utils/sendHelpers.ts'), 'utf8');
   assert(/function deliverVideo[\s\S]*deliverPendingMedia\(/.test(helpers));
@@ -3778,4 +3778,184 @@ test('re-review: a video send survives an unmount mid-load and keeps its origina
   }
   const outpaint = fs.readFileSync(path.join(sourceRoot, 'components/generation/OutpaintPanel.tsx'), 'utf8');
   assert(outpaint.includes('!sameClip(queuedVideoPatch.clip, clipSignatureOf(videoFile))'), 'the patch applies to its clip after a remount too');
+});
+
+test('result feed and panel previews carry the gallery id of a generation result', () => {
+  const g = load('utils/galleryLink.ts');
+  assert.deepEqual([g.galleryIdOf(7), g.galleryIdOf('12'), g.galleryIdOf(' 3 '), g.galleryIdOf(0), g.galleryIdOf(-1), g.galleryIdOf(1.5),
+    g.galleryIdOf('1e3'), g.galleryIdOf(null), g.galleryIdOf(Number.MAX_SAFE_INTEGER + 1)], [7, 12, 3, null, null, null, null, null, null]);
+  assert.deepEqual([g.resultGalleryId({image: {id: 41}}), g.resultGalleryId({filename: 'skip.png'}), g.resultGalleryId({latent_id: 'l'}),
+    g.resultGalleryId(null)], [41, null, null, null]);
+  assert.equal(g.galleryDetailHref(41), '/gallery?image=41');
+
+  const x = load('utils/externalGenerations.ts');
+  const completed = (media_kind, result) => ({media_kind, result});
+  assert.equal(x.externalMediaResult(completed('audio', {image_id: 5}), {id: 5, filename: 's.flac', is_audio: true}).galleryId, 5);
+  assert.equal(x.externalMediaResult(completed('video', {image_id: 6}), {filename: 'v.mp4', is_video: true}).galleryId, 6,
+    'the event id stands in for a record without one');
+  assert.equal(x.externalMediaResult(completed('audio', {filename: 's.flac', image_id: 9}), null).galleryId, 9);
+  assert.equal(x.externalMediaResult(completed('image', {filename: 'a.png'}), null).galleryId, null);
+
+  const storage = new Map();
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: {
+    getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k)}});
+  try {
+    const p = load('utils/previewStorage.ts');
+    const keys = p.previewStorageKeys('txt2img_preview');
+    p.saveAudioPreview(keys, {url: '/outputs/s.flac', info: {duration: 30}, galleryId: 41});
+    assert.equal(p.loadAudioPreview(keys).galleryId, 41);
+    p.saveVideoPreview(keys, {url: '/outputs/v.mp4', info: null});
+    assert.equal(p.loadVideoPreview(keys).galleryId, null, 'a preview stored without an id loads as null');
+    storage.set(keys.video, JSON.stringify({url: '/outputs/v.mp4', info: null, galleryId: 'x'}));
+    assert.equal(p.loadVideoPreview(keys).galleryId, null);
+  } finally {
+    if (old) Object.defineProperty(globalThis, 'localStorage', old);
+    else delete globalThis.localStorage;
+  }
+
+  const processor = fs.readFileSync(path.join(sourceRoot, 'components/generation/GenerationQueueProcessor.tsx'), 'utf8');
+  const feedEntries = processor.match(/appendResult\(\{ url[\s\S]*?\}\)/g);
+  assert(feedEntries.length >= 9);
+  for (const entry of feedEntries) assert(entry.includes('galleryId'), `feed entry without its id: ${entry}`);
+  const context = fs.readFileSync(path.join(sourceRoot, 'contexts/GenerationQueueContext.tsx'), 'utf8');
+  assert(context.includes('galleryId: media.galleryId });'), 'external results fill the feed id');
+  const page = fs.readFileSync(path.join(sourceRoot, 'app/generate/page.tsx'), 'utf8');
+  assert(page.includes('galleryId: entry.galleryId'), 'the floating gallery receives the feed id');
+});
+
+test('compact players read peaks from the server for gallery rows and fall back to a browser decode, then a bare timeline', () => {
+  const p = load('components/media/peaksSource.ts', {'../../utils/api': {getAudioPeaks() { throw new Error('not fetched'); }}});
+  const limits = {maxBuckets: 8192, overviewBuckets: 2048};
+  assert.deepEqual(p.peaksSourcePlan({imageId: 4, url: '/outputs/s.flac', serverLimits: limits}), ['server', 'client', 'duration']);
+  assert.equal(p.peaksSourcePlan({imageId: 4, url: '/outputs/s.flac', serverLimits: undefined}), null, 'a gallery row waits for the limits');
+  assert.deepEqual(p.peaksSourcePlan({imageId: 4, url: '/outputs/s.flac', serverLimits: null}), ['client', 'duration']);
+  assert.deepEqual(p.peaksSourcePlan({imageId: null, url: '/outputs/s.flac', serverLimits: undefined}), ['client', 'duration']);
+  assert.deepEqual(p.peaksSourcePlan({imageId: null, url: null, serverLimits: limits}), ['duration']);
+
+  const player = fs.readFileSync(path.join(sourceRoot, 'components/media/AudioPlayer.tsx'), 'utf8');
+  assert(player.includes('url: tile ? null : src'), 'tiles never decode in the browser');
+  assert(player.includes('if (state.status === "error" && !full) {'), 'a failed source moves to the next one outside the gallery detail');
+  assert(player.includes('const attempt = failures.plan === plan ? failures.count : 0;'), 'a new source plan starts at its first source');
+});
+
+test('studio clip peaks: power-of-two buckets, a shared bounded fetcher, pooled decodes and column reduction', async () => {
+  const s = load('components/studio/studioPeaks.ts', {'../../utils/api': {getAudioPeaks() { throw new Error('inject the fetcher'); }}});
+  assert.deepEqual(s.planClipPeaks({sourceIn: 2, duration: 4, widthCss: 300, dpr: 2, maxBuckets: 8192}),
+    {start: 2, end: 6, viewStart: 2, viewEnd: 6, buckets: 1024, canvasWidth: 600});
+  assert.deepEqual(s.planClipPeaks({sourceIn: 0, duration: 6, widthCss: 300, dpr: 2, maxBuckets: 8192, mediaDuration: 3}),
+    {start: 0, end: 3, viewStart: 0, viewEnd: 6, buckets: 512, canvasWidth: 600}, 'a clip longer than its media fetches the media part only');
+  assert.equal(s.planClipPeaks({sourceIn: 2, duration: 4, widthCss: 301, dpr: 2, maxBuckets: 8192}).buckets, 1024, 'small zoom steps reuse the request');
+  assert.equal(s.planClipPeaks({sourceIn: 0, duration: 4, widthCss: 5000, dpr: 2, maxBuckets: 8192}).buckets, 8192);
+  assert.equal(s.planClipPeaks({sourceIn: 0, duration: 4, widthCss: 5000, dpr: 2, maxBuckets: 8192}).canvasWidth, s.STUDIO_WAVE_MAX_CANVAS);
+  assert.equal(s.planClipPeaks({sourceIn: 0, duration: 4, widthCss: 2, dpr: 1, maxBuckets: 8192}).buckets, s.STUDIO_PEAKS_MIN_BUCKETS);
+  assert.equal(s.planClipPeaks({sourceIn: 8, duration: 4, widthCss: 100, dpr: 1, maxBuckets: 8192, mediaDuration: 10}).end, 10);
+  assert.equal(s.planClipPeaks({sourceIn: 10, duration: 4, widthCss: 100, dpr: 1, maxBuckets: 8192, mediaDuration: 10}), null);
+  assert.equal(s.planClipPeaks({sourceIn: 0, duration: 4, widthCss: 0, dpr: 1, maxBuckets: 8192}), null);
+
+  const calls = [];
+  const fetcher = (id, query, signal) => new Promise((resolve, reject) => {
+    calls.push({id, query, signal, resolve});
+    signal.addEventListener('abort', () => reject(Object.assign(new Error('canceled'), {name: 'CanceledError'})));
+  });
+  const fetchPeaks = s.createPeaksFetchScheduler(fetcher, {maxConcurrent: 2, cacheSize: 4});
+  const q = n => ({start: n, end: n + 1, buckets: 64, channels: 'merged'});
+  const settle = () => new Promise(r => setImmediate(r));
+  const a1 = fetchPeaks(1, q(0)), a2 = fetchPeaks(1, q(0));
+  const b = fetchPeaks(1, q(1)), c = fetchPeaks(2, q(0));
+  await settle();
+  assert.equal(calls.length, 2, 'identical queries share one request; at most two run');
+  calls[0].resolve('A');
+  assert.deepEqual([await a1, await a2], ['A', 'A']);
+  await settle();
+  assert.equal(calls.length, 3, 'a finished request frees a slot for the queued one');
+  assert.equal(await fetchPeaks(1, q(0)), 'A', 'cached');
+  assert.equal(calls.length, 3);
+  calls[1].resolve('B'); calls[2].resolve('C');
+  assert.deepEqual([await b, await c], ['B', 'C']);
+
+  const held = [fetchPeaks(3, q(0)), fetchPeaks(3, q(1))];
+  await settle();
+  const queuedAbort = new AbortController();
+  const queued = fetchPeaks(3, q(2), queuedAbort.signal);
+  queuedAbort.abort();
+  await assert.rejects(queued, {name: 'AbortError'});
+  calls[3].resolve('D'); calls[4].resolve('E');
+  await Promise.all(held);
+  await settle();
+  assert.equal(calls.length, 5, 'a request aborted while queued is never sent');
+
+  const one = new AbortController(), two = new AbortController();
+  const w1 = fetchPeaks(4, q(0), one.signal), w2 = fetchPeaks(4, q(0), two.signal);
+  await settle();
+  one.abort();
+  await assert.rejects(w1, {name: 'AbortError'});
+  assert.equal(calls[5].signal.aborted, false, 'another caller still waits');
+  two.abort();
+  await assert.rejects(w2, {name: 'AbortError'});
+  assert.equal(calls[5].signal.aborted, true, 'the last caller leaving aborts the request');
+  assert.equal(calls[5].query.buckets, 64);
+
+  const disposed = [];
+  const pool = s.createKeyedPool(key => ({key}), v => disposed.push(v.key), 1);
+  const x1 = pool.acquire('x'), x2 = pool.acquire('x');
+  assert.equal(x1.value, x2.value);
+  x1.release(); x1.release(); x2.release();
+  const y = pool.acquire('y'); y.release();
+  assert.deepEqual(disposed, ['x'], 'idle values beyond the capacity are disposed, oldest first');
+  assert.equal(pool.size, 1);
+  const z = pool.acquire('z');
+  pool.clear();
+  assert.deepEqual(disposed, ['x', 'y'], 'clear disposes idle values now');
+  assert.equal(pool.size, 1);
+  z.release();
+  assert.deepEqual(disposed, ['x', 'y', 'z'], 'and held ones when their last holder releases them');
+  assert.equal(pool.size, 0);
+
+  const limiter = s.createConcurrencyLimiter(1);
+  let loads = 0;
+  const limited = s.withLoadLimit({origin: 'client', maxBuckets: Infinity, load: async () => { loads++; return {duration: 1}; },
+    peek: () => null, request: async () => null, overview: () => null, dispose() {}}, limiter);
+  assert.equal(limited.load(), limited.load());
+  await limited.load();
+  assert.equal(loads, 1);
+
+  const peaks = {kind: 'peaks', start: 0, end: 4, buckets: 4, min: [Float32Array.from([-0.1, -0.2, NaN, -0.4])], max: [Float32Array.from([0.1, 0.2, NaN, 0.4])]};
+  const overview = {kind: 'peaks', start: 0, end: 8, buckets: 2, min: [Float32Array.from([-0.9, -0.8])], max: [Float32Array.from([0.9, 0.8])]};
+  const cols = s.clipPeakColumns([peaks, overview], 1, 3, 2);
+  assert.deepEqual([...cols.min].map(v => +v.toFixed(2)), [-0.2, -0.9], 'an empty bucket falls through to the next block');
+  assert.deepEqual([...cols.max].map(v => +v.toFixed(2)), [0.2, 0.9]);
+  const samples = {kind: 'samples', start: 0, sampleRate: 4, data: [Float32Array.from([0, 0.5, -0.5, 0.25])]};
+  assert.deepEqual([...s.clipPeakColumns([samples], 0, 1, 2).min], [-0.5, -0.5]);
+  assert(Number.isNaN(s.clipPeakColumns([peaks], 5, 6, 1).min[0]));
+  const tail = s.clipPeakColumns([peaks], 0, 8, 4);
+  assert(Number.isFinite(tail.min[0]) && Number.isNaN(tail.min[2]) && Number.isNaN(tail.min[3]), 'columns past the media end stay empty');
+
+  const p = load('components/media/peaksSource.ts', {'../../utils/api': {getAudioPeaks() { throw new Error('not fetched'); }}});
+  const pcm = Float32Array.from({length: 4800}, (_, i) => Math.sin(i / 7) * (i < 2400 ? 0.5 : 0.25));
+  const decode = async () => ({numberOfChannels: 1, sampleRate: 48000, duration: 0.1, getChannelData: () => pcm});
+  const full = p.clientPeaksSource(new Blob([new Uint8Array(4)]), {decode});
+  const lean = p.clientPeaksSource(new Blob([new Uint8Array(4)]), {decode, peaksOnly: true});
+  await Promise.all([full.load(), lean.load()]);
+  const coarse = {start: 0, end: 0.1, buckets: 10, channels: 'merged'};
+  assert.deepEqual([...lean.peek(coarse).max[0]], [...full.peek(coarse).max[0]], 'peaks-only serves the same columns from the levels');
+  const fine = lean.peek({start: 0, end: 0.001, buckets: 100, channels: 'merged'});
+  assert.equal(fine.kind, 'peaks', 'no raw-sample blocks without the PCM');
+  assert(Number.isFinite(fine.max[0][0]) && fine.max[0][0] <= 0.5);
+
+  const studio = fs.readFileSync(path.join(sourceRoot, 'components/studio/StudioWorkspace.tsx'), 'utf8');
+  assert(!studio.includes('styles.waveform'), 'the CSS placeholder is gone');
+  assert(studio.includes('<StudioClipWaveform'));
+  assert(studio.includes('useEffect(() => releaseStudioDecodes, [project.id]);'), 'decodes are freed on unmount and project change');
+  const waveform = fs.readFileSync(path.join(sourceRoot, 'components/studio/StudioClipWaveform.tsx'), 'utf8');
+  assert(waveform.includes('clientPeaksSource(url, { peaksOnly: true })'));
+
+  const strip = fs.readFileSync(path.join(sourceRoot, 'components/common/FloatingGallery.tsx'), 'utf8');
+  assert(strip.includes('key={`${image.galleryId ?? ""}|${image.timestamp}|${image.url}`}'), 'tiles keep their identity when the strip shifts');
+  const grid = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  const count = needle => grid.split(needle).length - 1;
+  assert.equal(count('currentIndex >= 0 && currentIndex < filteredImages.length - 1'), count('currentIndex < filteredImages.length - 1'),
+    'next never opens the first row for a linked item outside the list');
+  assert.equal(count('currentIndex < filteredImages.length - 1'), 3);
+  assert(grid.includes('if (linkedImageId != null) router.replace("/gallery", { scroll: false });'));
 });

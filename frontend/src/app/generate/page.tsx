@@ -84,6 +84,7 @@ function GeneratePageContent() {
         timestamp: entry.timestamp,
         kind: entry.kind,
         playbackUrl: entry.playbackUrl,
+        galleryId: entry.galleryId,
         label: entry.label,
         groupId: entry.groupId,
       })),

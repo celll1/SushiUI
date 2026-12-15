@@ -1,6 +1,6 @@
 "use client";
 
-import { Pause, Play, Repeat, Square, Volume2, VolumeX } from "lucide-react";
+import { Download, Pause, Play, Repeat, Square, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Button from "@/components/common/Button";
 import Select from "@/components/common/Select";
@@ -49,6 +49,23 @@ export function VolumeControl({ transport, disabled = false, className }: Volume
   );
 }
 
+/** Saves `href` (the original file) under its own filename. */
+export function MediaDownloadLink({ href, iconOnly = false }: { href: string; iconOnly?: boolean }) {
+  const filename = href.split("/").pop()?.split(/[?#]/)[0] || undefined;
+  return (
+    <a
+      href={href}
+      download={filename}
+      title="Download"
+      aria-label="Download"
+      className="inline-flex items-center gap-1 rounded-md border border-gray-700 bg-gray-800 px-2 py-1 text-xs font-medium text-gray-200 transition-colors hover:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-violet-400"
+    >
+      <Download className="h-3 w-3" />
+      {!iconOnly && "Download"}
+    </a>
+  );
+}
+
 /** "HH:MM:SS:FF · frame N" for video, "mm:ss.mmm" for audio. */
 export function formatTransportTime(seconds: number, mediaKind: "audio" | "video", fps: number | null): string {
   if (mediaKind === "video" && fps) return `${formatTimecode(seconds, fps)} · frame ${frameAt(seconds, fps)}`;
@@ -64,6 +81,8 @@ export interface TransportBarProps {
   /** Defaults to transport.stop(selection start or 0). */
   onStop?: () => void;
   showLoop?: boolean;
+  /** Play/pause and the time readout only (the keys still stop, loop and step). */
+  minimal?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -75,6 +94,7 @@ export default function TransportBar({
   onPlaySelection,
   onStop,
   showLoop = true,
+  minimal = false,
   disabled = false,
   className,
 }: TransportBarProps) {
@@ -108,6 +128,7 @@ export default function TransportBar({
       >
         {transport.playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
       </Button>
+      {!minimal && <>
       <Button
         size="xs"
         variant="secondary"
@@ -145,11 +166,12 @@ export default function TransportBar({
         className="w-20"
       />
       <VolumeControl transport={transport} disabled={disabled} />
-      <span className="ml-auto font-mono text-[11px] tabular-nums text-gray-300">
-        {formatTransportTime(transport.currentTime, mediaKind, fps)}
+      </>}
+      <span className={cn("ml-auto font-mono tabular-nums text-gray-300", minimal ? "text-[10px]" : "text-[11px]")}>
+        {minimal ? formatTimeMs(transport.currentTime) : formatTransportTime(transport.currentTime, mediaKind, fps)}
         <span className="text-gray-500">
           {" / "}
-          {mediaKind === "video" && fps && totalFrames != null && Number.isFinite(totalFrames)
+          {!minimal && mediaKind === "video" && fps && totalFrames != null && Number.isFinite(totalFrames)
             ? `${formatTimecode(transport.duration, fps)} · ${totalFrames + 1} frames`
             : formatTimeMs(transport.duration)}
         </span>

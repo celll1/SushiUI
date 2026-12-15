@@ -129,7 +129,10 @@ const CLIENT_CACHE_SIZE = 8;
 const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 interface DecodedClip {
+  /** Empty when only the peak levels are kept. */
   channels: Float32Array[];
+  channelCount: number;
+  length: number;
   sampleRate: number;
   duration: number;
   levels: PeakLevel[];
@@ -137,6 +140,8 @@ interface DecodedClip {
 
 export interface ClientPeaksOptions {
   decode?: (bytes: ArrayBuffer) => Promise<{ numberOfChannels: number; sampleRate: number; duration: number; getChannelData(channel: number): Float32Array }>;
+  /** Drop the decoded PCM once the levels are built (about 1/16 of its size): columns narrower than one base bucket show that bucket, and no raw-sample blocks are served. */
+  peaksOnly?: boolean;
 }
 
 /** Decodes the whole clip in the browser (48 kHz) and serves views from a min/max pyramid. */
@@ -175,7 +180,14 @@ export function clientPeaksSource(input: File | Blob | string, options: ClientPe
       await yieldToBrowser();
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
     }
-    clip = { channels, sampleRate: buffer.sampleRate, duration: buffer.duration, levels: reducePeakLevels(base, LEVEL_FACTOR) };
+    clip = {
+      channels: options.peaksOnly ? [] : channels,
+      channelCount: channels.length,
+      length: channels[0]?.length ?? 0,
+      sampleRate: buffer.sampleRate,
+      duration: buffer.duration,
+      levels: reducePeakLevels(base, LEVEL_FACTOR),
+    };
     return { duration: buffer.duration, sampleRate: buffer.sampleRate, channels: channels.length };
   };
 
@@ -184,12 +196,13 @@ export function clientPeaksSource(input: File | Blob | string, options: ClientPe
 
   const compute = (request: PeakRequest): PeakBlock | null => {
     if (!clip || !(request.end > request.start) || !(request.buckets >= 1)) return null;
-    const { channels, sampleRate: sr, levels } = clip;
-    const length = channels[0]?.length ?? 0;
-    const lanes = lanesFor(request.channels, channels.length);
+    const { channels, sampleRate: sr, levels, length } = clip;
+    const pcm = channels.length > 0;
+    const lanes = lanesFor(request.channels, clip.channelCount);
     const secondsPerBucket = (request.end - request.start) / request.buckets;
     const samplesPerBucket = secondsPerBucket * sr;
-    if (samplesPerBucket < 1) {
+    const peakSpan = pcm ? samplesPerBucket : Math.max(samplesPerBucket, levels[0]?.bucket ?? BASE_BUCKET);
+    if (samplesPerBucket < 1 && pcm) {
       const i0 = Math.min(Math.max(Math.floor(request.start * sr) - 1, 0), Math.max(0, length - 1));
       const i1 = Math.min(Math.max(Math.ceil(request.end * sr) + 1, 0), Math.max(0, length - 1));
       const data = lanes.map((idx) => {
@@ -209,7 +222,7 @@ export function clientPeaksSource(input: File | Blob | string, options: ClientPe
       const s0 = (request.start + b * secondsPerBucket) * sr;
       if (s0 >= length) break;
       lanes.forEach((idx, lane) => {
-        const peak = peakForSamples(channels, levels, idx, s0, s0 + samplesPerBucket);
+        const peak = peakForSamples(channels, levels, idx, s0, s0 + peakSpan);
         if (peak) {
           min[lane][b] = peak[0];
           max[lane][b] = peak[1];
@@ -350,6 +363,31 @@ export function serverPeaksSource(imageId: number, options: ServerPeaksOptions):
       cache.clear();
     },
   };
+}
+
+export type PeaksSourceKind = "server" | "client" | "duration";
+
+export interface PeaksSourcePlanInput {
+  /** Gallery id, or null for media that is not a gallery row. */
+  imageId: number | null;
+  /** Fetchable media URL for a browser decode, or null. */
+  url: string | null;
+  /** The server bucket caps; undefined while they load, null when they could not be loaded. */
+  serverLimits: { maxBuckets: number; overviewBuckets: number } | null | undefined;
+}
+
+/**
+ * Waveform sources in fallback order: the analysis API for a gallery row, a
+ * browser decode of the file, then a bare timeline. Null while a gallery row
+ * waits for the server limits.
+ */
+export function peaksSourcePlan({ imageId, url, serverLimits }: PeaksSourcePlanInput): PeaksSourceKind[] | null {
+  if (imageId != null && serverLimits === undefined) return null;
+  const plan: PeaksSourceKind[] = [];
+  if (imageId != null && serverLimits) plan.push("server");
+  if (url) plan.push("client");
+  plan.push("duration");
+  return plan;
 }
 
 /** A timeline of `duration` seconds with no waveform lanes (a video without an audio track). */

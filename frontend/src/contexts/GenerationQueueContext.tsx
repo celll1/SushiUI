@@ -46,6 +46,8 @@ export interface GenerationResultFeedEntry {
   url: string;
   kind: "image" | "video" | "audio";
   playbackUrl?: string;
+  /** Gallery row of the result, when the server saved one. */
+  galleryId?: number | null;
   timestamp: number;
 }
 
@@ -90,6 +92,7 @@ export interface MediaGenerationResultSnapshot extends GenerationResultBase {
   kind: "image" | "video" | "audio";
   url: string;
   playbackUrl?: string;
+  galleryId?: number | null;
   info?: Record<string, number | string | undefined> | null;
   seed?: number | null;
   ancestralSeed?: number | null;
@@ -425,12 +428,12 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
       setExternalGenerations((previous) => finishExternalGeneration(previous, origin));
       const media = externalMediaResult(event, record);
       if (!media) return;
-      appendResultRef.current?.({ url: media.url, kind: media.kind, playbackUrl: media.playbackUrl });
+      appendResultRef.current?.({ url: media.url, kind: media.kind, playbackUrl: media.playbackUrl, galleryId: media.galleryId });
       if (!panel || panel === "img2txt" || queueItemBelongsToPanel(currentItemRef.current, panel)) return;
       const info = event.generation_type === "iris_depth" && typeof event.result.image_id === "number"
         ? { ...media.info, depthImageId: event.result.image_id } : media.info;
       publishCompletedResultRef.current?.({
-        panel, kind: media.kind, url: media.url, playbackUrl: media.playbackUrl, info,
+        panel, kind: media.kind, url: media.url, playbackUrl: media.playbackUrl, galleryId: media.galleryId, info,
         seed: media.seed, ancestralSeed: media.ancestralSeed, params: media.params, ephemeral: media.ephemeral,
         warnings: (event.warnings ?? []).map((warning) => warning.message).filter(Boolean),
       });

@@ -12,7 +12,8 @@
 
 import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod, seamStructureWasApplied, boundaryRelaxationWasApplied, outpaintReferenceWasApplied, outpaintReferenceCaptureCount, outpaintCommitFrontWasApplied, outpaintResamplingWasApplied, outpaintResamplingVisits, outpaintContinuityWasApplied, outpaintUnpinnedPreviewWasApplied, outpaintReconciliationWasApplied, outpaintEffectivePreserveMode } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { GALLERY_IMAGE_QUERY, galleryIdOf } from "@/utils/galleryLink";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Trash2 } from "lucide-react";
 import { irisDepthDownloadUrl, getImages, getImage, getImageByHash, deleteImage, GeneratedImage, ImageFilters } from "@/utils/api";
 import Card from "../common/Card";
@@ -153,6 +154,35 @@ export default function ImageGrid() {
         if (detailRequestRef.current === requestId) setDetailLoading(false);
       });
   }, []);
+  // `/gallery?image=<id>` (galleryDetailHref) opens that row's detail.
+  const searchParams = useSearchParams();
+  const linkedImageId = galleryIdOf(searchParams.get(GALLERY_IMAGE_QUERY));
+  useEffect(() => {
+    if (linkedImageId == null) return;
+    const requestId = ++detailRequestRef.current;
+    setDetailLoading(true);
+    setDetailError(false);
+    getImage(linkedImageId)
+      .then((full: GeneratedImage) => {
+        if (detailRequestRef.current === requestId) setSelectedImage(full);
+      })
+      .catch((error: any) => {
+        if (detailRequestRef.current !== requestId) return;
+        console.error("[ImageGrid] Failed to open linked gallery item:", error);
+        alert(error?.response?.status === 404
+          ? `Gallery item ${linkedImageId} does not exist.`
+          : `Gallery item ${linkedImageId} could not be loaded. Check the connection and try again.`);
+      })
+      .finally(() => {
+        if (detailRequestRef.current === requestId) setDetailLoading(false);
+      });
+  }, [linkedImageId]);
+  // A linked row is usually not on the loaded page, so prev/next stay off for it (currentIndex -1).
+  const closeDetail = () => {
+    setSelectedImage(null);
+    setIsDetailOpen(false);
+    if (linkedImageId != null) router.replace("/gallery", { scroll: false });
+  };
   // Client-side post-edit (brightness/saturation) for the currently selected
   // gallery image. Never sent to the backend; reset to neutral when the
   // selected image changes. Output-folder files are never modified.
@@ -427,7 +457,7 @@ export default function ImageGrid() {
         if (e.key === 'ArrowLeft' && currentIndex > 0) {
           e.preventDefault();
           openImageDetail(filteredImages[currentIndex - 1]);
-        } else if (e.key === 'ArrowRight' && currentIndex < filteredImages.length - 1) {
+        } else if (e.key === 'ArrowRight' && currentIndex >= 0 && currentIndex < filteredImages.length - 1) {
           e.preventDefault();
           openImageDetail(filteredImages[currentIndex + 1]);
         }
@@ -548,8 +578,7 @@ export default function ImageGrid() {
     try {
       await deleteImage(image.id, deleteFiles);
       setImages((prev) => prev.filter((img) => img.id !== image.id));
-      setSelectedImage(null);
-      setIsDetailOpen(false);
+      closeDetail();
     } catch (error: any) {
       const detail = error?.response?.data?.detail || error?.message || "Unknown error";
       alert(`Delete failed: ${detail}\n\nThe gallery record was not removed.`);
@@ -1360,7 +1389,7 @@ export default function ImageGrid() {
 
       const currentIndex = filteredImages.findIndex(img => img.filename === selectedImage?.filename);
 
-      if (isLeftSwipe && currentIndex < filteredImages.length - 1) {
+      if (isLeftSwipe && currentIndex >= 0 && currentIndex < filteredImages.length - 1) {
         openImageDetail(filteredImages[currentIndex + 1]);
       } else if (isRightSwipe && currentIndex > 0) {
         openImageDetail(filteredImages[currentIndex - 1]);
@@ -1376,10 +1405,7 @@ export default function ImageGrid() {
         <div className="fixed inset-0 lg:relative bg-gray-950 lg:bg-transparent z-30 lg:z-auto">
           {/* Back button - Desktop */}
           <button
-            onClick={() => {
-              setSelectedImage(null);
-              setIsDetailOpen(false);
-            }}
+            onClick={closeDetail}
             className="hidden lg:flex items-center gap-2 text-blue-400 hover:text-blue-300 mb-4"
           >
             <ArrowLeft className="h-5 w-5" />
@@ -1388,10 +1414,7 @@ export default function ImageGrid() {
 
           {/* Back button - Mobile */}
           <button
-            onClick={() => {
-              setSelectedImage(null);
-              setIsDetailOpen(false);
-            }}
+            onClick={closeDetail}
             className="fixed top-20 left-4 z-50 p-3 rounded-lg bg-gray-800 bg-opacity-90 text-white shadow-lg lg:hidden"
             aria-label="Back to gallery"
           >
@@ -2747,7 +2770,7 @@ export default function ImageGrid() {
               {/* Next Image Button - Desktop only */}
               {(() => {
                 const currentIndex = filteredImages.findIndex(img => img.filename === selectedImage.filename);
-                return currentIndex < filteredImages.length - 1 && (
+                return currentIndex >= 0 && currentIndex < filteredImages.length - 1 && (
                   <button
                     onClick={() => openImageDetail(filteredImages[currentIndex + 1])}
                     className="hidden lg:flex absolute right-4 z-10 bg-black bg-opacity-50 hover:bg-opacity-75 text-white text-3xl w-12 h-12 rounded-full items-center justify-center transition-all"

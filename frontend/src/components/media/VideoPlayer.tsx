@@ -13,7 +13,7 @@ import { captureFrameTarget, frameAt, frameSeekTime, normalizeFrameRate } from "
 import { formatFrameLabel } from "@/utils/timecode";
 import { grabVideoFrame, releaseVideoFrameGrabber } from "@/utils/videoFrameGrabber";
 import MediaPlayerScope from "./MediaPlayerScope";
-import TransportBar from "./TransportBar";
+import TransportBar, { MediaDownloadLink } from "./TransportBar";
 import WaveformTimeline from "./WaveformTimeline";
 import { type PeaksSource, durationOnlySource, serverPeaksSource, withTimelineDuration } from "./peaksSource";
 import { type SendContextStore, createSendContextStore, useSendContext } from "./sendContextStore";
@@ -46,13 +46,26 @@ export const createVideoSendContextStore = (): VideoSendContextStore => createSe
 export const useVideoSendContext = (store: VideoSendContextStore, imageId: number | null | undefined) => useSendContext(store, imageId);
 
 export interface VideoPlayerProps {
-  /** Gallery id; the audio peaks are read through it. */
-  imageId: number;
+  /** Gallery id; the audio peaks are read through it. Null for media that is not a gallery row. */
+  imageId: number | null;
   /** A file the browser can decode (the H.264 proxy of a lossless master). */
   src: string;
   poster?: string;
-  /** "full": filmstrip, audio lane and notes; "compact": picture, transport and timeline. */
-  variant?: "full" | "compact";
+  /**
+   * "full": filmstrip, audio lane and notes; "compact": picture, transport and timeline;
+   * "tile": picture, play/pause and a seek strip, for thumbnails.
+   */
+  variant?: "full" | "compact" | "tile";
+  autoPlay?: boolean;
+  /** Mute and loop state at mount (the transport controls change them afterwards). */
+  initialMuted?: boolean;
+  initialLoop?: boolean;
+  /** Replaces the picture's size classes. */
+  videoClassName?: string;
+  /** Adds a Download link for this file (e.g. the master of a proxy `src`). */
+  downloadUrl?: string;
+  /** The element could not load `src`. */
+  onPlaybackError?: () => void;
   /** The row's fps, as stored (string or number). */
   metadataFps?: unknown;
   metadataFrames?: number | null;
@@ -92,6 +105,7 @@ function writeLanes(key: string, lanes: LaneVisibility): void {
 }
 
 type AudioLaneState =
+  | { status: "absent" }
   | { status: "loading" }
   | { status: "ready"; source: PeaksSource }
   | { status: "none"; message: string }
@@ -211,6 +225,12 @@ export default function VideoPlayer({
   src,
   poster,
   variant = "full",
+  autoPlay = false,
+  initialMuted = false,
+  initialLoop = false,
+  videoClassName,
+  downloadUrl,
+  onPlaybackError,
   metadataFps,
   metadataFrames = null,
   laneStorageKey = "gallery",
@@ -220,13 +240,14 @@ export default function VideoPlayer({
   className,
 }: VideoPlayerProps) {
   const full = variant === "full";
+  const tile = variant === "tile";
   const { mediaAnalysisDefaults } = useStartup();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const metaFps = normalizeFrameRate(metadataFps);
   const measured = useMeasuredFrameRate(videoRef, metaFps == null, src);
   const fps = metaFps ?? measured.fps;
   const fpsSource: VideoPlayerSendContext["fpsSource"] = metaFps != null ? "metadata" : measured.fps != null ? "measured" : null;
-  const transport = useMediaTransport(videoRef, { fps, attachKey: src });
+  const transport = useMediaTransport(videoRef, { fps, attachKey: src, initialMuted, initialLoop });
   const [range, setRange] = useState<AudioTimeRange | null>(null);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [aspect, setAspect] = useState(16 / 9);
@@ -241,7 +262,7 @@ export default function VideoPlayer({
     setRange(null);
     setHoverTime(null);
     setPlaybackError(null);
-  }, [imageId]);
+  }, [imageId, src]);
 
   // The off-DOM decoders and thumbnails of the previous item are released on item change.
   useEffect(() => () => releaseVideoFrameGrabber(src), [src]);
@@ -250,6 +271,10 @@ export default function VideoPlayer({
   const overviewBuckets = mediaAnalysisDefaults?.defaults.buckets;
   useEffect(() => {
     if (!full) return;
+    if (imageId == null) {
+      setAudioLane({ status: "absent" });
+      return;
+    }
     if (maxBuckets == null || overviewBuckets == null) {
       setAudioLane({ status: "unavailable" });
       return;
@@ -373,23 +398,32 @@ export default function VideoPlayer({
   );
 
   return (
-    <MediaPlayerScope transport={transport} mediaKind="video" className={cn("w-full min-w-0 space-y-3", className)}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {full && laneButton("filmstrip", "Filmstrip", <Film className="h-3 w-3" />)}
-        {full && laneButton("waveform", "Audio", <AudioWaveform className="h-3 w-3" />, audioLane.status !== "ready")}
-        {renderActions && <div className="ml-auto">{renderActions(sendContext)}</div>}
-      </div>
+    <MediaPlayerScope transport={transport} mediaKind="video" className={cn("w-full min-w-0", tile ? "space-y-1" : full ? "space-y-3" : "space-y-2", className)}>
+      {(full || renderActions || (downloadUrl && !tile)) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {full && laneButton("filmstrip", "Filmstrip", <Film className="h-3 w-3" />)}
+          {full && laneButton("waveform", "Audio", <AudioWaveform className="h-3 w-3" />, audioLane.status !== "ready")}
+          {downloadUrl && <MediaDownloadLink href={downloadUrl} />}
+          {renderActions && <div className="ml-auto">{renderActions(sendContext)}</div>}
+        </div>
+      )}
 
-      <div className="relative flex justify-center overflow-hidden rounded-lg bg-black">
+      <div className={cn("relative flex justify-center overflow-hidden bg-black", tile ? "rounded" : "rounded-lg")}>
         <video
           ref={videoRef}
           src={src}
           poster={poster}
           preload="metadata"
           playsInline
+          autoPlay={autoPlay}
+          muted={initialMuted}
           controls={playbackError != null}
           tabIndex={0}
-          onClick={playbackError ? undefined : transport.toggle}
+          onClick={playbackError ? undefined : (e) => {
+            // A tile's double-click opens the viewer; its second click must not toggle back.
+            if (tile && e.detail > 1) return;
+            transport.toggle();
+          }}
           onLoadedMetadata={(e) => {
             const { videoWidth, videoHeight } = e.currentTarget;
             if (videoWidth > 0 && videoHeight > 0) setAspect(videoWidth / videoHeight);
@@ -398,13 +432,19 @@ export default function VideoPlayer({
           onError={(e) => {
             const error = e.currentTarget.error;
             setPlaybackError(error ? `code ${error.code}${error.message ? `: ${error.message}` : ""}` : "unknown error");
+            onPlaybackError?.();
           }}
-          className={cn("max-h-[60vh] w-auto max-w-full focus:outline-none focus-visible:ring-1 focus-visible:ring-violet-500", !playbackError && "cursor-pointer")}
+          className={cn(videoClassName ?? "max-h-[60vh] w-auto max-w-full", "focus:outline-none focus-visible:ring-1 focus-visible:ring-violet-500", !playbackError && "cursor-pointer")}
         />
       </div>
-      {playbackError && <p className="text-xs text-red-300">The browser could not play this file ({playbackError}).</p>}
+      {playbackError && !tile && <p className="text-xs text-red-300">The browser could not play this file ({playbackError}).</p>}
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      {tile ? (
+        <div className="flex items-center gap-1">
+          <TransportBar transport={transport} mediaKind="video" minimal className="min-w-0 flex-1" />
+          {downloadUrl && <MediaDownloadLink href={downloadUrl} iconOnly />}
+        </div>
+      ) :<div className="flex flex-wrap items-center gap-1.5">
         <Button size="xs" variant="secondary" onClick={() => transport.stepFrames(-1)} disabled={!fps || !(duration > 0)} title="Previous frame (←)">
           <ChevronLeft className="h-3 w-3" />
         </Button>
@@ -415,25 +455,28 @@ export default function VideoPlayer({
         <Button size="xs" variant="secondary" onClick={toggleFullscreen} disabled={!(duration > 0)} title="Fullscreen (Esc exits)">
           <Maximize className="h-3 w-3" />
         </Button>
-      </div>
+      </div>}
 
       {timelineSource ? (
         <WaveformTimeline
           source={timelineSource}
           transport={transport}
           mediaKind="video"
-          selectionMode="range"
+          selectionMode={tile ? "none" : "range"}
           selection={range}
           onSelectionChange={setRange}
           onSelectionClear={() => setRange(null)}
           selectionLabel="Selection"
           snapSeconds={fps ? 1 / fps : 0}
           minLength={fps ? 1 / fps : 0}
-          height={showWaveform ? 72 : 28}
+          height={showWaveform ? 72 : tile ? 10 : 28}
+          chrome={full ? "full" : "minimal"}
+          rulerHeight={tile ? 0 : undefined}
+          touchTapOnly={tile}
           channelMode="merged"
-          onHoverTimeChange={setHoverTime}
+          onHoverTimeChange={tile ? undefined : setHoverTime}
           keyHandlers={{ toggleLoop }}
-          renderLanes={({ view, width, duration: laneDuration }) => (
+          renderLanes={tile ? undefined : ({ view, width, duration: laneDuration }) => (
             <div className="relative">
               <FramePreviewTooltip
                 videoSrc={hoverPreviewTime != null ? src : null}
@@ -460,7 +503,7 @@ export default function VideoPlayer({
             </div>
           )}
         />
-      ) : (
+      ) : tile ? null : (
         <p className="text-xs text-gray-500">{playbackError ? "The timeline needs a playable file." : "Loading video…"}</p>
       )}
 

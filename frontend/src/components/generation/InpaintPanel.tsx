@@ -37,6 +37,7 @@ import ImageEditor from "../common/ImageEditor";
 import TIPODialog, { TIPOSettings } from "../common/TIPODialog";
 import FloatingGallery from "../common/FloatingGallery";
 import ImageViewer from "../common/ImageViewer";
+import VideoPlayer from "../media/VideoPlayer";
 import PartitionImage from "../common/PartitionImage";
 import PostEditControls from "../common/PostEditControls";
 import VideoAccelerationControls from "../common/VideoAccelerationControls";
@@ -800,6 +801,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // file, which those panels must decode. Falls back to generatedVideo when null.
   const [generatedVideoPlaybackUrl, setGeneratedVideoPlaybackUrl] = useState<string | null>(null);
   const [generatedVideoInfo, setGeneratedVideoInfo] = useState<{ num_frames?: number; fps?: number; duration?: number } | null>(null);
+  // Gallery row of the video result (null for previews stored before it was kept).
+  const [generatedVideoGalleryId, setGeneratedVideoGalleryId] = useState<number | null>(null);
   const [generatedVideoSeed, setGeneratedVideoSeed] = useState<number | null>(null);
   const [generatedVideoParams, setGeneratedVideoParams] = useState<InpaintParams | null>(null);
   // The run's `warnings[]`, shown under the result. The panel snaps the range to
@@ -1135,7 +1138,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
     ]
   });
   const [isGeneratingTIPO, setIsGeneratingTIPO] = useState(false);
-  const [galleryImages, setGalleryImages] = useState<Array<{ url: string; timestamp: number }>>([]);
+  const [galleryImages, setGalleryImages] = useState<Array<{ url: string; timestamp: number; galleryId?: number | null }>>([]);
   const [maxGalleryImages, setMaxGalleryImages] = useState(30);
   // Keep the open viewer independent of live-preview/final-result replacement.
   const [previewViewerImage, setPreviewViewerImage] = useState<string | null>(null);
@@ -1242,6 +1245,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         setGeneratedVideoPlaybackUrl(playbackUrlOf(savedVideo));
         setGeneratedVideoInfo(savedVideo.info);
         setGeneratedVideoSeed(savedVideo.seed ?? null);
+        setGeneratedVideoGalleryId(savedVideo.galleryId ?? null);
       }
 
       const savedInputRef = localStorage.getItem(INPUT_IMAGE_STORAGE_KEY);
@@ -1935,9 +1939,10 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         playbackUrl: generatedVideoPlaybackUrl || undefined,
         info: generatedVideoInfo,
         seed: generatedVideoSeed,
+        galleryId: generatedVideoGalleryId,
       });
     }
-  }, [generatedVideo, generatedVideoPlaybackUrl, generatedVideoInfo, generatedVideoSeed, isMounted]);
+  }, [generatedVideo, generatedVideoPlaybackUrl, generatedVideoInfo, generatedVideoSeed, generatedVideoGalleryId, isMounted]);
 
   useEffect(() => {
     if (isMounted) {
@@ -2868,7 +2873,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       return;
     }
     try {
-      await sendVideoToOutpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() });
+      await sendVideoToOutpaint(generatedVideoPlaybackUrl || generatedVideo, { galleryId: generatedVideoGalleryId, video: resultVideoInfo() });
     } catch (error) {
       console.error("[Inpaint] Failed to send video to outpaint:", error);
       alert("Failed to send the video to outpaint");
@@ -2885,7 +2890,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       return;
     }
     try {
-      await sendVideoToInpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() });
+      await sendVideoToInpaint(generatedVideoPlaybackUrl || generatedVideo, { galleryId: generatedVideoGalleryId, video: resultVideoInfo() });
     } catch (error) {
       console.error("[Inpaint] Failed to reuse video as inpaint input:", error);
       alert("Failed to send the video to inpaint");
@@ -3165,6 +3170,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       [generatedVideo, setGeneratedVideo, null],
       [generatedVideoPlaybackUrl, setGeneratedVideoPlaybackUrl, null],
       [generatedVideoInfo, setGeneratedVideoInfo, null],
+      [generatedVideoGalleryId, setGeneratedVideoGalleryId, null],
     ]),
     currentItem,
     progressSnapshot,
@@ -3184,6 +3190,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         setGeneratedVideoPlaybackUrl(null);
         setGeneratedVideoInfo(null);
         setGeneratedVideoSeed(null);
+        setGeneratedVideoGalleryId(null);
         setGeneratedVideoWarnings([]);
       }
     },
@@ -3206,6 +3213,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       setGeneratedVideoPlaybackUrl(result.playbackUrl || null);
       setGeneratedVideoInfo(result.info as typeof generatedVideoInfo);
       setGeneratedVideoSeed(result.seed ?? null);
+      setGeneratedVideoGalleryId(result.galleryId ?? null);
       setGeneratedVideoParams(result.params as InpaintParams);
       setGeneratedVideoWarnings(result.warnings ?? []);
       setGeneratedImage(null);
@@ -3218,7 +3226,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
     }
     if (result.kind === "image" && !result.ephemeral && lastGalleryRevisionRef.current !== result.revision) {
       lastGalleryRevisionRef.current = result.revision;
-      setGalleryImages(prev => [...prev, { url: result.url, timestamp: Date.now() }]);
+      setGalleryImages(prev => [...prev, { url: result.url, timestamp: Date.now(), galleryId: result.galleryId ?? null }]);
     }
   }, [completedResults.inpaint, currentItem]);
   const [showForeverMenu, setShowForeverMenu] = useState(false);
@@ -6744,15 +6752,19 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
               >
                 {isVideo && generatedVideo ? (
                   <div className="w-full space-y-2">
-                    <video
+                    <VideoPlayer
+                      key={generatedVideoPlaybackUrl || generatedVideo}
+                      variant="compact"
+                      imageId={generatedVideoGalleryId}
                       src={generatedVideoPlaybackUrl || generatedVideo}
-                      className="w-full rounded-lg"
-                      controls
-                      loop
-                      muted
                       autoPlay
-                      playsInline
-                      onError={() => {
+                      initialMuted
+                      initialLoop
+                      metadataFps={generatedVideoInfo?.fps}
+                      metadataFrames={generatedVideoInfo?.num_frames ?? null}
+                      videoClassName="max-h-[60vh] w-full object-contain"
+                      downloadUrl={generatedVideo}
+                      onPlaybackError={() => {
                         // The file is gone (outputs/ cleared, run deleted) --
                         // show an empty preview rather than a dead player.
                         console.warn("[Inpaint] Preview video failed to load, clearing:", generatedVideo);
@@ -6849,6 +6861,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                       kind: "video",
                       url: generatedVideoPlaybackUrl || generatedVideo,
                       masterUrl: generatedVideo,
+                      galleryId: generatedVideoGalleryId ?? undefined,
                       name: generatedVideo.split("/").pop() || "Generated video",
                       width: params.width,
                       height: params.height,

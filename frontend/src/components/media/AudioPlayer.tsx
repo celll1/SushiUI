@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AudioWaveform, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Button from "@/components/common/Button";
@@ -12,9 +12,9 @@ import AnalysisSummary from "./AnalysisSummary";
 import LoudnessLane from "./LoudnessLane";
 import MediaPlayerScope from "./MediaPlayerScope";
 import SpectrogramLane from "./SpectrogramLane";
-import TransportBar from "./TransportBar";
+import TransportBar, { MediaDownloadLink } from "./TransportBar";
 import WaveformTimeline, { type PeaksSourceState } from "./WaveformTimeline";
-import { type PeaksSource, serverPeaksSource } from "./peaksSource";
+import { type PeaksSource, clientPeaksSource, durationOnlySource, peaksSourcePlan, serverPeaksSource } from "./peaksSource";
 import { type SendContextStore, createSendContextStore, useSendContext } from "./sendContextStore";
 import { useAudioAnalysis } from "./useAudioAnalysis";
 import { useMediaTransport } from "./useMediaTransport";
@@ -38,16 +38,25 @@ export const createAudioSendContextStore = (): AudioSendContextStore => createSe
 export const useAudioSendContext = (store: AudioSendContextStore, imageId: number | null | undefined) => useSendContext(store, imageId);
 
 export interface AudioPlayerProps {
-  /** Gallery id; peaks, spectrogram and analysis are read through it. */
-  imageId: number;
+  /** Gallery id; peaks, spectrogram and analysis are read through it. Null for media that is not a gallery row. */
+  imageId: number | null;
   /** Playback URL of the unmodified file. */
   src: string;
-  /** "full": lanes, analysis and declared values; "compact": waveform and transport. */
-  variant?: "full" | "compact";
+  /**
+   * "full": lanes, analysis and declared values (needs `imageId`);
+   * "compact": waveform, range selection and transport;
+   * "tile": waveform and play/pause only, for thumbnails.
+   */
+  variant?: "full" | "compact" | "tile";
   /** The gallery row's parameters, for the declared values. */
   parameters?: Record<string, unknown> | null;
   /** localStorage scope for the lane toggles, one per viewer. */
   laneStorageKey?: string;
+  autoPlay?: boolean;
+  /** Adds a Download link for this file. */
+  downloadUrl?: string;
+  /** The element could not load `src`. */
+  onPlaybackError?: () => void;
   /** Selection and decoded duration, whenever either changes. */
   onSendContextChange?: (context: AudioPlayerSendContext) => void;
   /** Rendered in the header, e.g. the Send menu. */
@@ -88,19 +97,23 @@ function writeLanes(key: string, lanes: LaneVisibility): void {
   }
 }
 
-/** Gallery audio player over the P1 analysis API: waveform, lanes, analysis, declared values, selection and loop. */
+/** Audio player over the P1 analysis API: waveform, lanes, analysis, declared values, selection and loop. */
 export default function AudioPlayer({
   imageId,
   src,
   variant = "full",
   parameters = null,
   laneStorageKey = "gallery",
+  autoPlay = false,
+  downloadUrl,
+  onPlaybackError,
   onSendContextChange,
   renderActions,
   footer,
   className,
 }: AudioPlayerProps) {
   const full = variant === "full";
+  const tile = variant === "tile";
   const { mediaAnalysisDefaults } = useStartup();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const transport = useMediaTransport(audioRef, { attachKey: src });
@@ -116,20 +129,50 @@ export default function AudioPlayer({
 
   const maxBuckets = mediaAnalysisDefaults?.limits.max_buckets;
   const overviewBuckets = mediaAnalysisDefaults?.defaults.buckets;
+  const serverLimits = mediaAnalysisDefaults === undefined ? undefined
+    : maxBuckets != null && overviewBuckets != null ? { maxBuckets, overviewBuckets } : null;
+  // The gallery detail keeps the P3 contract (server peaks or an error). Tiles skip the
+  // browser decode, which holds the whole decoded clip in memory per tile.
+  const plan = useMemo(() => {
+    const kinds = peaksSourcePlan({ imageId, url: tile ? null : src, serverLimits });
+    return full ? kinds?.filter((kind) => kind === "server") ?? null : kinds;
+  }, [full, tile, imageId, src, serverLimits?.maxBuckets, serverLimits?.overviewBuckets, serverLimits === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Failed attempts count against the plan they were made for, so a new plan starts at its first source.
+  const [failures, setFailures] = useState<{ plan: typeof plan; count: number }>({ plan, count: 0 });
+  const attempt = failures.plan === plan ? failures.count : 0;
+  const planRef = useRef(plan);
+  planRef.current = plan;
+  const sourceKind = plan?.[attempt] ?? null;
+  const durationSeconds = sourceKind === "duration" ? elementDuration : 0;
+
   useEffect(() => {
-    if (maxBuckets == null || overviewBuckets == null) return;
-    const next = serverPeaksSource(imageId, { maxBuckets, overviewBuckets });
+    let next: PeaksSource | null = null;
+    if (sourceKind === "server" && imageId != null && maxBuckets != null && overviewBuckets != null) {
+      next = serverPeaksSource(imageId, { maxBuckets, overviewBuckets });
+    } else if (sourceKind === "client") {
+      next = clientPeaksSource(src);
+    } else if (sourceKind === "duration" && durationSeconds > 0) {
+      next = durationOnlySource(durationSeconds);
+    }
     setSource(next);
     return () => {
-      next.dispose();
+      next?.dispose();
       setSource(null);
     };
-  }, [imageId, maxBuckets, overviewBuckets]);
+  }, [sourceKind, imageId, src, maxBuckets, overviewBuckets, durationSeconds]);
+
+  const onTimelineState = useCallback((state: PeaksSourceState) => {
+    setSourceState(state);
+    if (state.status === "error" && !full) {
+      const current = planRef.current;
+      setFailures((prev) => ({ plan: current, count: (prev.plan === current ? prev.count : 0) + 1 }));
+    }
+  }, [full]);
 
   useEffect(() => {
     setSelection({ mode: "range", range: null, point: null });
     setElementDuration(0);
-  }, [imageId]);
+  }, [imageId, src]);
 
   const duration = sourceState.status === "ready" ? sourceState.meta.duration : elementDuration;
   const onSendContextChangeRef = useRef(onSendContextChange);
@@ -160,6 +203,7 @@ export default function AudioPlayer({
   const declared = full ? declaredAudioFields(parameters) : { fields: [], lyrics: null };
   const defaults = mediaAnalysisDefaults?.defaults;
   const limits = mediaAnalysisDefaults?.limits;
+  const nativeControls = full ? sourceState.status === "error" || !source : false;
 
   const laneToggle = (lane: keyof LaneVisibility, label: string, icon: ReactNode) => (
     <Button
@@ -173,54 +217,67 @@ export default function AudioPlayer({
     </Button>
   );
 
-  return (
-    <MediaPlayerScope transport={transport} mediaKind="audio" className={cn("w-full min-w-0 space-y-3", className)}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <div className="inline-flex overflow-hidden rounded-md border border-gray-700" role="group" aria-label="Selection type">
-          {(["range", "point"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setMode(mode)}
-              aria-pressed={selection.mode === mode}
-              className={cn(
-                "px-2 py-1 text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-violet-400",
-                selection.mode === mode ? "bg-violet-600 text-white" : "bg-gray-800 text-gray-300 hover:bg-gray-700",
-              )}
-              title={mode === "range" ? "Select a time range" : "Select a single point"}
-            >
-              {mode === "range" ? "Range" : "Point"}
-            </button>
-          ))}
-        </div>
-        {full && (
-          <>
-            {laneToggle("spectrogram", "Spectrogram", <AudioWaveform className="h-3 w-3" />)}
-            {laneToggle("loudness", "Loudness", <Activity className="h-3 w-3" />)}
-            {laneToggle("analysis", "Analysis", <BarChart3 className="h-3 w-3" />)}
-          </>
-        )}
-        {renderActions && <div className="ml-auto">{renderActions({ selection, duration })}</div>}
-      </div>
+  const waitingText = full
+    ? mediaAnalysisDefaults === null
+      ? "The media analysis defaults (GET /schema/media-analysis-defaults) could not be loaded, so the waveform and lanes are not shown."
+      : mediaAnalysisDefaults === undefined ? "Loading the media analysis defaults…" : "Loading waveform…"
+    : "Loading…";
 
-      <TransportBar transport={transport} selection={range} />
+  return (
+    <MediaPlayerScope transport={transport} mediaKind="audio" className={cn("w-full min-w-0", tile ? "space-y-1" : full ? "space-y-3" : "space-y-2", className)}>
+      {(full || renderActions || (downloadUrl && !tile)) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {full && (
+            <>
+              <div className="inline-flex overflow-hidden rounded-md border border-gray-700" role="group" aria-label="Selection type">
+                {(["range", "point"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setMode(mode)}
+                    aria-pressed={selection.mode === mode}
+                    className={cn(
+                      "px-2 py-1 text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-violet-400",
+                      selection.mode === mode ? "bg-violet-600 text-white" : "bg-gray-800 text-gray-300 hover:bg-gray-700",
+                    )}
+                    title={mode === "range" ? "Select a time range" : "Select a single point"}
+                  >
+                    {mode === "range" ? "Range" : "Point"}
+                  </button>
+                ))}
+              </div>
+              {laneToggle("spectrogram", "Spectrogram", <AudioWaveform className="h-3 w-3" />)}
+              {laneToggle("loudness", "Loudness", <Activity className="h-3 w-3" />)}
+              {laneToggle("analysis", "Analysis", <BarChart3 className="h-3 w-3" />)}
+            </>
+          )}
+          {downloadUrl && <MediaDownloadLink href={downloadUrl} />}
+          {renderActions && <div className="ml-auto">{renderActions({ selection, duration })}</div>}
+        </div>
+      )}
+
+      {!tile && <TransportBar transport={transport} selection={range} />}
 
       {source ? (
         <WaveformTimeline
           source={source}
           transport={transport}
-          selectionMode={selection.mode}
+          selectionMode={tile ? "none" : selection.mode}
           selection={selection.range}
           onSelectionChange={(next) => setSelection((prev) => ({ ...prev, range: next }))}
           onSelectionClear={() => setSelection((prev) => ({ ...prev, range: null }))}
           point={selection.point}
           onPointChange={(seconds) => setSelection((prev) => ({ ...prev, point: seconds }))}
           selectionLabel={selection.mode === "range" ? "Selection" : undefined}
-          height={full ? 128 : 64}
+          height={full ? 128 : tile ? 52 : 64}
+          chrome={full ? "full" : "minimal"}
+          rulerHeight={tile ? 0 : undefined}
+          touchTapOnly={tile}
+          channelMode={tile ? "merged" : "split"}
           fallbackDuration={sourceState.status === "error" ? elementDuration : 0}
-          onSourceStateChange={setSourceState}
+          onSourceStateChange={onTimelineState}
           keyHandlers={{ toggleLoop }}
-          renderLanes={full && defaults && limits ? ({ view, width, duration: laneDuration }) => (
+          renderLanes={full && imageId != null && defaults && limits ? ({ view, width, duration: laneDuration }) => (
             <>
               {lanes.spectrogram && sampleRate > 0 && (
                 <SpectrogramLane
@@ -238,23 +295,28 @@ export default function AudioPlayer({
           ) : undefined}
         />
       ) : (
-        <p className="text-xs text-gray-500">
-          {mediaAnalysisDefaults === null
-            ? "The media analysis defaults (GET /schema/media-analysis-defaults) could not be loaded, so the waveform and lanes are not shown."
-            : mediaAnalysisDefaults === undefined ? "Loading the media analysis defaults…" : "Loading waveform…"}
-        </p>
+        <p className="text-xs text-gray-500">{waitingText}</p>
+      )}
+
+      {tile && (
+        <div className="flex items-center gap-1">
+          <TransportBar transport={transport} minimal className="min-w-0 flex-1" />
+          {downloadUrl && <MediaDownloadLink href={downloadUrl} iconOnly />}
+        </div>
       )}
 
       <audio
         ref={audioRef}
         src={src}
         preload="metadata"
-        controls={sourceState.status === "error" || !source}
-        className={sourceState.status === "error" || !source ? "w-full" : "hidden"}
+        autoPlay={autoPlay}
+        controls={nativeControls}
+        className={nativeControls ? "w-full" : "hidden"}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setElementDuration(d);
         }}
+        onError={onPlaybackError}
       />
 
       {full && (lanes.analysis || declared.fields.length > 0 || declared.lyrics) && (

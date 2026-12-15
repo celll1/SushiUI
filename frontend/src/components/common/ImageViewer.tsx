@@ -7,6 +7,9 @@ import { PostEditState, isNeutral, applyPostEdit, buildFilterString, editedFilen
 import PostEditControls from "./PostEditControls";
 import PartitionImage from "./PartitionImage";
 import { usePostEditPreview } from "@/hooks/usePostEditPreview";
+import { hostNavigationYields } from "@/utils/mediaTransport";
+import AudioPlayer from "@/components/media/AudioPlayer";
+import VideoPlayer from "@/components/media/VideoPlayer";
 
 const VIEWER_OPEN_EVENT = "sushiui:image-viewer-open";
 let bodyLockCount = 0;
@@ -42,6 +45,9 @@ interface ImageViewerProps {
   kind?: "image" | "video" | "audio";
   // Video-only poster frame; ignored for "image"/"audio".
   posterUrl?: string;
+  // Gallery row of a video/audio item; the audio waveform is read through it
+  // (otherwise the file is decoded in the browser).
+  galleryId?: number | null;
   onClose: () => void;
   onNavigate?: (direction: 'prev' | 'next') => void;
   hasPrev?: boolean;
@@ -69,7 +75,7 @@ const isTextEntry = (target: EventTarget | null) =>
   target instanceof HTMLTextAreaElement ||
   (target instanceof HTMLInputElement && target.type !== "range");
 
-export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "image", posterUrl, onClose, onNavigate, hasPrev, hasNext, postEdit, onPostEditChange, showDownload = true }: ImageViewerProps) {
+export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "image", posterUrl, galleryId = null, onClose, onNavigate, hasPrev, hasNext, postEdit, onPostEditChange, showDownload = true }: ImageViewerProps) {
   // Post-edit strip is collapsed by default so it never obscures the image;
   // this is purely internal UI state (not one of the optional postEdit props).
   const [postEditExpanded, setPostEditExpanded] = useState(false);
@@ -212,7 +218,7 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         onClose();
-      } else if (isTextEntry(e.target)) {
+      } else if (isTextEntry(e.target) || hostNavigationYields(e)) {
         return;
       } else if (e.key === "ArrowLeft" && hasPrev && onNavigate) {
         e.preventDefault();
@@ -274,28 +280,38 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
           </button>
         )}
 
-        {kind === "video" ? (
-          <video
-            data-image-viewer-interactive="true"
-            src={imageUrl}
-            poster={posterUrl}
-            className="max-w-full max-h-full object-contain"
-            controls
-            autoPlay
-            playsInline
-            onClick={(e) => e.stopPropagation()}
-            onError={() => setMediaFailed(true)}
-          />
-        ) : kind === "audio" ? (
-          <audio
-            data-image-viewer-interactive="true"
-            src={imageUrl}
-            className="w-[80vw] max-w-xl"
-            controls
-            autoPlay
-            onClick={(e) => e.stopPropagation()}
-            onError={() => setMediaFailed(true)}
-          />
+        {kind === "video" || kind === "audio" ? (
+          !mediaFailed && (
+            <div
+              data-image-viewer-interactive="true"
+              className={`max-h-full overflow-y-auto rounded-lg bg-gray-900/90 p-3 ${kind === "video" ? "w-full max-w-5xl" : "w-[min(92vw,48rem)]"}`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {kind === "video" ? (
+                <VideoPlayer
+                  key={imageUrl}
+                  variant="compact"
+                  imageId={galleryId}
+                  src={imageUrl}
+                  poster={posterUrl}
+                  autoPlay
+                  videoClassName="max-h-[70vh] w-auto max-w-full"
+                  downloadUrl={imageUrl}
+                  onPlaybackError={() => setMediaFailed(true)}
+                />
+              ) : (
+                <AudioPlayer
+                  key={imageUrl}
+                  variant="compact"
+                  imageId={galleryId}
+                  src={imageUrl}
+                  autoPlay
+                  downloadUrl={imageUrl}
+                  onPlaybackError={() => setMediaFailed(true)}
+                />
+              )}
+            </div>
+          )
         ) : (
           <PartitionImage
             partition={partition}

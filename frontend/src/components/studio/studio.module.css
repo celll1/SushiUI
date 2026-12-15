@@ -10,6 +10,7 @@
   --purple-2: #9b7bff;
   --cyan: #35c9ed;
   --green: #41c98b;
+  --waveform: #5ee0a2;
   flex: 1;
   min-width: 0;
   height: 100vh;
@@ -286,7 +287,7 @@
 .generationBadge { position: absolute; z-index: 2; bottom: 4px; padding: 2px; border-radius: 3px; background: rgba(5, 8, 12, .72); box-sizing: content-box; }
 .linkBadge { right: 4px; color: var(--cyan); }
 .generationBadge { left: 5px; color: #c5b6ff; }
-.waveform { position: absolute; left: 5px; right: 5px; bottom: 7px; height: 16px; opacity: .7; background: repeating-linear-gradient(90deg, #5ee0a2 0 1px, transparent 1px 4px); clip-path: polygon(0 45%, 4% 25%, 8% 70%, 12% 35%, 16% 58%, 20% 20%, 24% 75%, 28% 42%, 32% 60%, 36% 30%, 40% 68%, 44% 35%, 48% 55%, 52% 20%, 56% 72%, 60% 40%, 64% 60%, 68% 30%, 72% 72%, 76% 38%, 80% 61%, 84% 28%, 88% 70%, 92% 42%, 96% 58%, 100% 45%, 100% 55%, 0 55%); }
+.clipWaveform { position: absolute; left: 5px; bottom: 7px; width: calc(100% - 10px); height: 16px; opacity: .75; pointer-events: none; }
 .playhead { position: absolute; z-index: 7; top: 0; bottom: 0; width: 1px; pointer-events: none; background: #ff5c5c; box-shadow: 0 0 7px rgba(255, 75, 75, .45); }
 .playhead span { position: absolute; top: 0; left: -5px; width: 11px; height: 9px; background: #ff5c5c; clip-path: polygon(0 0, 100% 0, 50% 100%); }
 

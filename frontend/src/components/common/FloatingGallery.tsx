@@ -1,8 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Image as ImageIcon } from "lucide-react";
+import Link from "next/link";
+import { ExternalLink, Image as ImageIcon } from "lucide-react";
 import ImageViewer from "./ImageViewer";
+import AudioPlayer from "@/components/media/AudioPlayer";
+import VideoPlayer from "@/components/media/VideoPlayer";
+import { galleryDetailHref } from "@/utils/galleryLink";
 import { isVideoUrl, isAudioUrl, posterUrlForVideo } from "@/utils/previewStorage";
 
 /** One entry in the shared top-right recent-results strip. */
@@ -19,6 +23,8 @@ export interface GalleryEntry {
   // video_lossless FFV1-in-mkv master no browser can decode, and this is its
   // H.264 mp4 proxy). Falls back to `url` when absent.
   playbackUrl?: string;
+  // Gallery row of the result, when the server saved one.
+  galleryId?: number | null;
 }
 
 interface FloatingGalleryProps {
@@ -104,38 +110,51 @@ export default function FloatingGallery({ images, maxImages }: FloatingGalleryPr
           {displayImages.map((image, index) => {
             const kind = kindOf(image);
             const playbackUrl = playbackUrlOf(image);
+            const galleryId = image.galleryId ?? null;
             return (
               <div
                 title={image.label ? `${image.label} · ${image.groupId?.slice(0, 8) || ""}` : undefined}
-                key={`${image.timestamp}-${index}`}
-                className="flex-shrink-0 hover:opacity-80 transition-opacity cursor-pointer"
-                onDoubleClick={() => setViewerImageIndex(index)}
+                key={`${image.galleryId ?? ""}|${image.timestamp}|${image.url}`}
+                className="group relative flex-shrink-0 cursor-pointer"
+                onDoubleClick={(e) => {
+                  e.currentTarget.querySelectorAll("video, audio").forEach((media) => (media as HTMLMediaElement).pause());
+                  setViewerImageIndex(index);
+                }}
               >
                 {kind === "video" ? (
-                  // Static tile: `poster` points at the poster PNG the backend
-                  // writes next to every clip (keyed off the master `url`, not
-                  // the playback proxy), so a thumbnail shows without fetching
-                  // video data (a missing poster degrades to the browser's own
-                  // first-frame handling). `src` is the playback URL, since a
-                  // video_lossless master (FFV1-in-mkv) is not browser-playable.
-                  // Deliberately not autoplaying -- this strip can hold dozens
-                  // of results.
-                  <video
-                    src={playbackUrl}
-                    poster={posterUrlForVideo(image.url)}
-                    className="h-24 w-auto object-contain rounded border border-gray-700"
-                    preload="metadata"
-                    muted
-                    playsInline
-                  />
+                  // `poster` is the PNG the backend writes next to every clip
+                  // (keyed off the master `url`); `src` is the playable proxy.
+                  // No autoplay: this strip can hold dozens of results.
+                  <div className="w-44 rounded border border-gray-700 bg-gray-900 p-1">
+                    <VideoPlayer
+                      variant="tile"
+                      imageId={galleryId}
+                      src={playbackUrl}
+                      poster={posterUrlForVideo(image.url)}
+                      videoClassName="h-11 w-full object-contain"
+                    />
+                  </div>
                 ) : kind === "audio" ? (
-                  <audio src={playbackUrl} controls className="h-24 w-56 rounded border border-gray-700" />
+                  <div className="w-56 rounded border border-gray-700 bg-gray-900 p-1">
+                    <AudioPlayer variant="tile" imageId={galleryId} src={playbackUrl} downloadUrl={image.url} />
+                  </div>
                 ) : (
                   <img
                     src={image.url}
                     alt={`Generated ${index + 1}`}
-                    className="h-24 w-auto object-contain rounded border border-gray-700"
+                    className="h-24 w-auto object-contain rounded border border-gray-700 transition-opacity hover:opacity-80"
                   />
+                )}
+                {galleryId != null && (
+                  <Link
+                    href={galleryDetailHref(galleryId)}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    className="absolute right-1 top-1 z-30 rounded bg-black/70 p-1 text-gray-200 opacity-80 hover:bg-black/90 hover:text-white focus:opacity-100 group-hover:opacity-100"
+                    title="Open in gallery"
+                    aria-label="Open in gallery"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                  </Link>
                 )}
                 {image.label && <p className="mt-1 max-w-32 truncate text-center text-xs text-sky-200">{image.label}</p>}
               </div>
@@ -153,6 +172,7 @@ export default function FloatingGallery({ images, maxImages }: FloatingGalleryPr
               ? posterUrlForVideo(displayImages[viewerImageIndex].url)
               : undefined
           }
+          galleryId={displayImages[viewerImageIndex].galleryId ?? null}
           onClose={() => setViewerImageIndex(null)}
           onNavigate={handleNavigate}
           hasPrev={viewerImageIndex > 0}

@@ -113,10 +113,17 @@ export interface WaveformTimelineProps {
   /** Extra lanes drawn for the same view (spectrogram, loudness). */
   renderLanes?: (context: WaveformLaneContext) => ReactNode;
   belowScrollbar?: ReactNode;
+  /** "minimal": lanes only (no zoom toolbar, readouts, inputs or help); the scrollbar shows while zoomed in. */
+  chrome?: "full" | "minimal";
+  /** Time ruler height in CSS px; below 12 no tick labels are drawn. */
+  rulerHeight?: number;
+  /** Touch input only seeks on a tap and leaves drags to the page (thumbnails in a scrolling strip). */
+  touchTapOnly?: boolean;
   className?: string;
 }
 
-const RULER_HEIGHT = 20;
+const DEFAULT_RULER = 20;
+const RULER_LABEL_MIN_HEIGHT = 12;
 const DRAG_THRESHOLD_PX = 3;
 const MIN_LABEL_SPACING_PX = 84;
 const FALLBACK_NUDGE_SECONDS = 0.01;
@@ -141,6 +148,7 @@ interface DrawInput {
   width: number;
   deviceWidth: number;
   dpr: number;
+  ruler: number;
   lanesHeight: number;
   totalHeight: number;
   view: AudioTimeView;
@@ -154,13 +162,13 @@ interface DrawInput {
 }
 
 function drawTimeline(input: DrawInput): void {
-  const { ctx, width, deviceWidth, dpr, lanesHeight, totalHeight, view, blocks, range, point, cursor, regions, selectionLabel, formatLabel } = input;
+  const { ctx, width, deviceWidth, dpr, ruler, lanesHeight, totalHeight, view, blocks, range, point, cursor, regions, selectionLabel, formatLabel } = input;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, totalHeight);
   ctx.fillStyle = "#1f2937";
-  ctx.fillRect(0, 0, width, RULER_HEIGHT);
+  ctx.fillRect(0, 0, width, ruler);
   ctx.fillStyle = "#111827";
-  ctx.fillRect(0, RULER_HEIGHT, width, lanesHeight);
+  ctx.fillRect(0, ruler, width, lanesHeight);
   if (view.span <= 0) return;
 
   const pxPerSec = width / view.span;
@@ -173,7 +181,7 @@ function drawTimeline(input: DrawInput): void {
   for (const region of visibleRegions) {
     const x0 = Math.max(0, xOf(region.start));
     ctx.fillStyle = REGION_STYLE[region.kind].fill;
-    ctx.fillRect(x0, RULER_HEIGHT, Math.min(width, xOf(region.end)) - x0, lanesHeight);
+    ctx.fillRect(x0, ruler, Math.min(width, xOf(region.end)) - x0, lanesHeight);
   }
 
   const { major, minor } = chooseTickSpacing(pxPerSec, MIN_LABEL_SPACING_PX);
@@ -183,13 +191,18 @@ function drawTimeline(input: DrawInput): void {
     const t = k * minor;
     const x = Math.round(xOf(t)) + 0.5;
     const isMajor = Math.abs(t / major - Math.round(t / major)) < 1e-6;
-    ctx.fillStyle = isMajor ? "#9ca3af" : "#4b5563";
-    ctx.fillRect(x - 0.5, isMajor ? RULER_HEIGHT - 8 : RULER_HEIGHT - 4, 1, isMajor ? 8 : 4);
+    const labelled = ruler >= RULER_LABEL_MIN_HEIGHT;
+    if (labelled) {
+      ctx.fillStyle = isMajor ? "#9ca3af" : "#4b5563";
+      ctx.fillRect(x - 0.5, isMajor ? ruler - 8 : ruler - 4, 1, isMajor ? 8 : 4);
+    }
     if (isMajor) {
       ctx.fillStyle = "rgba(255,255,255,0.05)";
-      ctx.fillRect(x - 0.5, RULER_HEIGHT, 1, lanesHeight);
-      ctx.fillStyle = "#9ca3af";
-      ctx.fillText(formatLabel(t), x + 3, 11);
+      ctx.fillRect(x - 0.5, ruler, 1, lanesHeight);
+      if (labelled) {
+        ctx.fillStyle = "#9ca3af";
+        ctx.fillText(formatLabel(t), x + 3, 11);
+      }
     }
   }
 
@@ -198,9 +211,9 @@ function drawTimeline(input: DrawInput): void {
     const x1 = Math.min(width, xOf(range.end));
     if (x1 > x0) {
       ctx.fillStyle = "rgba(139,92,246,0.22)";
-      ctx.fillRect(x0, RULER_HEIGHT, x1 - x0, lanesHeight);
+      ctx.fillRect(x0, ruler, x1 - x0, lanesHeight);
       ctx.fillStyle = "rgba(139,92,246,0.55)";
-      ctx.fillRect(x0, 0, x1 - x0, 3);
+      ctx.fillRect(x0, 0, x1 - x0, Math.min(3, ruler));
     }
   }
 
@@ -211,7 +224,7 @@ function drawTimeline(input: DrawInput): void {
   const columnBlocks = blocks.filter((b): b is Extract<PeakBlock, { kind: "peaks" }> => b.kind === "peaks" && blockLanes(b) === laneCount);
 
   for (let lane = 0; lane < laneCount; lane++) {
-    const top = RULER_HEIGHT + lane * laneHeight;
+    const top = ruler + lane * laneHeight;
     const mid = top + laneHeight / 2;
     const amp = (laneHeight / 2) * 0.92;
     ctx.fillStyle = "rgba(255,255,255,0.08)";
@@ -263,11 +276,11 @@ function drawTimeline(input: DrawInput): void {
     ctx.fillStyle = "#a78bfa";
     for (const t of [range.start, range.end]) {
       const x = xOf(t);
-      if (x >= -1 && x <= width + 1) ctx.fillRect(x - 0.5, RULER_HEIGHT, 1, lanesHeight);
+      if (x >= -1 && x <= width + 1) ctx.fillRect(x - 0.5, ruler, 1, lanesHeight);
     }
     if (selectionLabel) {
       ctx.fillStyle = "#ddd6fe";
-      ctx.fillText(selectionLabel, Math.max(0, xOf(range.start)) + 6, RULER_HEIGHT + 12);
+      ctx.fillText(selectionLabel, Math.max(0, xOf(range.start)) + 6, ruler + 12);
     }
   }
   for (const region of visibleRegions) {
@@ -279,7 +292,7 @@ function drawTimeline(input: DrawInput): void {
     const x = xOf(point);
     if (x >= -1 && x <= width + 1) {
       ctx.fillStyle = "#a78bfa";
-      ctx.fillRect(x - 0.5, RULER_HEIGHT, 1, lanesHeight);
+      ctx.fillRect(x - 0.5, ruler, 1, lanesHeight);
     }
   }
   if (cursor != null) {
@@ -326,8 +339,13 @@ export default function WaveformTimeline({
   toolbarStart,
   renderLanes,
   belowScrollbar,
+  chrome = "full",
+  rulerHeight = DEFAULT_RULER,
+  touchTapOnly = false,
   className,
 }: WaveformTimelineProps) {
+  const minimal = chrome === "minimal";
+  const ruler = Math.max(0, rulerHeight);
   const canvasId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -421,7 +439,7 @@ export default function WaveformTimeline({
   // Content key so callers may pass a fresh regions array each render.
   const regionsKey = JSON.stringify(regions ?? []);
   const lanesHeight = height;
-  const totalHeight = height + RULER_HEIGHT;
+  const totalHeight = height + ruler;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -459,10 +477,10 @@ export default function WaveformTimeline({
     }
 
     drawTimeline({
-      ctx, width, deviceWidth, dpr, lanesHeight, totalHeight, view, blocks,
+      ctx, width, deviceWidth, dpr, ruler, lanesHeight, totalHeight, view, blocks,
       range: shownRange, point: shownPoint, cursor, regions: regions ?? [], selectionLabel, formatLabel: formatTime,
     });
-  }, [source, ready, blockVersion, view, width, lanesHeight, totalHeight, regionsKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel, formatTime]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [source, ready, blockVersion, view, width, ruler, lanesHeight, totalHeight, regionsKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel, formatTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- playhead -----------------------------------------------------------
   const dragRef = useRef<WaveformDrag | null>(null);
@@ -551,12 +569,17 @@ export default function WaveformTimeline({
     window.addEventListener("pointercancel", windowUp);
   };
 
+  const tapRef = useRef<{ id: number; x: number } | null>(null);
   const onLanesPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !ready) return;
+    if (touchTapOnly && e.pointerType !== "mouse") {
+      tapRef.current = { id: e.pointerId, x: e.clientX };
+      return;
+    }
     e.preventDefault();
     containerRef.current?.focus();
     const rect = containerRef.current?.getBoundingClientRect();
-    const inRuler = rect ? e.clientY - rect.top < RULER_HEIGHT : false;
+    const inRuler = rect ? e.clientY - rect.top < ruler : false;
     let kind: WaveformDragKind = "cursor";
     if (editable && !inRuler) {
       if (selectionMode === "point") kind = "point";
@@ -767,7 +790,7 @@ export default function WaveformTimeline({
           editable ? "cursor-ew-resize" : "pointer-events-none",
           !visible && "hidden",
         )}
-        style={{ left: x, top: RULER_HEIGHT, bottom: 0 }}
+        style={{ left: x, top: ruler, bottom: 0 }}
       >
         <div className="mx-auto h-full w-0.5 bg-violet-300/70 group-hover:bg-violet-200 group-focus:bg-white" />
         <div className="absolute left-0 top-0 h-3 w-3 rounded-sm bg-violet-400 group-focus:ring-2 group-focus:ring-white" />
@@ -788,8 +811,8 @@ export default function WaveformTimeline({
       : null;
 
   return (
-    <div className={cn("space-y-2", className)} {...rootKeyProps}>
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className={cn(minimal ? "space-y-1" : "space-y-2", className)} {...rootKeyProps}>
+      {!minimal && <div className="flex flex-wrap items-center gap-1.5">
         {toolbarStart}
         {toolbarStart && <span className="mx-1 h-4 w-px bg-gray-700" />}
         <Button size="xs" variant="secondary" onClick={() => zoomBy(2)} disabled={!ready} title="Zoom out">
@@ -821,15 +844,26 @@ export default function WaveformTimeline({
             </select>
           </label>
         )}
-      </div>
+      </div>}
 
       <div
         ref={containerRef}
         tabIndex={0}
         aria-label={mediaKind === "video" ? "Video timeline" : "Audio waveform"}
-        className="relative touch-none select-none overflow-hidden rounded border border-gray-700 focus:outline-none focus-visible:ring-1 focus-visible:ring-violet-500"
+        className={cn(
+          "relative select-none overflow-hidden rounded border border-gray-700 focus:outline-none focus-visible:ring-1 focus-visible:ring-violet-500",
+          touchTapOnly ? "touch-manipulation" : "touch-none",
+        )}
         style={{ height: totalHeight }}
         onPointerDown={onLanesPointerDown}
+        onPointerUp={(e) => {
+          const tap = tapRef.current;
+          tapRef.current = null;
+          if (tap && tap.id === e.pointerId && Math.abs(e.clientX - tap.x) < DRAG_THRESHOLD_PX) seekTo(timeAtClientX(e.clientX));
+        }}
+        onPointerCancel={() => {
+          tapRef.current = null;
+        }}
         onPointerMove={(e) => {
           if (!dragRef.current && ready) setHoverTime(timeAtClientX(e.clientX));
         }}
@@ -859,7 +893,7 @@ export default function WaveformTimeline({
 
       {renderLanes && width > 0 && view.span > 0 && renderLanes({ view, width, duration })}
 
-      <div
+      {(!minimal || scrollable) && <div
         ref={scrollTrackRef}
         role="scrollbar"
         aria-controls={canvasId}
@@ -878,10 +912,11 @@ export default function WaveformTimeline({
           onPointerUp={onThumbPointerUp}
           onPointerCancel={onThumbPointerUp}
         />
-      </div>
+      </div>}
 
       {belowScrollbar}
 
+      {!minimal && <>
       <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-gray-400">
         <span>Duration {formatTime(duration)}</span>
         {cursor != null && <span>Cursor {formatTime(cursor)}</span>}
@@ -987,6 +1022,7 @@ export default function WaveformTimeline({
           {fps ? " I and O mark the first and last frame of the selection at the frame on screen." : ""}
         </p>
       )}
+      </>}
     </div>
   );
 }

@@ -129,6 +129,7 @@ import {
   STUDIO_PROJECT_VERSION,
   type StudioRecentProject,
 } from "./studioProjectFile";
+import StudioClipWaveform, { releaseStudioDecodes } from "./StudioClipWaveform";
 import styles from "./studio.module.css";
 
 interface StudioFormState {
@@ -559,6 +560,7 @@ interface ClipDragPreview {
 export default function StudioWorkspace() {
   const { registerOwnRequestId } = useGenerationQueue();
   const [project, setProject] = useState<StudioProject>(() => createStudioProject());
+  useEffect(() => releaseStudioDecodes, [project.id]);
   const [restored, setRestored] = useState(false);
   const [undoStack, setUndoStack] = useState<StudioHistoryEntry[]>([]);
   const [redoStack, setRedoStack] = useState<StudioHistoryEntry[]>([]);
@@ -3663,7 +3665,15 @@ export default function StudioWorkspace() {
                             ><ImagePlus size={10} /></span>
                             {clip.linkGroupId && <Link2 size={11} className={styles.linkBadge} />}
                             {clip.generated && <Sparkles size={11} className={styles.generationBadge} />}
-                            {asset?.kind === "audio" && <span className={styles.waveform} />}
+                            {asset?.kind === "audio" && !asset.missing && (
+                              <StudioClipWaveform
+                                galleryId={asset.galleryId}
+                                url={asset.url}
+                                sourceIn={clip.sourceIn}
+                                duration={clip.duration}
+                                widthCss={Math.max(18, clip.duration * zoom) - 10}
+                              />
+                            )}
                             <button className={styles.trimEnd} onPointerDown={(event) => beginTrim(event, clip, "end")} aria-label={`Trim end of ${clip.name}`} title={asset?.kind === "image" && clip.presentation === "frame" ? "Ctrl/Cmd + drag to extend still" : `Trim end of ${clip.name}`} />
                             {hoveredClipId === clip.id && asset?.kind === "image" && (
                               <span className={styles.stillPopover} role="tooltip">

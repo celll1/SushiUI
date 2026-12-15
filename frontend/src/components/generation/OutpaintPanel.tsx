@@ -62,6 +62,8 @@ import MossImageCacheControls from "../common/MossImageCacheControls";
 import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import ImageViewer from "../common/ImageViewer";
+import AudioPlayer from "../media/AudioPlayer";
+import VideoPlayer from "../media/VideoPlayer";
 import PartitionImage from "../common/PartitionImage";
 import PostEditControls from "../common/PostEditControls";
 import VideoAccelerationControls from "../common/VideoAccelerationControls";
@@ -677,6 +679,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   const [generatedVideoPlaybackUrl, setGeneratedVideoPlaybackUrl] = useState<string | null>(null);
   const [generatedVideoInfo, setGeneratedVideoInfo] = useState<{ num_frames?: number; fps?: number; duration?: number } | null>(null);
   const [generatedVideoSeed, setGeneratedVideoSeed] = useState<number | null>(null);
+  // Gallery rows of the video/audio results (null for previews stored before it was kept).
+  const [generatedVideoGalleryId, setGeneratedVideoGalleryId] = useState<number | null>(null);
+  const [generatedAudioGalleryId, setGeneratedAudioGalleryId] = useState<number | null>(null);
   const [generatedVideoParams, setGeneratedVideoParams] = useState<OutpaintPanelParams | null>(null);
   // The run's `warnings[]`, shown under the result (mirrors InpaintPanel's
   // generatedVideoWarnings). This is where a boundary-conditioned
@@ -828,6 +833,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         setGeneratedVideoPlaybackUrl(playbackUrlOf(savedVideo));
         setGeneratedVideoInfo(savedVideo.info);
         setGeneratedVideoSeed(savedVideo.seed ?? null);
+        setGeneratedVideoGalleryId(savedVideo.galleryId ?? null);
       }
 
       // Preview audio (outpaint_aud result). Same reasoning as the video above:
@@ -839,6 +845,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         setGeneratedAudio(savedAudio.url);
         setGeneratedAudioInfo(savedAudio.info);
         setGeneratedAudioSeed(savedAudio.seed ?? null);
+        setGeneratedAudioGalleryId(savedAudio.galleryId ?? null);
       }
 
       const savedInputRef = localStorage.getItem(INPUT_IMAGE_STORAGE_KEY);
@@ -1207,9 +1214,10 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         playbackUrl: generatedVideoPlaybackUrl || undefined,
         info: generatedVideoInfo,
         seed: generatedVideoSeed,
+        galleryId: generatedVideoGalleryId,
       });
     }
-  }, [generatedVideo, generatedVideoPlaybackUrl, generatedVideoInfo, generatedVideoSeed, isMounted]);
+  }, [generatedVideo, generatedVideoPlaybackUrl, generatedVideoInfo, generatedVideoSeed, generatedVideoGalleryId, isMounted]);
 
   // Save preview audio to localStorage whenever it changes. Only the URL, the
   // duration/sample-rate line and the seed are stored -- never the audio bytes.
@@ -1219,9 +1227,10 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         url: generatedAudio,
         info: generatedAudioInfo,
         seed: generatedAudioSeed,
+        galleryId: generatedAudioGalleryId,
       });
     }
-  }, [generatedAudio, generatedAudioInfo, generatedAudioSeed, isMounted]);
+  }, [generatedAudio, generatedAudioInfo, generatedAudioSeed, generatedAudioGalleryId, isMounted]);
 
   // Apply backend-fetched defaults when they arrive (only if no localStorage value exists).
   // Merges the image (outpaint), video (outpaint_vid), AND audio
@@ -2034,7 +2043,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       return;
     }
     try {
-      await sendVideoToOutpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() });
+      await sendVideoToOutpaint(generatedVideoPlaybackUrl || generatedVideo, { galleryId: generatedVideoGalleryId, video: resultVideoInfo() });
     } catch (error) {
       console.error("[Outpaint] Failed to reuse video as outpaint input:", error);
       alert("Failed to send the video to outpaint");
@@ -2050,7 +2059,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       return;
     }
     try {
-      await sendVideoToInpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() });
+      await sendVideoToInpaint(generatedVideoPlaybackUrl || generatedVideo, { galleryId: generatedVideoGalleryId, video: resultVideoInfo() });
     } catch (error) {
       console.error("[Outpaint] Failed to send video to inpaint:", error);
       alert("Failed to send the video to inpaint");
@@ -2077,7 +2086,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       alert("No audio to send");
       return;
     }
-    void sendAudioToOutpaint(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
+    void sendAudioToOutpaint(generatedAudio, { galleryId: generatedAudioGalleryId, lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("outpaint");
   };
 
@@ -2087,7 +2096,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       alert("No audio to send");
       return;
     }
-    void sendAudioToImg2Img(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
+    void sendAudioToImg2Img(generatedAudio, { galleryId: generatedAudioGalleryId, lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("img2img");
   };
 
@@ -2100,10 +2109,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     setGeneratedVideoPlaybackUrl(null);
     setGeneratedVideoInfo(null);
     setGeneratedVideoSeed(null);
+    setGeneratedVideoGalleryId(null);
     setGeneratedVideoWarnings([]);
     setGeneratedAudio(null);
     setGeneratedAudioInfo(null);
     setGeneratedAudioSeed(null);
+    setGeneratedAudioGalleryId(null);
     setGeneratedAudioWarnings([]);
   };
 
@@ -2119,10 +2130,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       [generatedVideoPlaybackUrl, setGeneratedVideoPlaybackUrl, null],
       [generatedVideoInfo, setGeneratedVideoInfo, null],
       [generatedVideoSeed, setGeneratedVideoSeed, null],
+      [generatedVideoGalleryId, setGeneratedVideoGalleryId, null],
       [generatedVideoWarnings, setGeneratedVideoWarnings, []],
       [generatedAudio, setGeneratedAudio, null],
       [generatedAudioInfo, setGeneratedAudioInfo, null],
       [generatedAudioSeed, setGeneratedAudioSeed, null],
+      [generatedAudioGalleryId, setGeneratedAudioGalleryId, null],
       [generatedAudioWarnings, setGeneratedAudioWarnings, []],
     ]),
     currentItem,
@@ -2153,6 +2166,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       setGeneratedVideoPlaybackUrl(result.playbackUrl || null);
       setGeneratedVideoInfo(result.info as typeof generatedVideoInfo);
       setGeneratedVideoSeed(result.seed ?? null);
+      setGeneratedVideoGalleryId(result.galleryId ?? null);
       setGeneratedVideoParams(result.params as OutpaintPanelParams);
       setGeneratedVideoWarnings(result.warnings ?? []);
       setGeneratedImage(null);
@@ -2161,6 +2175,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       setGeneratedAudio(result.url);
       setGeneratedAudioInfo(result.info as typeof generatedAudioInfo);
       setGeneratedAudioSeed(result.seed ?? null);
+      setGeneratedAudioGalleryId(result.galleryId ?? null);
       setGeneratedAudioParams(result.params as OutpaintPanelParams);
       setGeneratedAudioWarnings(result.warnings ?? []);
       setGeneratedImage(null);
@@ -5157,15 +5172,19 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               >
                 {isVideo && generatedVideo ? (
                   <div className="w-full space-y-2">
-                    <video
+                    <VideoPlayer
+                      key={generatedVideoPlaybackUrl || generatedVideo}
+                      variant="compact"
+                      imageId={generatedVideoGalleryId}
                       src={generatedVideoPlaybackUrl || generatedVideo}
-                      className="w-full rounded-lg"
-                      controls
-                      loop
-                      muted
                       autoPlay
-                      playsInline
-                      onError={() => {
+                      initialMuted
+                      initialLoop
+                      metadataFps={generatedVideoInfo?.fps}
+                      metadataFrames={generatedVideoInfo?.num_frames ?? null}
+                      videoClassName="max-h-[60vh] w-full object-contain"
+                      downloadUrl={generatedVideo}
+                      onPlaybackError={() => {
                         // The file is gone (outputs/ cleared, run deleted) --
                         // show an empty preview rather than a dead player.
                         console.warn("[Outpaint] Preview video failed to load, clearing:", generatedVideo);
@@ -5191,11 +5210,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   </div>
                 ) : isAudio && generatedAudio ? (
                   <div className="w-full space-y-2">
-                    <audio
+                    <AudioPlayer
+                      variant="compact"
+                      imageId={generatedAudioGalleryId}
                       src={generatedAudio}
-                      className="w-full"
-                      controls
-                      onError={() => {
+                      downloadUrl={generatedAudio}
+                      onPlaybackError={() => {
                         // The file is gone (outputs/ cleared, run deleted) --
                         // show an empty preview rather than a dead player.
                         console.warn("[Outpaint] Preview audio failed to load, clearing:", generatedAudio);
@@ -5341,6 +5361,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         kind: "video",
                         url: generatedVideoPlaybackUrl || generatedVideo,
                         masterUrl: generatedVideo,
+                        galleryId: generatedVideoGalleryId ?? undefined,
                         name: generatedVideo.split("/").pop() || "Generated video",
                         width: params.width,
                         height: params.height,
@@ -5372,6 +5393,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         kind: "audio",
                         url: generatedAudio,
                         masterUrl: generatedAudio,
+                        galleryId: generatedAudioGalleryId ?? undefined,
                         name: generatedAudio.split("/").pop() || "Generated audio",
                         duration: generatedAudioInfo?.duration,
                       }}

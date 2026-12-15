@@ -19,6 +19,7 @@ import { QueueItem, typeToPanel, useGenerationQueue } from "@/contexts/Generatio
 import { useStartup } from "@/contexts/StartupContext";
 import { advanceVideoChain } from "@/utils/videoChain";
 import { outpaintQueueParams } from "@/utils/outpaintQueueParams";
+import { galleryIdOf, resultGalleryId } from "@/utils/galleryLink";
 import { EMPTY_MINIMAX_H3_REFERENCES } from "../common/MiniMaxH3ReferenceSelector";
 import {
   generateAud2Aud,
@@ -181,9 +182,9 @@ export default function GenerationQueueProcessor() {
 
   const appendImageResults = useCallback((result: any, fallbackUrl?: string) => {
     const files = getImageResultFiles(result);
-    if (!files.length && fallbackUrl) appendResult({ url: fallbackUrl, kind: "image" });
+    if (!files.length && fallbackUrl) appendResult({ url: fallbackUrl, kind: "image", galleryId: resultGalleryId(result) });
     files.forEach(file => appendResult({ url: `/outputs/${file.filename}`, kind: "image",
-      groupId: file.groupId,
+      galleryId: galleryIdOf(file.image?.id), groupId: file.groupId,
       label: file.role === "auxiliary_canvas" ? "Auxiliary canvas" : file.role?.replace("layer_", "Layer "),
     }));
   }, [appendResult]);
@@ -194,10 +195,11 @@ export default function GenerationQueueProcessor() {
       const result = await generateIrisDownstream(item.params as IrisDownstreamParams, item.inputImage,
         {clientRequestId: item.id});
       const url = `/outputs/${result.image.filename}`;
-      publishCompletedResult({ panel: "iris_downstream", kind: "image", url,
+      const galleryId = resultGalleryId(result);
+      publishCompletedResult({ panel: "iris_downstream", kind: "image", url, galleryId,
         info: { width: result.image.width, height: result.image.height, depthImageId: result.depth_image_id ?? undefined },
         params: item.params, warnings: result.warnings?.map((entry: {message: string}) => entry.message) });
-      appendResult({ url, kind: "image" });
+      appendResult({ url, kind: "image", galleryId });
       busyRef.current = false;
       completeCurrentItem();
       scheduleNext();
@@ -220,8 +222,9 @@ export default function GenerationQueueProcessor() {
       const result = await generateUpscale(item.params as UpscaleParams, inputImage, {clientRequestId: item.id});
       const url = `/outputs/${result.image.filename}`;
       const info = { width: result.image.width, height: result.image.height };
-      publishCompletedResult({ panel: "upscale", kind: "image", url, info, params: item.params });
-      appendResult({ url, kind: "image" });
+      const galleryId = resultGalleryId(result);
+      publishCompletedResult({ panel: "upscale", kind: "image", url, galleryId, info, params: item.params });
+      appendResult({ url, kind: "image", galleryId });
 
       busyRef.current = false;
       completeCurrentItem();
@@ -345,11 +348,12 @@ export default function GenerationQueueProcessor() {
       const playback = `/outputs/${getResultPlaybackFilename(result)}`;
       const playbackUrl = playback !== url ? playback : undefined;
       const info = { num_frames: result.image?.num_frames, fps: result.image?.fps, duration: result.image?.duration };
+      const galleryId = resultGalleryId(result);
       publishCompletedResult({
-        panel: "outpaint", kind: "video", url, playbackUrl, info,
+        panel: "outpaint", kind: "video", url, playbackUrl, galleryId, info,
         seed: getResultSeed(result), params: item.params, warnings: resultWarnings(result),
       });
-      appendResult({ url, kind: "video", playbackUrl });
+      appendResult({ url, kind: "video", playbackUrl, galleryId });
 
       busyRef.current = false;
       completeCurrentItem();
@@ -374,11 +378,12 @@ export default function GenerationQueueProcessor() {
       const result = await generateOutpaintAudio(item.params as OutpaintAudioParams, referenceAudio, requestOptionsForItem(item));
       const url = `/outputs/${result.image.filename}`;
       const info = { duration: result.image?.duration, sample_rate: result.image?.sample_rate };
+      const galleryId = resultGalleryId(result);
       publishCompletedResult({
-        panel: "outpaint", kind: "audio", url, info,
+        panel: "outpaint", kind: "audio", url, galleryId, info,
         seed: getResultSeed(result), params: item.params, warnings: resultWarnings(result),
       });
-      appendResult({ url, kind: "audio" });
+      appendResult({ url, kind: "audio", galleryId });
 
       busyRef.current = false;
       completeCurrentItem();
@@ -409,6 +414,7 @@ export default function GenerationQueueProcessor() {
         panel: "outpaint",
         kind: "image",
         url,
+        galleryId: resultGalleryId(result),
         seed,
         ancestralSeed,
         params: { ...itemParams, ...partitionResultParameters(result), seed, ancestral_seed: ancestralSeed ?? -1 },
@@ -444,11 +450,12 @@ export default function GenerationQueueProcessor() {
         fps: result.image?.fps,
         duration: result.image?.duration,
       };
+      const galleryId = resultGalleryId(result);
       publishCompletedResult({
-        panel: "inpaint", kind: "video", url, playbackUrl, info,
+        panel: "inpaint", kind: "video", url, playbackUrl, galleryId, info,
         seed: getResultSeed(result), params: item.params, warnings: resultWarnings(result),
       });
-      appendResult({ url, kind: "video", playbackUrl });
+      appendResult({ url, kind: "video", playbackUrl, galleryId });
 
       busyRef.current = false;
       completeCurrentItem();
@@ -667,6 +674,7 @@ export default function GenerationQueueProcessor() {
           panel: "inpaint",
           kind: "image",
           url: imageUrl,
+          galleryId: resultGalleryId(result),
           seed,
           ancestralSeed,
           params: {
@@ -726,11 +734,12 @@ export default function GenerationQueueProcessor() {
         fps: result.image?.fps,
         duration: result.image?.duration,
       };
+      const galleryId = resultGalleryId(result);
       publishCompletedResult({
-        panel, kind: "video", url, playbackUrl, info,
+        panel, kind: "video", url, playbackUrl, galleryId, info,
         seed: getResultSeed(result), params: item.params, warnings: resultWarnings(result),
       });
-      appendResult({ url, kind: "video", playbackUrl });
+      appendResult({ url, kind: "video", playbackUrl, galleryId });
 
       const chainOutcome = await advanceVideoChain({
         caps: archCapabilities,
@@ -849,11 +858,12 @@ export default function GenerationQueueProcessor() {
       }
       const url = `/outputs/${result.image.filename}`;
       const info = { duration: result.image.duration, sample_rate: result.image.sample_rate };
+      const galleryId = resultGalleryId(result);
       publishCompletedResult({
-        panel, kind: "audio", url, info, warnings: resultWarnings(result),
+        panel, kind: "audio", url, galleryId, info, warnings: resultWarnings(result),
         params: { ...(item.params as GenerationParams), seed: getResultSeed(result) ?? (item.params as GenerationParams).seed },
       });
-      appendResult({ url, kind: "audio" });
+      appendResult({ url, kind: "audio", galleryId });
 
       busyRef.current = false;
       completeCurrentItem();
@@ -985,6 +995,7 @@ export default function GenerationQueueProcessor() {
           panel,
           kind: "image",
           url: imageUrl,
+          galleryId: resultGalleryId(result),
           seed,
           ancestralSeed,
           params: {

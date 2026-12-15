@@ -18,6 +18,9 @@ export interface MediaTransportOptions {
   fps?: number | null;
   /** Changes whenever the element is swapped or gets a new src, so listeners re-attach. */
   attachKey?: string | number | null;
+  /** Mute and loop state at mount; applied before the element can autoplay. */
+  initialMuted?: boolean;
+  initialLoop?: boolean;
 }
 
 export interface MediaTransport {
@@ -67,12 +70,15 @@ export function useMediaTransport(mediaRef: RefObject<HTMLMediaElement | null>, 
   const [playing, setPlaying] = useState(false);
   const [rate, setRateState] = useState(1);
   const [volume, setVolumeState] = useState(1);
-  const [muted, setMutedState] = useState(false);
-  const [loop, setLoopState] = useState(false);
+  const [muted, setMutedState] = useState(options.initialMuted ?? false);
+  const [loop, setLoopState] = useState(options.initialLoop ?? false);
   const [loopRange, setLoopRangeState] = useState<TransportRange | null>(null);
   const [endCount, setEndCount] = useState(0);
 
-  const control = useRef({ loop: false, loopRange: null as TransportRange | null, stopAt: null as number | null, rate: 1, volume: 1, muted: false });
+  const control = useRef({
+    loop: options.initialLoop ?? false, loopRange: null as TransportRange | null, stopAt: null as number | null,
+    rate: 1, volume: 1, muted: options.initialMuted ?? false,
+  });
   const prevTimeRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const armGuardRef = useRef<() => void>(() => {});

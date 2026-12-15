@@ -4,6 +4,7 @@
 import type { GenerationPanelId, QueueItem } from "../contexts/GenerationQueueContext";
 import type { ActiveGeneration } from "./api";
 import type { GenerationOrigin } from "./websocket";
+import { galleryIdOf } from "./galleryLink";
 
 /** Fallback owner for an item that did not record its origin panel. Several
  *  types (ref2vid, chain_vid) can be enqueued from more than one panel, so
@@ -238,6 +239,7 @@ export function clearForExternal(
 
 /** The subset of `GET /images/{id}` this mapping reads. */
 export interface ExternalResultRecord {
+  id?: number;
   filename: string;
   prompt?: string | null;
   negative_prompt?: string | null;
@@ -264,6 +266,7 @@ export interface ExternalMediaResult {
   ancestralSeed: number | null;
   params: Record<string, unknown>;
   ephemeral: boolean;
+  galleryId: number | null;
 }
 
 const numeric = (value: string | number | undefined): number | undefined => {
@@ -273,16 +276,17 @@ const numeric = (value: string | number | undefined): number | undefined => {
 
 /** Display form of a completed external generation; null when there is nothing to show (text, latent-only). */
 export function externalMediaResult(
-  completed: { media_kind: string; result: { filename?: string; seed?: number } },
+  completed: { media_kind: string; result: { filename?: string; seed?: number; image_id?: unknown } },
   record: ExternalResultRecord | null,
 ): ExternalMediaResult | null {
   if (completed.media_kind === "text") return null;
+  const galleryId = galleryIdOf(record?.id) ?? galleryIdOf(completed.result.image_id);
   if (!record) {
     const filename = completed.result.filename;
     if (!filename) return null;
     const kind = completed.media_kind === "video" || completed.media_kind === "audio" ? completed.media_kind : "image";
     const seed = completed.result.seed ?? null;
-    return { kind, url: `/outputs/${filename}`, info: {}, seed, ancestralSeed: null, params: { seed }, ephemeral: true };
+    return { kind, url: `/outputs/${filename}`, info: {}, seed, ancestralSeed: null, params: { seed }, ephemeral: true, galleryId };
   }
   const kind = record.is_video ? "video" : record.is_audio ? "audio" : "image";
   const url = `/outputs/${record.filename}`;
@@ -311,5 +315,6 @@ export function externalMediaResult(
       height: record.height,
     },
     ephemeral: false,
+    galleryId,
   };
 }

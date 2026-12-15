@@ -67,8 +67,9 @@ def _components(tokenizer):
             "dit": SimpleNamespace(model=torch.nn.Module(), silence_latents=torch.zeros(1, 10, 128))}
 
 
-def _stub_models(monkeypatch, scores):
-    """Fake LM stages (intro ids by seed, fixed scores by seed), DiT (fills regenerated rows) and decoder."""
+def _stub_models(monkeypatch, scores, peak=None):
+    """Fake LM stages (intro ids by seed; a score by seed, falling off around the intro length ``peak``), DiT
+    (fills regenerated rows) and decoder."""
     calls = {"sample": [], "score": [], "denoise": []}
 
     class Runner:
@@ -81,9 +82,10 @@ def _stub_models(monkeypatch, scores):
             calls["sample"].append(dict(seed=seed, limit=limit, min_new=min_new, prefix=list(prefix)))
             return SimpleNamespace(ids=[FIRST + seed % 1000] * limit, reason="length", tokens=limit)
 
-        def score(self, stage, prefix, targets):
-            calls["score"].append(dict(prefix=list(prefix), targets=list(targets)))
-            return [scores[(prefix[-1] - FIRST) % len(scores)]] * len(targets)
+    def score_lengths(runner, prefix, intro, lengths, targets, check):
+        calls["score"].append(dict(prefix=list(prefix), lengths=list(lengths), targets=list(targets)))
+        base = scores[(intro[0] - FIRST) % len(scores)]
+        return [base - (0 if peak is None else abs(length - peak) / 100) for length in lengths]
 
     def denoise_keep(model, silence, tokens, prompt, lyric, *, reference, keep, **kwargs):
         calls["denoise"].append(dict(tokens=list(tokens), keep=keep.clone(), **kwargs))
@@ -100,6 +102,7 @@ def _stub_models(monkeypatch, scores):
         return None, None
 
     monkeypatch.setattr(edit, "StageRunner", Runner)
+    monkeypatch.setattr(edit, "_score_lengths", score_lengths)
     monkeypatch.setattr(edit, "_encode", encode)
     monkeypatch.setattr(edit, "denoise_keep", denoise_keep)
     monkeypatch.setattr(edit, "_decode", decode)
@@ -107,9 +110,10 @@ def _stub_models(monkeypatch, scores):
 
 
 def _prepend(monkeypatch, scores=(-3.0, -1.0, -2.0, -4.0), seconds=2.0, candidates=4, transition=2.0, score_sec=1.0,
-             lyrics="", intro_tag=True):
+             lyrics="", intro_tag=True, peak=None, silent_frames=0):
     tokenizer, artifacts, audio = _song(lyrics=lyrics)
-    calls = _stub_models(monkeypatch, scores)
+    audio[:silent_frames * SPF] *= 1e-4
+    calls = _stub_models(monkeypatch, scores, peak)
     result = edit.extend_backward(_components(tokenizer), artifacts, audio, seconds, 0, "cpu", lambda: False,
                                   lambda *a: None, candidates=candidates, score_sec=score_sec,
                                   transition_sec=transition, intro_tag=intro_tag)
@@ -118,14 +122,53 @@ def _prepend(monkeypatch, scores=(-3.0, -1.0, -2.0, -4.0), seconds=2.0, candidat
 
 def test_candidates_are_whole_intros_with_distinct_seeds_and_the_best_score_wins(monkeypatch):
     _, artifacts, _, calls, result = _prepend(monkeypatch)
+    # No time signature in the plan: half of a 2 s bar, 24 frames either side of the requested 50 (at least 2 s).
     assert [c["seed"] for c in calls["sample"]] == [0, 1, 2, 3]
-    assert all(c["limit"] == c["min_new"] == 50 for c in calls["sample"])
-    assert all(len(c["targets"]) == 25 for c in calls["score"])
+    assert all(c["limit"] == c["min_new"] == 74 for c in calls["sample"])
+    assert all(c["lengths"] == list(range(50, 75, 2)) and len(c["targets"]) == 25 for c in calls["score"])
     assert calls["score"][0]["targets"] == artifacts.music_ids[:25].tolist()
     info = result.effective_config["edit"]
     assert info["chosen"] == 1 and [c["mean_logprob"] for c in info["candidates"]] == [-3.0, -1.0, -2.0, -4.0]
     assert [c["seed"] for c in info["candidates"]] == [0, 1, 2, 3]
-    assert info["intro_frames"] == 50 and info["kept_from_sec"] == 2.0 and info["score_sec"] == 1.0
+    assert info["intro_frames"] == info["requested_intro_frames"] == 50 and info["meter_tolerance_frames"] == 24
+    assert info["lead_in_frames"] == 0 and info["kept_from_sec"] == 2.0 and info["score_sec"] == 1.0
+
+
+def test_the_best_scoring_length_sets_the_intro(monkeypatch):
+    _, artifacts, audio, _, result = _prepend(monkeypatch, seconds=3.0, peak=84)
+    info = result.effective_config["edit"]
+    assert info["requested_intro_frames"] == 74 and info["intro_frames"] == 84
+    assert [c["intro_frames"] for c in info["candidates"]] == [84] * 4
+    assert info["chosen_scores"][0] == [50, pytest.approx(-1.34)] and max(s for _, s in info["chosen_scores"]) == -1.0
+    assert result.song.music_ids == [FIRST + 1] * 84 + artifacts.music_ids.tolist()
+    out = result.waveform.T.numpy()
+    assert out.shape == (84 * SPF + len(audio), 2) and np.array_equal(out[(84 + 50) * SPF:], audio[50 * SPF:])
+
+
+def test_the_intro_replaces_the_original_lead_in(monkeypatch):
+    _, artifacts, audio, calls, result = _prepend(monkeypatch, silent_frames=7)
+    info = result.effective_config["edit"]
+    assert info["lead_in_frames"] == 6 and info["intro_frames"] == 50 and info["kept_from_sec"] == 2.24
+    assert calls["score"][0]["lengths"][0] == 56 and calls["score"][0]["targets"] == artifacts.music_ids[6:31].tolist()
+    assert result.song.music_ids == [FIRST + 1] * 56 + artifacts.music_ids[6:].tolist()
+    assert result.song.music_tokens == [1] * 56 + artifacts.music_tokens[6:].tolist()
+    assert torch.equal(result.latents[106:], torch.from_numpy(artifacts.latents[56:]))
+    out = result.waveform.T.numpy()
+    assert out.shape == (50 * SPF + len(audio), 2) and np.array_equal(out[106 * SPF:], audio[56 * SPF:])
+
+
+def test_lead_in_and_meter_tolerance():
+    level = np.full((100 * SPF, 2), 0.1, np.float32)
+    assert edit.lead_in(level, 100) == 0
+    for quiet, expected in ((1, 0), (3, 2), (15, 14), (40, 24)):
+        audio = level.copy()
+        audio[:quiet * SPF] *= 0.05
+        assert edit.lead_in(audio, 100) == expected
+    tolerance = edit.meter_tolerance
+    assert tolerance({"bpm": 120, "timesignature": "4"}) == 24 and tolerance({"bpm": 60, "timesignature": "4/4"}) == 50
+    assert tolerance({"bpm": 240, "timesignature": "3"}) == 12 and tolerance({"bpm": 20, "timesignature": "4"}) == 74
+    assert tolerance({"bpm": 90}) == tolerance({"bpm": 0, "timesignature": "4"}) == tolerance({}) == 24
+    assert tolerance({"bpm": "N/A", "timesignature": "4"}) == tolerance({"bpm": -90, "timesignature": "4"}) == 24
 
 
 def test_ids_tokens_latents_and_plan_are_assembled(monkeypatch):
@@ -168,7 +211,7 @@ def test_prepend_refusals(monkeypatch):
         run(transition_sec=4.0)
 
 
-def test_scoring_equals_a_brute_force_log_probability():
+def _tiny_runner():
     from core.models.ace_music.vendor.lm import LoopInjection, LoopedLM
     from core.models.ace_music.vendor.stages import StageRunner
     torch.manual_seed(3)
@@ -181,6 +224,20 @@ def test_scoring_equals_a_brute_force_log_probability():
     runner = StageRunner.__new__(StageRunner)
     runner.lm, runner.device, runner.first, runner.last = lm, torch.device("cpu"), 10, 60
     runner.stops, runner.text_limit, runner._masks = frozenset({90}), 70, {}
+    return runner, lm
+
+
+def test_length_scores_equal_fresh_scoring():
+    runner, _ = _tiny_runner()
+    prefix, intro = torch.randint(0, 97, (15,)).tolist(), torch.randint(10, 61, (40,)).tolist()
+    targets, lengths = torch.randint(10, 61, (9,)).tolist(), [12, 14, 20, 34, 40]
+    scores = edit._score_lengths(runner, prefix, intro, lengths, targets, lambda: None, chunk=4)
+    fresh = [sum(runner.score("music", prefix + intro[:length], targets)) / len(targets) for length in lengths]
+    assert scores == pytest.approx(fresh, rel=1e-4, abs=1e-5)
+
+
+def test_scoring_equals_a_brute_force_log_probability():
+    runner, lm = _tiny_runner()
     prefix, targets = torch.randint(0, 97, (20,)).tolist(), torch.randint(10, 61, (9,)).tolist()
     scores = runner.score("music", prefix, targets, chunk=4)
     with torch.no_grad():

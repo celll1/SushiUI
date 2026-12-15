@@ -432,7 +432,7 @@ def test_edits_use_the_finetune_only_when_music_is_listed(release, tmp_path, mon
         edit._continue(_components(runtime, overlay), artifacts, None, keep_frames=2, song=None, prefix_ids=[1],
                        kept_ids=[150, 150], limit=4, sampling={}, seed=1, condition=None, device="cpu",
                        cancelled=lambda: False, progress=lambda *a: None, edit={"mode": "retake"}, min_new=0,
-                       end_allowance=10.0, end_fade=2.0, long_crossfade=True)
+                       end_allowance=10.0, end_fade=2.0)
     assert seen == [("music", during, "Linear")]
     assert _which(probe) == "base"
 

@@ -258,9 +258,16 @@ class AceMusicMixin:
                     score_sec=params["ace_music_prepend_score_sec"],
                     transition_sec=params["ace_music_prepend_transition_sec"],
                     intro_tag=params["ace_music_prepend_intro_tag"]))
-        return self._ace_music_edit(
+        result = self._ace_music_edit(
             params, reference_audio, progress_callback,
             lambda c, a, audio, seed, device, cancelled, progress: edit.extend_forward(
                 c, a, audio, seconds, seed, device, cancelled, progress,
                 extend_from=params["ace_music_extend_from_sec"], end_allowance=params["ace_music_end_allowance_sec"],
                 end_fade=params["ace_music_end_fade_sec"]))
+        info = result.effective_config["edit"]
+        if info["join_source"] == "moved_to_ending_start":
+            self._ace_music_lora_warn(
+                f"The extend point {info['extend_from_sec']:g} s lies in the ending the model gave the song; the "
+                f"extension resumes where that ending starts, {info['join_seconds']:g} s",
+                "ace_music_extend_point_moved")
+        return result

@@ -4131,15 +4131,18 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   also used by later edits)
                 </label>
                 <p className="text-xs text-gray-500">
-                  The language model is causal, so the intro is searched for: it writes this many intros of the
-                  intro length (floored to an even 40 ms frame) after the song&apos;s plan (with its duration grown by
-                  the intro), each with its own seed, and keeps the one under which it gives the original opening (the
-                  scored seconds of its music tokens) the highest mean log-probability. The DiT renders the intro and
-                  re-renders the original&apos;s first re-rendered-start seconds to join them; the original from there
-                  on is kept sample for sample, after a 10 ms crossfade that ends at that point. Every candidate costs
-                  one sampling pass of the intro and one scoring pass. A song is limited to 600 s in total. Without
-                  the [Intro] section, an intro of a song with lyrics can sing the opening lines that the original then
-                  repeats.
+                  The language model is causal, so the intro is searched for: it writes this many intros after the
+                  song&apos;s plan (with its duration grown by the intro length), each with its own seed, and scores
+                  every intro length within half a bar of the requested one (from the plan&apos;s tempo and time
+                  signature, 1 s without them; 0.5-3 s; never below 2 s) by the mean log-probability it gives the
+                  original opening (the scored seconds of its music tokens). The intro and length with the highest
+                  mean log-probability are kept, so the intro can be up to half a bar shorter or longer than
+                  requested. The intro replaces the original&apos;s lead-in (the frames before the song first comes
+                  within 12 dB of its median level, at most 0.96 s). The DiT renders the intro and re-renders the re-rendered-start seconds after the lead-in to
+                  join them; the original from there on is kept sample for sample, after a 10 ms crossfade that ends
+                  at that point. Every candidate costs one sampling pass and one scoring pass per intro length. A song
+                  is limited to 600 s in total. Without the [Intro] section, an intro of a song with lyrics can sing
+                  the opening lines that the original then repeats.
                 </p>
               </>
             ) : isAceMusic ? (
@@ -4177,12 +4180,13 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   its stop token, the point is where the ending starts (after the last 40 ms frame whose next 3 s are
                   within 12 dB of the song&apos;s median level, at most 20 s before the end); otherwise the song end.
                   A point inside the song is floored to an even 40 ms frame. The last 0.1 s before the point is
-                  crossfaded into the new audio. Song end keeps the whole song, including a trailing silence, so on a
-                  song that ends in silence the new music starts after it. If the song&apos;s own ending was faded at
-                  its token budget, the kept part of that fade is replaced by the unfaded audio. The plan duration
-                  becomes the song length plus the extend duration; the language model cannot stop before half of the
-                  new tokens that plan places after the point, and may write up to the end allowance past it. A song
-                  is limited to 600 s in total.
+                  crossfaded into the new audio. When the language model ended the song, a point (or Song end) after
+                  the start of that ending moves back to it, with a warning (in testing, continuations past a finished
+                  song&apos;s ending were noise). Song end on a song cut at its budget keeps the whole song. If the song&apos;s own
+                  ending was faded at its token budget, the kept part of that fade is replaced by the unfaded audio.
+                  The plan duration becomes the song length plus the extend duration; the language model cannot stop
+                  before half of the new tokens that plan places after the point, and may write up to the end
+                  allowance past it. A song is limited to 600 s in total.
                 </p>
               </>
             ) : (

@@ -5720,9 +5720,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               <div className="mt-2">
                 <p className="text-xs text-gray-400 mb-2">
                   Keeps the audio before the start point (floored to an even 40 ms frame); the language model
-                  writes a new continuation from there, so the song may end at a different length. The old audio after
-                  the point crossfades into the new over up to 10.24 s; where that audio carries the song&apos;s recorded
-                  end fade, the unfaded audio is used.
+                  writes a new continuation from there, so the song may end at a different length. The last 0.1 s
+                  before the point crossfades into the new audio, and the old audio after it is not used; where the kept
+                  audio carries the song&apos;s recorded end fade, the unfaded audio is used.
                 </p>
                 <label className="block text-sm font-medium text-gray-300 mb-1">Retake from (s)</label>
                 <NumberInput
@@ -5735,7 +5735,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                   className="w-full"
                 />
                 <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
-                  allowanceLabel="End allowance (seconds past the planned duration, 0 = release budget)" />
+                  allowanceLabel="End allowance (seconds past the planned duration or the song length if longer, 0 = release budget)" />
               </div>
             ) : (
               <div className="mt-2">

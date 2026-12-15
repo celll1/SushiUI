@@ -69,7 +69,10 @@ def test_extend_join_selection():
     assert (join, source) == (edit.ending_start(audio, frames), "ending_start") and join < frames
     assert edit.extend_join(audio, frames, None, stopped=False) == (frames, "song_end")
     assert edit.extend_join(audio, frames, 12.37, stopped=True) == (308, "requested_point")
-    assert edit.extend_join(audio, frames, (frames * 1920) / 48000, stopped=True) == (frames, "requested_end")
+    assert edit.extend_join(audio, frames, (frames * 1920) / 48000, stopped=True) == (join, "moved_to_ending_start")
+    assert edit.extend_join(audio, frames, (join + 4) / 25, stopped=True) == (join, "moved_to_ending_start")
+    assert edit.extend_join(audio, frames, join / 25, stopped=True) == (join, "requested_point")
+    assert edit.extend_join(audio, frames, (frames * 1920) / 48000, stopped=False) == (frames, "requested_end")
     for bad in (0.0, -1.0, duration + 0.05, float("nan"), 0.03):
         with pytest.raises(ValueError):
             edit.extend_join(audio, frames, bad, stopped=True)
@@ -372,8 +375,7 @@ def test_extend_math_on_a_stopped_song(monkeypatch):
     assert seen["edit"]["join_source"] == "ending_start" and seen["edit"]["source_ended_with_stop"] is True
 
 
-def _run_continue(monkeypatch, *, join, reason, long_crossfade, audio=None, recorded_fade=0.0, frames=100,
-                  new_frames=160):
+def _run_continue(monkeypatch, *, join, reason, audio=None, recorded_fade=0.0, frames=100, new_frames=160):
     from core.models.ace_music.vendor.stages import StageResult
 
     class Runner:
@@ -411,16 +413,17 @@ def _run_continue(monkeypatch, *, join, reason, long_crossfade, audio=None, reco
     result = edit._continue(components, artifacts, audio, keep_frames=join, song=SimpleNamespace(), prefix_ids=[1],
                             kept_ids=[5] * join, limit=999, sampling={}, seed=1, condition=None, device="cpu",
                             cancelled=lambda: False, progress=lambda *a: None, edit={"mode": "extend_forward"},
-                            min_new=7, end_allowance=10.0, end_fade=0.5, long_crossfade=long_crossfade)
+                            min_new=7, end_allowance=10.0, end_fade=0.5)
     return result, result.waveform.T.numpy(), decodes
 
 
 @pytest.mark.parametrize("join, reason", [(50, "length"), (100, "length"), (50, "stop"), (50, "context")])
 def test_continue_keeps_the_prefix_and_fades_only_new_audio(monkeypatch, join, reason):
     audio = np.full((100 * SPF, 2), 0.5, dtype=np.float32)
-    result, out, _ = _run_continue(monkeypatch, join=join, reason=reason, long_crossfade=False, audio=audio)
+    result, out, _ = _run_continue(monkeypatch, join=join, reason=reason, audio=audio)
     keep_until = join * SPF - edit.EXTEND_CROSSFADE
     assert out.shape == (160 * SPF, 2) and np.array_equal(out[:keep_until], audio[:keep_until])
+    assert np.all(out[join * SPF:-RATE // 2 - 1] == 0.25), "nothing of the old audio after the cut"
     effective = result.effective_config
     assert effective["music_stop_reason"] == reason and effective["end_allowance_sec"] == 10.0
     if reason in ("length", "context"):
@@ -434,26 +437,17 @@ def test_continue_keeps_the_prefix_and_fades_only_new_audio(monkeypatch, join, r
     assert effective["edit"]["end_fade_removed_sec"] == 0.0
 
 
-def test_only_retake_crossfades_the_old_audio_after_the_cut(monkeypatch):
-    audio = np.full((100 * SPF, 2), 0.5, dtype=np.float32)
-    result, out, _ = _run_continue(monkeypatch, join=50, reason="stop", long_crossfade=True, audio=audio)
-    fade = result.effective_config["edit"]["crossfade_samples"]
-    assert fade == 50 * SPF and np.array_equal(out[:50 * SPF], audio[:50 * SPF])
-    assert 0.25 < out[50 * SPF + fade // 2, 0] < 0.5 and out[50 * SPF + fade, 0] == 0.25
-
-
-@pytest.mark.parametrize("join, long_crossfade", [(100, False), (96, True), (60, False), (40, False)])
-def test_a_recorded_end_fade_is_removed_from_reused_audio(monkeypatch, join, long_crossfade):
+@pytest.mark.parametrize("join", [100, 96, 60, 40])
+def test_a_recorded_end_fade_is_removed_from_reused_audio(monkeypatch, join):
     """Extending or retaking a song faded at the budget must not leave that fade inside the new song."""
     frames, n = 100, RATE
     audio = np.full((frames * SPF, 2), 0.5, dtype=np.float32)
     edge_fades(audio, 0, len(audio), 0, n)
-    result, out, decodes = _run_continue(monkeypatch, join=join, reason="stop", long_crossfade=long_crossfade,
-                                         audio=audio, recorded_fade=1.0)
+    result, out, decodes = _run_continue(monkeypatch, join=join, reason="stop", audio=audio, recorded_fade=1.0)
     info = result.effective_config["edit"]
     first, cut = len(audio) - n, join * SPF
-    reused_end = cut if long_crossfade else cut - edit.EXTEND_CROSSFADE
-    if first < cut + info["crossfade_samples"] * long_crossfade:
+    reused_end = cut - edit.EXTEND_CROSSFADE
+    if first < cut:
         assert info["end_fade_removed_sec"] == 1.0 and (first // SPF, frames) in decodes
         # The 10 ms splice crossfade at the fade start mixes in the barely faded old samples.
         assert np.allclose(out[first:reused_end], 0.5, atol=1e-4) and np.array_equal(out[:first], audio[:first])

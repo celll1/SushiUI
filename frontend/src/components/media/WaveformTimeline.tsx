@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
-import { ZoomIn, ZoomOut } from "lucide-react";
+import { Keyboard, ScanSearch, ZoomIn, ZoomOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Button from "@/components/common/Button";
 import NumberInput from "@/components/common/NumberInput";
@@ -41,6 +41,7 @@ import {
   videoMarkTime,
 } from "@/utils/mediaTransport";
 import { formatTimecode } from "@/utils/timecode";
+import { TIMELINE_BODY_GAP_PX, TIMELINE_RULER_PX, TIMELINE_SCROLLBAR_PX } from "@/utils/mediaPlayerLayout";
 import { type MediaKeyHandler, dispatchMediaPlayerKey, useMediaKeyHandler } from "./MediaPlayerScope";
 import type { PeakBlock, PeaksMeta, PeaksSource } from "./peaksSource";
 import type { MediaTransport } from "./useMediaTransport";
@@ -113,8 +114,22 @@ export interface WaveformTimelineProps {
   /** Extra lanes drawn for the same view (spectrogram, loudness). */
   renderLanes?: (context: WaveformLaneContext) => ReactNode;
   belowScrollbar?: ReactNode;
-  /** "minimal": lanes only (no zoom toolbar, readouts, inputs or help); the scrollbar shows while zoomed in. */
-  chrome?: "full" | "minimal";
+  /**
+   * "full": toolbar, readouts, selection inputs and help as stacked rows;
+   * "compact": one toolbar row with inline selection inputs and readouts, help behind a Keys button;
+   * "minimal": lanes only (no zoom toolbar, readouts, inputs or help); the scrollbar shows while zoomed in.
+   */
+  chrome?: "full" | "compact" | "minimal";
+  /** The lanes body (lanes and scrollbar) flex-fills the root, which needs a bounded height; reports its height. */
+  fill?: boolean;
+  onBodyHeightChange?: (height: number) => void;
+  /** Wraps the lanes body, e.g. to place panels beside or over it. */
+  wrapBody?: (body: ReactNode) => ReactNode;
+  /** Drawn under the top `underlayHeight` px of the lanes (the waveform is drawn below it); takes no pointer input. */
+  underlay?: (context: WaveformLaneContext) => ReactNode;
+  underlayHeight?: number;
+  /** Positioned over the lanes without clipping (e.g. a hover preview above them). */
+  renderOverlay?: (context: WaveformLaneContext) => ReactNode;
   /** Time ruler height in CSS px; below 12 no tick labels are drawn. */
   rulerHeight?: number;
   /** Touch input only seeks on a tap and leaves drags to the page (thumbnails in a scrolling strip). */
@@ -122,7 +137,7 @@ export interface WaveformTimelineProps {
   className?: string;
 }
 
-const DEFAULT_RULER = 20;
+const DEFAULT_RULER = TIMELINE_RULER_PX;
 const RULER_LABEL_MIN_HEIGHT = 12;
 const DRAG_THRESHOLD_PX = 3;
 const MIN_LABEL_SPACING_PX = 84;
@@ -150,6 +165,8 @@ interface DrawInput {
   dpr: number;
   ruler: number;
   lanesHeight: number;
+  /** Top part of the lanes left transparent for an underlay; the peaks are drawn below it. */
+  band: number;
   totalHeight: number;
   view: AudioTimeView;
   blocks: PeakBlock[];
@@ -162,13 +179,19 @@ interface DrawInput {
 }
 
 function drawTimeline(input: DrawInput): void {
-  const { ctx, width, deviceWidth, dpr, ruler, lanesHeight, totalHeight, view, blocks, range, point, cursor, regions, selectionLabel, formatLabel } = input;
+  const { ctx, width, deviceWidth, dpr, ruler, lanesHeight, band, totalHeight, view, blocks, range, point, cursor, regions, selectionLabel, formatLabel } = input;
+  const peaksTop = ruler + band;
+  const peaksHeight = lanesHeight - band;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, totalHeight);
   ctx.fillStyle = "#1f2937";
   ctx.fillRect(0, 0, width, ruler);
   ctx.fillStyle = "#111827";
-  ctx.fillRect(0, ruler, width, lanesHeight);
+  ctx.fillRect(0, peaksTop, width, peaksHeight);
+  if (band > 0 && peaksHeight > 0) {
+    ctx.fillStyle = "#374151";
+    ctx.fillRect(0, peaksTop, width, 1);
+  }
   if (view.span <= 0) return;
 
   const pxPerSec = width / view.span;
@@ -218,13 +241,13 @@ function drawTimeline(input: DrawInput): void {
   }
 
   const primary = blocks[0];
-  const laneCount = primary ? blockLanes(primary) : 0;
-  const laneHeight = lanesHeight / Math.max(1, laneCount);
+  const laneCount = primary && peaksHeight > 0 ? blockLanes(primary) : 0;
+  const laneHeight = peaksHeight / Math.max(1, laneCount);
   const inSelection = (t: number) => !!range && t >= range.start && t < range.end;
   const columnBlocks = blocks.filter((b): b is Extract<PeakBlock, { kind: "peaks" }> => b.kind === "peaks" && blockLanes(b) === laneCount);
 
   for (let lane = 0; lane < laneCount; lane++) {
-    const top = ruler + lane * laneHeight;
+    const top = peaksTop + lane * laneHeight;
     const mid = top + laneHeight / 2;
     const amp = (laneHeight / 2) * 0.92;
     ctx.fillStyle = "rgba(255,255,255,0.08)";
@@ -310,6 +333,41 @@ function drawTimeline(input: DrawInput): void {
   }
 }
 
+/** A "Keys" button opening the timeline's help; Esc closes it without reaching the player. */
+function KeysHelp({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+  return (
+    <div
+      ref={rootRef}
+      className="relative"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }}
+    >
+      <Button size="xs" variant={open ? "primary" : "secondary"} onClick={() => setOpen((v) => !v)} aria-expanded={open} title="Mouse and keyboard controls">
+        <span className="inline-flex items-center gap-1"><Keyboard className="h-3 w-3" />Keys</span>
+      </Button>
+      {open && (
+        <div role="dialog" aria-label="Mouse and keyboard controls" className="absolute right-0 top-full z-40 mt-1 w-[min(24rem,calc(100vw-2rem))] space-y-1.5 rounded-md border border-gray-700 bg-gray-900 p-2.5 text-[11px] leading-4 text-gray-300 shadow-lg">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function WaveformTimeline({
   source,
   transport = null,
@@ -340,11 +398,18 @@ export default function WaveformTimeline({
   renderLanes,
   belowScrollbar,
   chrome = "full",
+  fill = false,
+  onBodyHeightChange,
+  wrapBody,
+  underlay,
+  underlayHeight = 0,
+  renderOverlay,
   rulerHeight = DEFAULT_RULER,
   touchTapOnly = false,
   className,
 }: WaveformTimelineProps) {
   const minimal = chrome === "minimal";
+  const compact = chrome === "compact";
   const ruler = Math.max(0, rulerHeight);
   const canvasId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -435,10 +500,23 @@ export default function WaveformTimeline({
     return () => observer.disconnect();
   }, []);
 
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const onBodyHeightChangeRef = useRef(onBodyHeightChange);
+  onBodyHeightChangeRef.current = onBodyHeightChange;
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!fill || !el) return;
+    const observer = new ResizeObserver((entries) => onBodyHeightChangeRef.current?.(entries[0].contentRect.height));
+    observer.observe(el);
+    onBodyHeightChangeRef.current?.(el.clientHeight);
+    return () => observer.disconnect();
+  }, [fill]);
+
   // ---- drawing ------------------------------------------------------------
   // Content key so callers may pass a fresh regions array each render.
   const regionsKey = JSON.stringify(regions ?? []);
   const lanesHeight = height;
+  const band = underlay ? clamp(underlayHeight, 0, height) : 0;
   const totalHeight = height + ruler;
 
   useEffect(() => {
@@ -477,10 +555,10 @@ export default function WaveformTimeline({
     }
 
     drawTimeline({
-      ctx, width, deviceWidth, dpr, ruler, lanesHeight, totalHeight, view, blocks,
+      ctx, width, deviceWidth, dpr, ruler, lanesHeight, band, totalHeight, view, blocks,
       range: shownRange, point: shownPoint, cursor, regions: regions ?? [], selectionLabel, formatLabel: formatTime,
     });
-  }, [source, ready, blockVersion, view, width, ruler, lanesHeight, totalHeight, regionsKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel, formatTime]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [source, ready, blockVersion, view, width, ruler, lanesHeight, band, totalHeight, regionsKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel, formatTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- playhead -----------------------------------------------------------
   const dragRef = useRef<WaveformDrag | null>(null);
@@ -810,42 +888,180 @@ export default function WaveformTimeline({
       ? `Waveform unavailable: ${sourceState.error}`
       : null;
 
+  const lanesContext: WaveformLaneContext = { view, width, duration };
+  const laneReady = width > 0 && view.span > 0;
+  const wrap = compact && wrapBody ? wrapBody : (node: ReactNode) => node;
+  const togglesPlay = keyHandlers?.togglePlay === undefined ? !!transport : keyHandlers.togglePlay != null;
+  const togglesLoop = keyHandlers?.toggleLoop === undefined ? !!transport : keyHandlers.toggleLoop != null;
+  const editHelp = selectionMode === "range"
+    ? "Drag to select, drag an edge to resize, drag inside to move; click outside sets the cursor."
+    : selectionMode === "point" ? "Click or drag to set the position." : null;
+  const keyRows: Array<[string, string]> = [
+    ...(togglesPlay ? [["Space", "Play / pause"] as [string, string]] : []),
+    ["Home / End", "Go to the start / end"],
+    ["← / →", fps ? "1 frame (Shift: 10 frames)" : "1 s (Shift: 10 s)"],
+    ...(selectionMode === "range" && editable
+      ? [["I / O", fps ? "First / last frame of the selection at the frame on screen" : "Selection start / end at the playhead"] as [string, string]]
+      : []),
+    ...(togglesLoop ? [["L", "Loop on / off"] as [string, string]] : []),
+    ["+ / −", "Zoom in / out"],
+    ...(selectionMode === "range" && editable && onSelectionClear ? [["Esc", "Clear the selection"] as [string, string]] : []),
+  ];
+  const zoomButtons = (
+    <>
+      <Button size="xs" variant="secondary" onClick={() => zoomBy(2)} disabled={!ready} title="Zoom out">
+        <ZoomOut className="h-3 w-3" />
+      </Button>
+      <Button size="xs" variant="secondary" onClick={() => zoomBy(0.5)} disabled={!ready} title="Zoom in">
+        <ZoomIn className="h-3 w-3" />
+      </Button>
+      <Button size="xs" variant="secondary" onClick={fitAll} disabled={!ready} title="Show the whole clip">
+        Fit
+      </Button>
+      {selectionMode === "range" && (compact ? (
+        <Button size="xs" variant="secondary" onClick={zoomToSelection} disabled={!ready || !shownRange} title="Zoom to the selected range" aria-label="Zoom to the selected range">
+          <ScanSearch className="h-3 w-3" />
+        </Button>
+      ) : (
+        <Button size="xs" variant="secondary" onClick={zoomToSelection} disabled={!ready || !shownRange} title="Zoom to the selected range">
+          Zoom to selection
+        </Button>
+      ))}
+    </>
+  );
+  const snapControl = selectionMode !== "none" && (
+    <label className={cn("flex items-center gap-1 text-xs text-gray-400", !compact && "ml-auto")}>
+      Snap
+      <select
+        value={String(snap)}
+        onChange={(e) => setSnap(parseFloat(e.target.value))}
+        disabled={disabled}
+        className="h-6 rounded border border-gray-700 bg-gray-800 px-1 text-xs text-gray-100 focus:border-violet-500 focus:outline-none"
+      >
+        {snapOptions.map((option) => (
+          <option key={option.value} value={String(option.value)}>{option.label}</option>
+        ))}
+      </select>
+    </label>
+  );
+  const inlineInput = "h-6 w-20 px-1.5";
+  const inlineField = (label: string, input: ReactNode) => (
+    <label className="flex items-center gap-1 text-[11px] text-gray-400">{label}{input}</label>
+  );
+
   return (
-    <div className={cn(minimal ? "space-y-1" : "space-y-2", className)} {...rootKeyProps}>
-      {!minimal && <div className="flex flex-wrap items-center gap-1.5">
+    <div
+      className={cn(compact ? cn("flex flex-col", fill && "min-h-0") : minimal ? "space-y-1" : "space-y-2", className)}
+      style={compact ? { gap: TIMELINE_BODY_GAP_PX } : undefined}
+      {...rootKeyProps}
+    >
+      {chrome === "full" && <div className="flex flex-wrap items-center gap-1.5">
         {toolbarStart}
         {toolbarStart && <span className="mx-1 h-4 w-px bg-gray-700" />}
-        <Button size="xs" variant="secondary" onClick={() => zoomBy(2)} disabled={!ready} title="Zoom out">
-          <ZoomOut className="h-3 w-3" />
-        </Button>
-        <Button size="xs" variant="secondary" onClick={() => zoomBy(0.5)} disabled={!ready} title="Zoom in">
-          <ZoomIn className="h-3 w-3" />
-        </Button>
-        <Button size="xs" variant="secondary" onClick={fitAll} disabled={!ready} title="Show the whole clip">
-          Fit
-        </Button>
-        {selectionMode === "range" && (
-          <Button size="xs" variant="secondary" onClick={zoomToSelection} disabled={!ready || !shownRange} title="Zoom to the selected range">
-            Zoom to selection
-          </Button>
-        )}
-        {selectionMode !== "none" && (
-          <label className="ml-auto flex items-center gap-1 text-xs text-gray-400">
-            Snap
-            <select
-              value={String(snap)}
-              onChange={(e) => setSnap(parseFloat(e.target.value))}
-              disabled={disabled}
-              className="h-6 rounded border border-gray-700 bg-gray-800 px-1 text-xs text-gray-100 focus:border-violet-500 focus:outline-none"
-            >
-              {snapOptions.map((option) => (
-                <option key={option.value} value={String(option.value)}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-        )}
+        {zoomButtons}
+        {snapControl}
       </div>}
 
+      {compact && <div className="flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+        {toolbarStart}
+        {toolbarStart && <span className="mx-1 h-4 w-px bg-gray-700" />}
+        {zoomButtons}
+        {snapControl}
+        {selectionMode === "range" && fps && <>
+          {inlineField("First", <NumberInput
+            label="Selection first frame"
+            value={shownRange ? frameBoundaryAt(shownRange.start, fps) : 0}
+            onCommit={(v) => commitTypedEdge("start", Math.max(0, Math.round(v)) / fps)}
+            min={0}
+            max={duration > 0 ? lastFrameIndex(duration, fps) : undefined}
+            step={1}
+            parse="int"
+            disabled={!editable || !ready}
+            className={inlineInput}
+          />)}
+          {inlineField("Last", <NumberInput
+            label="Selection last frame"
+            value={shownRange ? Math.max(0, frameBoundaryAt(shownRange.end, fps) - 1) : 0}
+            onCommit={(v) => commitTypedEdge("end", (Math.max(0, Math.round(v)) + 1) / fps)}
+            min={0}
+            max={duration > 0 ? lastFrameIndex(duration, fps) : undefined}
+            step={1}
+            parse="int"
+            disabled={!editable || !ready}
+            className={inlineInput}
+          />)}
+          <span className="font-mono text-[11px] tabular-nums text-gray-400">
+            Length {shownRange ? `${frameBoundaryAt(shownRange.end, fps) - frameBoundaryAt(shownRange.start, fps)} frames` : "--"}
+          </span>
+        </>}
+        {selectionMode === "range" && !fps && <>
+          {inlineField("Start", <NumberInput
+            label="Selection start (s)"
+            value={shownRange?.start ?? selection?.start ?? 0}
+            onCommit={(v) => commitTypedEdge("start", v)}
+            min={0}
+            max={duration > 0 ? roundTime(duration) : undefined}
+            step="any"
+            parse="float"
+            disabled={!editable || !ready}
+            className={inlineInput}
+          />)}
+          {inlineField("End", <NumberInput
+            label="Selection end (s)"
+            value={shownRange?.end ?? selection?.end ?? 0}
+            onCommit={(v) => commitTypedEdge("end", v)}
+            min={0}
+            max={duration > 0 ? roundTime(duration) : undefined}
+            step="any"
+            parse="float"
+            disabled={!editable || !ready}
+            className={inlineInput}
+          />)}
+          <span className="font-mono text-[11px] tabular-nums text-gray-400">
+            Length {shownRange ? formatTimeMs(shownRange.end - shownRange.start) : "--:--.---"}
+          </span>
+        </>}
+        {selectionMode === "point" && inlineField("Position (s)", <NumberInput
+          label="Position (s)"
+          value={shownPoint ?? point ?? 0}
+          onCommit={(v) => emitPoint(duration > 0 ? clamp(v, 0, duration) : Math.max(0, v))}
+          min={0}
+          max={duration > 0 ? roundTime(duration) : undefined}
+          step="any"
+          parse="float"
+          disabled={!editable || !ready}
+          className={inlineInput}
+        />)}
+        <div className="ml-auto grid grid-cols-[auto_auto] gap-x-3 font-mono text-[10px] leading-3 tabular-nums text-gray-400">
+          <span>Duration {formatTime(duration)}</span>
+          {transport && showPlayhead && <span>Playhead {formatTime(playheadTime)}</span>}
+          {cursor != null && <span>Cursor {formatTime(cursor)}</span>}
+          <span>Pointer {hoverTime != null ? formatTime(hoverTime) : "--"}</span>
+          <span>View {formatTime(view.start)}–{formatTime(viewEnd)}</span>
+        </div>
+        <KeysHelp>
+          <p className="text-gray-400">Keys act while the focus is in the player (click the waveform or a control first).</p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+            {keyRows.map(([keys, action]) => (
+              <div key={keys} className="contents">
+                <dt className="font-mono text-gray-200">{keys}</dt>
+                <dd>{action}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>
+            {editHelp ? `${editHelp} ` : ""}
+            Ctrl/Cmd+wheel zooms at the pointer; Shift+wheel scrolls.{editable ? " Arrow keys move a focused handle by one snap step (Shift: 10 steps)." : ""}
+          </p>
+        </KeysHelp>
+      </div>}
+
+      {wrap(<div
+        ref={bodyRef}
+        className={cn(compact ? "flex flex-col" : minimal ? "space-y-1" : "space-y-2", compact && fill && "min-h-0 flex-1 overflow-y-auto")}
+        style={compact ? { gap: TIMELINE_BODY_GAP_PX } : undefined}
+      >
+      <div className="relative">
       <div
         ref={containerRef}
         tabIndex={0}
@@ -869,6 +1085,11 @@ export default function WaveformTimeline({
         }}
         onPointerLeave={() => setHoverTime(null)}
       >
+        {underlay && band > 0 && laneReady && (
+          <div className="pointer-events-none absolute inset-x-0 overflow-hidden" style={{ top: ruler, height: band }}>
+            {underlay(lanesContext)}
+          </div>
+        )}
         <canvas id={canvasId} ref={canvasRef} className="absolute inset-0 h-full w-full" />
         {selectionMode === "range" && shownRange && (
           <>
@@ -890,8 +1111,10 @@ export default function WaveformTimeline({
           <div className="absolute bottom-1 right-2 text-[11px] text-red-300">Peaks request failed: {peaksError}</div>
         )}
       </div>
+      {renderOverlay && laneReady && renderOverlay(lanesContext)}
+      </div>
 
-      {renderLanes && width > 0 && view.span > 0 && renderLanes({ view, width, duration })}
+      {renderLanes && laneReady && renderLanes(lanesContext)}
 
       {(!minimal || scrollable) && <div
         ref={scrollTrackRef}
@@ -901,7 +1124,8 @@ export default function WaveformTimeline({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(scrollable ? (view.start / (duration - view.span)) * 100 : 0)}
-        className={cn("relative h-2.5 rounded bg-gray-800", !scrollable && "opacity-50")}
+        className={cn("relative shrink-0 rounded bg-gray-800", !scrollable && "opacity-50")}
+        style={{ height: TIMELINE_SCROLLBAR_PX }}
         onPointerDown={onTrackPointerDown}
       >
         <div
@@ -913,10 +1137,11 @@ export default function WaveformTimeline({
           onPointerCancel={onThumbPointerUp}
         />
       </div>}
+      </div>)}
 
       {belowScrollbar}
 
-      {!minimal && <>
+      {chrome === "full" && <>
       <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-gray-400">
         <span>Duration {formatTime(duration)}</span>
         {cursor != null && <span>Cursor {formatTime(cursor)}</span>}

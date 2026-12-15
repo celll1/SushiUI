@@ -46,7 +46,12 @@ function formatMetaNumber(image: GeneratedImage, key: string, maxDigits: number,
   return value == null ? "—" : `${Number(value.toFixed(maxDigits))}${unit}`;
 }
 
-const GALLERY_AUDIO_SEND_NOTE = "Every target sends the song. Prompt and Params follow the boxes, Studio included.";
+// Phones: the page scrolls and the padding clears the fixed buttons and bottom bar. lg: the player fills the
+// area between 40 px gutters that hold the previous/next buttons.
+const MEDIA_AREA_CLASS = "absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden px-3 pb-44 pt-36 lg:px-10 lg:py-3";
+const MEDIA_PLAYER_BOX_CLASS = "mx-auto w-full max-w-5xl lg:h-full lg:max-w-none";
+
+const GALLERY_AUDIO_SEND_NOTE ="Every target sends the song. Prompt and Params follow the boxes, Studio included.";
 
 const sendSelectionOf = (context: AudioPlayerSendContext | null) => ({
   range: context?.selection.mode === "range" ? context.selection.range : null,
@@ -55,6 +60,28 @@ const sendSelectionOf = (context: AudioPlayerSendContext | null) => ({
 
 const GALLERY_VIDEO_SEND_NOTE = "Inpaint, outpaint, reference and Studio receive the video and Current frame a captured PNG; Txt2Img receives no media. Prompt and Params follow the boxes.";
 const GALLERY_VIDEO_PROXY_NOTE = "The original is a lossless FFV1 file the browser cannot decode: inpaint and outpaint play its H.264 proxy (same frames, lossy encode) and upload the original when generating; Studio playback and frame capture use the proxy; reference video receives the original.";
+
+/** Long text clamped to a few lines with a Show more / Show less toggle when it overflows. */
+function ClampedText({ text, className }: { text: string; className?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const ref = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => setExpanded(false), [text]);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && !expanded) setOverflows(el.scrollHeight > el.clientHeight + 1);
+  }, [text, expanded]);
+  return (
+    <div>
+      <p ref={ref} className={`text-gray-100 break-words ${expanded ? "" : "line-clamp-4"} ${className ?? ""}`}>{text}</p>
+      {(overflows || expanded) && (
+        <button type="button" onClick={() => setExpanded((v) => !v)} className="text-xs text-blue-400 hover:text-blue-300">
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** The range the loaded model's Inpaint would regenerate for sent frames; null when it has no temporal inpaint. */
 function inpaintPreviewFor(targets: VideoSendTarget[], caps: ArchCapabilities | null, arch: string | null | undefined, numFrames: number | null) {
@@ -244,6 +271,7 @@ export default function ImageGrid() {
   const isSelectedVideo = selectedMediaKind === "video";
   const isSelectedAudio = selectedMediaKind === "audio";
   const isSelectedStill = selectedMediaKind === "image";
+  const isSelectedMedia = isSelectedAudio || isSelectedVideo;
   const [sendImage, setSendImage] = useState(true);
   const [sendPrompt, setSendPrompt] = useState(true);
   const [sendParameters, setSendParameters] = useState(true);
@@ -297,6 +325,16 @@ export default function ImageGrid() {
   const [gridColumns, setGridColumns] = useState(6);
   const [showFullSizeImage, setShowFullSizeImage] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  // lg and up: the detail fits the viewport, players fill the media area and the sidebar card is the only send menu.
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
@@ -1461,7 +1499,7 @@ export default function ImageGrid() {
           {/* Back button - Desktop */}
           <button
             onClick={closeDetail}
-            className="hidden lg:flex items-center gap-2 text-blue-400 hover:text-blue-300 mb-4"
+            className="hidden lg:flex items-center gap-2 text-blue-400 hover:text-blue-300 mb-2"
           >
             <ArrowLeft className="h-5 w-5" />
             <span>Back to gallery</span>
@@ -1493,7 +1531,8 @@ export default function ImageGrid() {
             />
           )}
 
-          <div className="flex h-screen flex-col gap-2.5 lg:h-[calc(100vh-7.5rem)] lg:flex-row lg:p-2">
+          {/* 6.5rem = top bar 3rem + content padding 1.5rem + back link 1.25rem + 0.5rem margin, with 0.25rem spare. */}
+          <div className="flex h-screen flex-col gap-2.5 lg:h-[calc(100vh-6.5rem)] lg:flex-row lg:p-2">
             {/* Left Sidebar - Details (Desktop always visible, Mobile toggleable) */}
             <div className={`
               fixed lg:relative top-0 left-0 h-full w-80 lg:w-72 max-w-[calc(100vw-5rem)] lg:max-w-none z-50 lg:z-auto
@@ -1525,24 +1564,39 @@ export default function ImageGrid() {
                     <div className="break-all">
                       <span className="text-gray-400">File:</span> <span className="font-mono">{selectedImage.filename}</span>
                     </div>
+                    <div>
+                      <span className="text-gray-400">Type:</span> {selectedImage.generation_type}
+                    </div>
+                    <div>
+                      <span className="text-gray-400">Created:</span> {new Date(selectedImage.created_at).toLocaleString()}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {!isSelectedAudio && (
+                        <div>
+                          <span className="text-gray-400">Size:</span> {selectedImage.width}x{selectedImage.height}
+                        </div>
+                      )}
+                      <div>
+                        <span className="text-gray-400">Seed:</span> {selectedImage.seed}
+                      </div>
+                    </div>
+                    {selectedImage.ancestral_seed != null && selectedImage.ancestral_seed >= 0 && (
+                      <div>
+                        <span className="text-gray-400">Ancestral Seed:</span> {selectedImage.ancestral_seed}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <span className="text-gray-400">Prompt:</span>
-                    <p className="text-gray-100 break-words">{selectedImage.prompt}</p>
+                    <ClampedText text={selectedImage.prompt ?? ""} />
                   </div>
                 {selectedImage.negative_prompt && (
                   <div>
                     <span className="text-gray-400">Negative Prompt:</span>
-                    <p className="text-gray-100 break-words">{selectedImage.negative_prompt}</p>
+                    <ClampedText text={selectedImage.negative_prompt} />
                   </div>
                 )}
                 <div className="space-y-2">
-                  <div>
-                    <span className="text-gray-400">Type:</span> {selectedImage.generation_type}
-                  </div>
-                  <div>
-                    <span className="text-gray-400">Created:</span> {new Date(selectedImage.created_at).toLocaleString()}
-                  </div>
                   {/* Video rows: show video-relevant fields and suppress the
                       image-only steps/cfg/sampler/scheduler (which carry
                       meaningless defaults for video). */}
@@ -1632,24 +1686,24 @@ export default function ImageGrid() {
                       {selectedImage.parameters?.lyrics && (
                         <div>
                           <span className="text-gray-400">Lyrics:</span>
-                          <p className="text-gray-100 break-words whitespace-pre-wrap">{selectedImage.parameters.lyrics}</p>
+                          <ClampedText text={String(selectedImage.parameters.lyrics)} className="whitespace-pre-wrap" />
                         </div>
                       )}
                       {selectedImage.parameters?.ace_music_plan && (
                         <>
                           <details className="text-xs text-gray-300">
-                            <summary>ACE Music plan</summary>
-                            <pre className="whitespace-pre-wrap break-words mt-2">{selectedImage.parameters.ace_music_plan}</pre>
+                            <summary className="cursor-pointer">ACE Music plan</summary>
+                            <pre className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap break-words">{selectedImage.parameters.ace_music_plan}</pre>
                           </details>
                           {selectedImage.parameters.ace_music_abc_text && (
                             <details className="text-xs text-gray-300">
-                              <summary>ABC score</summary>
-                              <pre className="whitespace-pre-wrap break-words mt-2">{selectedImage.parameters.ace_music_abc_text}</pre>
+                              <summary className="cursor-pointer">ABC score</summary>
+                              <pre className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap break-words">{selectedImage.parameters.ace_music_abc_text}</pre>
                             </details>
                           )}
                           <details className="text-xs text-gray-300">
-                            <summary>ACE Music effective settings</summary>
-                            <pre className="whitespace-pre-wrap break-words mt-2">{JSON.stringify({
+                            <summary className="cursor-pointer">ACE Music effective settings</summary>
+                            <pre className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap break-words">{JSON.stringify({
                               condition: selectedImage.parameters.ace_music_condition,
                               settings: selectedImage.parameters.ace_music_effective_config,
                               timings: selectedImage.parameters.ace_music_timings,
@@ -1659,8 +1713,8 @@ export default function ImageGrid() {
                       )}
                       {selectedImage.parameters?.yue2_cot && (
                         <details className="text-xs text-gray-300">
-                          <summary>YuE2 planning and effective settings</summary>
-                          <pre className="whitespace-pre-wrap break-words mt-2">{JSON.stringify({
+                          <summary className="cursor-pointer">YuE2 planning and effective settings</summary>
+                          <pre className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap break-words">{JSON.stringify({
                             planning: selectedImage.parameters.yue2_cot,
                             abc: selectedImage.parameters.yue2_abc_text,
                             truncated: selectedImage.parameters.yue2_truncated,
@@ -1714,21 +1768,6 @@ export default function ImageGrid() {
                         </div>
                       )}
                     </>
-                  )}
-                  <div className="grid grid-cols-2 gap-2">
-                    {!isSelectedAudio && (
-                      <div>
-                        <span className="text-gray-400">Size:</span> {selectedImage.width}x{selectedImage.height}
-                      </div>
-                    )}
-                    <div>
-                      <span className="text-gray-400">Seed:</span> {selectedImage.seed}
-                    </div>
-                  </div>
-                  {selectedImage.ancestral_seed != null && selectedImage.ancestral_seed >= 0 && (
-                    <div>
-                      <span className="text-gray-400">Ancestral Seed:</span> {selectedImage.ancestral_seed}
-                    </div>
                   )}
                   {/* Advanced CFG parameters */}
                   {selectedImage.cfg_schedule_type && selectedImage.cfg_schedule_type !== 'constant' && (
@@ -2701,7 +2740,7 @@ export default function ImageGrid() {
                         <Button
                           onClick={() => handleDeleteImage(selectedImage, false)}
                           variant="danger"
-                          size="sm"
+                          size="xs"
                           className="w-full flex items-center justify-center"
                           disabled={deletingImage}
                           title="Removes only the gallery database record; the file, sidecar JSON, thumbnail, and poster stay on disk"
@@ -2712,7 +2751,7 @@ export default function ImageGrid() {
                         <Button
                           onClick={() => handleDeleteImage(selectedImage, true)}
                           variant="danger"
-                          size="sm"
+                          size="xs"
                           className="w-full flex items-center justify-center"
                           disabled={deletingImage}
                           title="Deletes the database record AND the file, sidecar JSON, thumbnail, poster, and proxy on disk"
@@ -2744,7 +2783,7 @@ export default function ImageGrid() {
                 return currentIndex > 0 && (
                   <button
                     onClick={() => openImageDetail(filteredImages[currentIndex - 1])}
-                    className="hidden lg:flex absolute left-4 z-10 bg-black bg-opacity-50 hover:bg-opacity-75 text-white text-3xl w-12 h-12 rounded-full items-center justify-center transition-all"
+                    className={`hidden lg:flex absolute z-10 bg-black bg-opacity-50 hover:bg-opacity-75 text-white rounded-full items-center justify-center transition-all ${isSelectedMedia ? "left-1 h-8 w-8 text-xl" : "left-4 h-12 w-12 text-3xl"}`}
                     title="Previous image (← key)"
                   >
                     ‹
@@ -2761,8 +2800,8 @@ export default function ImageGrid() {
                 {isSelectedVideo ? (
                   // Same-origin /outputs source, so frame capture is not tainted. The poster is the
                   // native-resolution frame saved next to the video, not the 256px thumbnail.
-                  <div className="absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden px-3 pb-44 pt-36 lg:p-4">
-                    <div className="mx-auto w-full max-w-5xl">
+                  <div className={MEDIA_AREA_CLASS}>
+                    <div className={MEDIA_PLAYER_BOX_CLASS}>
                       <VideoPlayer
                         key={selectedImage.id}
                         imageId={selectedImage.id}
@@ -2771,8 +2810,9 @@ export default function ImageGrid() {
                         metadataFps={selectedImage.fps ?? selectedImage.parameters?.fps}
                         metadataFrames={galleryMediaNumber(selectedImage, "num_frames")}
                         laneStorageKey="gallery"
+                        fill={isDesktop}
                         onSendContextChange={(context) => videoSendStore.set(selectedImage.id, context)}
-                        renderActions={(context) => (
+                        renderActions={isDesktop ? undefined : (context) => (
                           <VideoSendMenu
                             presentation="popover"
                             targets={videoTargets}
@@ -2789,17 +2829,17 @@ export default function ImageGrid() {
                     </div>
                   </div>
                 ) : isSelectedAudio ? (
-                  // Scrolls vertically on phones; the padding clears the fixed mobile buttons and bottom bar.
-                  <div className="absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden px-3 pb-44 pt-36 lg:p-4">
-                    <div className="mx-auto w-full max-w-5xl">
+                  <div className={MEDIA_AREA_CLASS}>
+                    <div className={MEDIA_PLAYER_BOX_CLASS}>
                       <AudioPlayer
                         key={selectedImage.id}
                         imageId={selectedImage.id}
                         src={`/outputs/${selectedImage.filename}`}
                         parameters={selectedImage.parameters ?? null}
                         laneStorageKey="gallery"
+                        fill={isDesktop}
                         onSendContextChange={(context) => audioSendStore.set(selectedImage.id, context)}
-                        renderActions={(context) => (
+                        renderActions={isDesktop ? undefined : (context) => (
                           <AudioSendMenu
                             presentation="popover"
                             targets={audioTargets}
@@ -2838,7 +2878,7 @@ export default function ImageGrid() {
                 return currentIndex >= 0 && currentIndex < filteredImages.length - 1 && (
                   <button
                     onClick={() => openImageDetail(filteredImages[currentIndex + 1])}
-                    className="hidden lg:flex absolute right-4 z-10 bg-black bg-opacity-50 hover:bg-opacity-75 text-white text-3xl w-12 h-12 rounded-full items-center justify-center transition-all"
+                    className={`hidden lg:flex absolute z-10 bg-black bg-opacity-50 hover:bg-opacity-75 text-white rounded-full items-center justify-center transition-all ${isSelectedMedia ? "right-1 h-8 w-8 text-xl" : "right-4 h-12 w-12 text-3xl"}`}
                     title="Next image (→ key)"
                   >
                     ›
@@ -2873,7 +2913,7 @@ export default function ImageGrid() {
           })()}
 
           {/* Mobile: Fixed bottom Send Options and Buttons */}
-          <div className="fixed bottom-4 portrait:left-1/2 portrait:-translate-x-1/2 landscape:right-4 landscape:translate-x-0 z-30 lg:hidden flex flex-col gap-2 bg-gray-900 bg-opacity-95 p-3 rounded-lg shadow-lg">
+          <div className="fixed bottom-4 portrait:left-1/2 portrait:-translate-x-1/2 landscape:right-4 landscape:translate-x-0 z-30 lg:hidden flex max-w-[calc(100vw-2rem)] flex-col gap-2 bg-gray-900 bg-opacity-95 p-3 rounded-lg shadow-lg">
             {/* Send options checkboxes */}
             <div className="flex items-center gap-3 text-xs text-white">
               {!isSelectedAudio && !isSelectedVideo && (
@@ -2908,7 +2948,7 @@ export default function ImageGrid() {
             </div>
 
             {/* Buttons */}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => handleDownload(selectedImage)}
                 className="px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded"

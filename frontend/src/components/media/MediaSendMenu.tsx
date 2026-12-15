@@ -9,9 +9,9 @@ export interface MediaSendMenuTarget {
   id: string;
   panel: string;
   label: string;
-  /** Second line, e.g. the architecture the target runs on. */
+  /** Badge after the label, e.g. the architecture the target runs on. */
   sublabel?: string | null;
-  /** Shows the second line as a mismatch with the loaded model. */
+  /** Shows the badge as a mismatch with the loaded model. */
   sublabelMismatch?: boolean;
   note: string | null;
   disabledReason?: string | null;
@@ -20,8 +20,10 @@ export interface MediaSendMenuTarget {
 export interface MediaSendMenuProps<T extends MediaSendMenuTarget> {
   targets: T[];
   groups: ReadonlyArray<{ panel: string; title: string }>;
-  /** Right-hand text of a row, and why the row cannot be sent (null = it can). */
+  /** Right-hand text of a row (empty = none), and why the row cannot be sent (null = it can). */
   describe: (target: T) => { text: string; missing: string | null };
+  /** Line above the list, e.g. the current selection. */
+  summary?: ReactNode;
   onSend: (target: T) => void | Promise<void>;
   /** "popover": a Send button opening the list; "inline": the list itself. */
   presentation?: "inline" | "popover";
@@ -45,7 +47,7 @@ export function partitionSendTargets<T extends MediaSendMenuTarget>(targets: T[]
   return { primary: targets.filter((t) => !t.sublabelMismatch), others: targets.filter((t) => t.sublabelMismatch) };
 }
 
-function TargetList<T extends MediaSendMenuTarget>({ targets, groups, describe, onSend, disabled, downloadHref, downloadName, footer, note, busy, setBusy }:
+function TargetList<T extends MediaSendMenuTarget>({ targets, groups, describe, summary, onSend, disabled, downloadHref, downloadName, footer, note, busy, setBusy }:
   MediaSendMenuProps<T> & { busy: boolean; setBusy: (busy: boolean) => void }) {
   const send = async (target: T) => {
     setBusy(true);
@@ -60,8 +62,8 @@ function TargetList<T extends MediaSendMenuTarget>({ targets, groups, describe, 
     const group = list.filter((t) => t.panel === panel);
     if (!group.length) return null;
     return (
-      <div key={panel} className="space-y-1">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">{title}</div>
+      <div key={panel} className="space-y-0.5">
+        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-gray-500">{title}</div>
         {group.map((target) => {
           const scope = describe(target);
           const missing = target.disabledReason ?? scope.missing;
@@ -72,19 +74,23 @@ function TargetList<T extends MediaSendMenuTarget>({ targets, groups, describe, 
                 onClick={() => void send(target)}
                 disabled={disabled || busy || missing != null}
                 title={missing ?? target.note ?? undefined}
-                className="flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-gray-700 bg-gray-800 px-2 py-1.5 text-left text-xs text-gray-200 transition-colors hover:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full min-w-0 items-center gap-1.5 rounded border border-gray-700 bg-gray-800 px-2 py-1 text-left text-xs leading-4 text-gray-200 transition-colors hover:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <span className="min-w-0">
-                  <span className="block truncate">{target.label}</span>
-                  {target.sublabel && (
-                    <span className={cn("block truncate text-[11px]", target.sublabelMismatch ? "text-amber-300/90" : "text-gray-500")}>
-                      {target.sublabel}
-                    </span>
-                  )}
-                </span>
-                <span className="shrink-0 font-mono text-[11px] tabular-nums text-gray-400">{scope.text}</span>
+                <span className="min-w-0 flex-1 break-words">{target.label}</span>
+                {target.sublabel && (
+                  <span
+                    className={cn(
+                      "max-w-[8rem] shrink-0 truncate rounded border px-1 text-[10px] leading-4",
+                      target.sublabelMismatch ? "border-amber-500/30 text-amber-300/90" : "border-gray-600 text-gray-400",
+                    )}
+                    title={target.sublabel}
+                  >
+                    {target.sublabel}
+                  </span>
+                )}
+                {scope.text && <span className="shrink-0 font-mono text-[10px] tabular-nums text-gray-400">{scope.text}</span>}
               </button>
-              {showNotes && target.note && <p className="mt-0.5 text-[11px] text-amber-300/90">{target.note}</p>}
+              {showNotes && target.note && <p className="mt-0.5 text-[10px] leading-3 text-amber-300/90">{target.note}</p>}
             </div>
           );
         })}
@@ -93,12 +99,13 @@ function TargetList<T extends MediaSendMenuTarget>({ targets, groups, describe, 
   });
   return (
     <div className="space-y-2">
+      {summary && <p className="font-mono text-[10px] tabular-nums text-gray-400">{summary}</p>}
       {renderGroups(primary, true)}
       {others.length > 0 && (
         <details className="rounded-md border border-gray-800 px-2 py-1.5">
           <summary className="cursor-pointer text-[11px] text-gray-400">Other models ({others.length})</summary>
           <div className="mt-2 space-y-2">
-            <p className="text-[11px] text-gray-500">These run on the model named under each entry; load it before generating.</p>
+            <p className="text-[11px] text-gray-500">These run on the model named on each entry's badge; load it before generating.</p>
             {renderGroups(others, false)}
           </div>
         </details>

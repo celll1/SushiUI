@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import Button from "@/components/common/Button";
 import FramePreviewTooltip from "@/components/common/FramePreviewTooltip";
 import { useStartup } from "@/contexts/StartupContext";
-import { type AudioTimeRange, type AudioTimeView, formatTimeMs, isValidRange, timeToX, xToTime } from "@/utils/audioWaveform";
+import { type AudioTimeRange, type AudioTimeView, formatTimeMs, isValidRange } from "@/utils/audioWaveform";
 import { mediaRequestErrorMessage } from "@/utils/api";
 import { videoFrameCount } from "@/utils/mediaSendTargets";
 import { captureFrameTarget, frameAt, frameSeekTime, normalizeFrameRate } from "@/utils/mediaTransport";
@@ -56,6 +56,8 @@ export interface VideoPlayerProps {
    * "tile": picture, play/pause and a seek strip, for thumbnails.
    */
   variant?: "full" | "compact" | "tile";
+  /** "full" only: fills a host of bounded height; the picture takes the height left by the controls and timeline. */
+  fill?: boolean;
   autoPlay?: boolean;
   /** Mute and loop state at mount (the transport controls change them afterwards). */
   initialMuted?: boolean;
@@ -113,6 +115,8 @@ type AudioLaneState =
   | { status: "unavailable" };
 
 const FILMSTRIP_HEIGHT = 48;
+const AUDIO_LANE_HEIGHT = 56;
+const BARE_TIMELINE_HEIGHT = 28;
 const FILMSTRIP_DEBOUNCE_MS = 150;
 const FILMSTRIP_POOL = "filmstrip";
 const SEEK_TIMEOUT_MS = 4000;
@@ -152,14 +156,13 @@ interface FilmstripLaneProps {
   duration: number;
   fps: number | null;
   aspect: number;
-  range: AudioTimeRange | null;
-  playhead: number;
-  onSeek: (seconds: number) => void;
-  onHover: (seconds: number | null) => void;
 }
 
-/** Frames across the visible view, grabbed off-DOM after the view settles; the grabber caches per source. */
-function FilmstripLane({ src, view, width, duration, fps, aspect, range, playhead, onSeek, onHover }: FilmstripLaneProps) {
+/**
+ * Frames across the visible view, grabbed off-DOM after the view settles; the grabber caches per source.
+ * Drawn under the timeline, which owns the pointer input, selection and playhead.
+ */
+function FilmstripLane({ src, view, width, duration, fps, aspect }: FilmstripLaneProps) {
   const tileWidth = Math.max(24, FILMSTRIP_HEIGHT * (aspect > 0 ? aspect : 16 / 9));
   const count = Math.max(1, Math.floor(width / tileWidth));
   const times = useMemo(() => Array.from({ length: count }, (_, i) => {
@@ -187,34 +190,16 @@ function FilmstripLane({ src, view, width, duration, fps, aspect, range, playhea
     };
   }, [src, timesKey, fps]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const timeAt = (clientX: number, el: HTMLElement) => xToTime(clientX - el.getBoundingClientRect().left, view, width, duration);
-  const rangeX0 = range ? Math.max(0, timeToX(range.start, view, width)) : 0;
-  const rangeX1 = range ? Math.min(width, timeToX(range.end, view, width)) : 0;
-  const playheadX = timeToX(playhead, view, width);
   const tile = width / count;
 
   return (
-    <div
-      className="relative cursor-pointer overflow-hidden rounded border border-gray-700 bg-gray-950"
-      style={{ height: FILMSTRIP_HEIGHT }}
-      onPointerMove={(e) => onHover(timeAt(e.clientX, e.currentTarget))}
-      onPointerLeave={() => onHover(null)}
-      onClick={(e) => onSeek(timeAt(e.clientX, e.currentTarget))}
-      aria-label="Filmstrip"
-      role="img"
-    >
+    <div className="relative h-full overflow-hidden bg-gray-950" aria-label="Filmstrip" role="img">
       {times.map((t, i) => (
         thumbs[i]
           // eslint-disable-next-line @next/next/no-img-element
           ? <img key={`${i}:${t}`} src={thumbs[i]!} alt="" className="absolute top-0 h-full object-cover" style={{ left: i * tile, width: tile }} />
           : <div key={`${i}:${t}`} className="absolute top-0 h-full border-r border-gray-800 bg-gray-900" style={{ left: i * tile, width: tile }} />
       ))}
-      {range && rangeX1 > rangeX0 && (
-        <div className="pointer-events-none absolute inset-y-0 border-x border-violet-400 bg-violet-500/20" style={{ left: rangeX0, width: rangeX1 - rangeX0 }} />
-      )}
-      {playheadX >= 0 && playheadX <= width && (
-        <div className="pointer-events-none absolute inset-y-0 w-px bg-emerald-400" style={{ left: playheadX }} />
-      )}
     </div>
   );
 }
@@ -225,6 +210,7 @@ export default function VideoPlayer({
   src,
   poster,
   variant = "full",
+  fill: fillProp = false,
   autoPlay = false,
   initialMuted = false,
   initialLoop = false,
@@ -241,6 +227,7 @@ export default function VideoPlayer({
 }: VideoPlayerProps) {
   const full = variant === "full";
   const tile = variant === "tile";
+  const fill = full && fillProp;
   const { mediaAnalysisDefaults } = useStartup();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const metaFps = normalizeFrameRate(metadataFps);
@@ -392,23 +379,55 @@ export default function VideoPlayer({
       onClick={() => toggleLane(lane)}
       aria-pressed={lanes[lane]}
       title={`${lanes[lane] ? "Hide" : "Show"} the ${label.toLowerCase()}`}
+      aria-label={label}
     >
-      <span className="inline-flex items-center gap-1">{icon}{label}</span>
+      <span className="inline-flex items-center gap-1">{icon}<span className="hidden 2xl:inline">{label}</span></span>
     </Button>
   );
 
+  const transportRow = (
+    <>
+      <Button size="xs" variant="secondary" onClick={() => transport.stepFrames(-1)} disabled={!fps || !(duration > 0)} title="Previous frame (←)">
+        <ChevronLeft className="h-3 w-3" />
+      </Button>
+      <Button size="xs" variant="secondary" onClick={() => transport.stepFrames(1)} disabled={!fps || !(duration > 0)} title="Next frame (→)">
+        <ChevronRight className="h-3 w-3" />
+      </Button>
+      <TransportBar transport={transport} mediaKind="video" selection={validRange} compact={full} className="min-w-0 flex-1" />
+      <Button size="xs" variant="secondary" onClick={toggleFullscreen} disabled={!(duration > 0)} title="Fullscreen (Esc exits)">
+        <Maximize className="h-3 w-3" />
+      </Button>
+    </>
+  );
+  const filmstripShown = full && lanes.filmstrip;
+  const timelineHeight = full
+    ? (filmstripShown ? FILMSTRIP_HEIGHT : 0) + (showWaveform ? AUDIO_LANE_HEIGHT : filmstripShown ? 0 : BARE_TIMELINE_HEIGHT)
+    : tile ? 10 : BARE_TIMELINE_HEIGHT;
+  const hoverPreview = (view: AudioTimeView) => (
+    <FramePreviewTooltip
+      videoSrc={hoverPreviewTime != null ? src : null}
+      timeSec={hoverPreviewTime ?? 0}
+      leftPercent={hoverTime != null && view.span > 0 ? ((hoverTime - view.start) / view.span) * 100 : 0}
+      label={hoverLabel}
+      visible={hoverTime != null}
+      fps={fps}
+    />
+  );
+
   return (
-    <MediaPlayerScope transport={transport} mediaKind="video" className={cn("w-full min-w-0", tile ? "space-y-1" : full ? "space-y-3" : "space-y-2", className)}>
-      {(full || renderActions || (downloadUrl && !tile)) && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {full && laneButton("filmstrip", "Filmstrip", <Film className="h-3 w-3" />)}
-          {full && laneButton("waveform", "Audio", <AudioWaveform className="h-3 w-3" />, audioLane.status !== "ready")}
+    <MediaPlayerScope
+      transport={transport}
+      mediaKind="video"
+      className={cn("w-full min-w-0", fill ? "flex h-full min-h-0 flex-col gap-1.5" : tile ? "space-y-1" : "space-y-2", className)}
+    >
+      {(renderActions || (downloadUrl && !tile)) && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {downloadUrl && <MediaDownloadLink href={downloadUrl} />}
           {renderActions && <div className="ml-auto">{renderActions(sendContext)}</div>}
         </div>
       )}
 
-      <div className={cn("relative flex justify-center overflow-hidden bg-black", tile ? "rounded" : "rounded-lg")}>
+      <div className={cn("relative flex justify-center overflow-hidden bg-black", tile ? "rounded" : "rounded-lg", fill && "min-h-0 flex-1 items-center")}>
         <video
           ref={videoRef}
           src={src}
@@ -434,28 +453,27 @@ export default function VideoPlayer({
             setPlaybackError(error ? `code ${error.code}${error.message ? `: ${error.message}` : ""}` : "unknown error");
             onPlaybackError?.();
           }}
-          className={cn(videoClassName ?? "max-h-[60vh] w-auto max-w-full", "focus:outline-none focus-visible:ring-1 focus-visible:ring-violet-500", !playbackError && "cursor-pointer")}
+          className={cn(
+            videoClassName ?? (fill ? "h-full w-full object-contain" : "max-h-[60vh] w-auto max-w-full"),
+            "focus:outline-none focus-visible:ring-1 focus-visible:ring-violet-500",
+            !playbackError && "cursor-pointer",
+          )}
         />
       </div>
-      {playbackError && !tile && <p className="text-xs text-red-300">The browser could not play this file ({playbackError}).</p>}
+      {playbackError && !tile && <p className="shrink-0 text-xs text-red-300">The browser could not play this file ({playbackError}).</p>}
 
       {tile ? (
         <div className="flex items-center gap-1">
           <TransportBar transport={transport} mediaKind="video" minimal className="min-w-0 flex-1" />
           {downloadUrl && <MediaDownloadLink href={downloadUrl} iconOnly />}
         </div>
-      ) :<div className="flex flex-wrap items-center gap-1.5">
-        <Button size="xs" variant="secondary" onClick={() => transport.stepFrames(-1)} disabled={!fps || !(duration > 0)} title="Previous frame (←)">
-          <ChevronLeft className="h-3 w-3" />
-        </Button>
-        <Button size="xs" variant="secondary" onClick={() => transport.stepFrames(1)} disabled={!fps || !(duration > 0)} title="Next frame (→)">
-          <ChevronRight className="h-3 w-3" />
-        </Button>
-        <TransportBar transport={transport} mediaKind="video" selection={validRange} className="min-w-0 flex-1" />
-        <Button size="xs" variant="secondary" onClick={toggleFullscreen} disabled={!(duration > 0)} title="Fullscreen (Esc exits)">
-          <Maximize className="h-3 w-3" />
-        </Button>
-      </div>}
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {transportRow}
+          {full && laneButton("filmstrip", "Filmstrip", <Film className="h-3 w-3" />)}
+          {full && laneButton("waveform", "Audio", <AudioWaveform className="h-3 w-3" />, audioLane.status !== "ready")}
+        </div>
+      )}
 
       {timelineSource ? (
         <WaveformTimeline
@@ -469,46 +487,27 @@ export default function VideoPlayer({
           selectionLabel="Selection"
           snapSeconds={fps ? 1 / fps : 0}
           minLength={fps ? 1 / fps : 0}
-          height={showWaveform ? 72 : tile ? 10 : 28}
-          chrome={full ? "full" : "minimal"}
+          height={timelineHeight}
+          chrome={full ? "compact" : "minimal"}
+          className={fill ? "shrink-0" : undefined}
           rulerHeight={tile ? 0 : undefined}
           touchTapOnly={tile}
           channelMode="merged"
           onHoverTimeChange={tile ? undefined : setHoverTime}
           keyHandlers={{ toggleLoop }}
-          renderLanes={tile ? undefined : ({ view, width, duration: laneDuration }) => (
-            <div className="relative">
-              <FramePreviewTooltip
-                videoSrc={hoverPreviewTime != null ? src : null}
-                timeSec={hoverPreviewTime ?? 0}
-                leftPercent={hoverTime != null && view.span > 0 ? ((hoverTime - view.start) / view.span) * 100 : 0}
-                label={hoverLabel}
-                visible={hoverTime != null}
-                fps={fps}
-              />
-              {full && lanes.filmstrip && (
-                <FilmstripLane
-                  src={src}
-                  view={view}
-                  width={width}
-                  duration={laneDuration}
-                  fps={fps}
-                  aspect={aspect}
-                  range={validRange}
-                  playhead={transport.currentTime}
-                  onSeek={transport.seek}
-                  onHover={setHoverTime}
-                />
-              )}
-            </div>
-          )}
+          underlay={filmstripShown ? ({ view, width, duration: laneDuration }) => (
+            <FilmstripLane src={src} view={view} width={width} duration={laneDuration} fps={fps} aspect={aspect} />
+          ) : undefined}
+          underlayHeight={filmstripShown ? FILMSTRIP_HEIGHT : 0}
+          renderOverlay={full ? ({ view }) => hoverPreview(view) : undefined}
+          renderLanes={tile || full ? undefined : ({ view }) => <div className="relative">{hoverPreview(view)}</div>}
         />
       ) : tile ? null : (
-        <p className="text-xs text-gray-500">{playbackError ? "The timeline needs a playable file." : "Loading video…"}</p>
+        <p className="shrink-0 text-xs text-gray-500">{playbackError ? "The timeline needs a playable file." : "Loading video…"}</p>
       )}
 
       {full && (fpsNote || audioNote) && (
-        <div className="space-y-1 text-[11px] text-gray-500">
+        <div className="shrink-0 space-y-0.5 text-[11px] leading-4 text-gray-500">
           {fpsNote && <p>{fpsNote}</p>}
           {audioNote && <p>{audioNote}</p>}
         </div>

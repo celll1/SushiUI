@@ -4020,3 +4020,48 @@ test('send menu shows the loaded model\'s targets first and other models behind 
   assert.equal(grid.split('{!isSelectedAudio && !isSelectedVideo && (').length - 1, 2, 'the Image box is for images only (desktop and mobile)');
   assert(!grid.includes('the Image box does not apply') && !grid.includes('whatever the Image box says'));
 });
+
+test('fitted audio player splits the measured lanes body by the shown lanes and keeps minimums', () => {
+  const l = load('utils/mediaPlayerLayout.ts');
+  const chrome = (items) => l.TIMELINE_RULER_PX + l.TIMELINE_SCROLLBAR_PX + l.TIMELINE_BODY_GAP_PX * (items - 1);
+  const sum = (h) => h.waveform + h.spectrogram + h.loudness;
+  const all = l.allocateAudioLaneHeights(524, {spectrogram: true, loudness: true});
+  assert.equal(sum(all), 524 - chrome(4), 'the lanes take the whole body');
+  assert(all.waveform > all.spectrogram && all.spectrogram > all.loudness);
+  assert.deepEqual(all, {waveform: 231, spectrogram: 147, loudness: 98});
+  const wave = l.allocateAudioLaneHeights(524, {spectrogram: false, loudness: false});
+  assert.deepEqual(wave, {waveform: 524 - chrome(2), spectrogram: 0, loudness: 0}, 'hidden lanes get nothing');
+  const loud = l.allocateAudioLaneHeights(524.9, {spectrogram: false, loudness: true});
+  assert.equal(loud.spectrogram, 0);
+  assert.equal(sum(loud), 524 - chrome(3), 'fractional heights are floored');
+  assert.deepEqual(l.allocateAudioLaneHeights(120, {spectrogram: true, loudness: true}), l.AUDIO_LANE_MIN_PX, 'a short body keeps the minimums and scrolls');
+  assert.deepEqual(l.allocateAudioLaneHeights(0, {spectrogram: false, loudness: true}), {waveform: 64, spectrogram: 0, loudness: 32});
+  for (let body = 100; body <= 1200; body += 37) {
+    const h = l.allocateAudioLaneHeights(body, {spectrogram: true, loudness: true});
+    assert(h.waveform >= 64 && h.spectrogram >= 48 && h.loudness >= 32, `minimums at ${body}`);
+    if (body - chrome(4) >= 144) assert.equal(sum(h), body - chrome(4), `exact fill at ${body}`);
+  }
+  assert.equal(l.audioInfoPlacement(1400, true), 'side');
+  assert.equal(l.audioInfoPlacement(l.AUDIO_INFO_SIDE_MIN_WIDTH, true), 'side');
+  assert.equal(l.audioInfoPlacement(l.AUDIO_INFO_SIDE_MIN_WIDTH - 1, true), 'tabs');
+  assert.equal(l.audioInfoPlacement(1400, false), 'none');
+
+  const timeline = fs.readFileSync(path.join(sourceRoot, 'components/media/WaveformTimeline.tsx'), 'utf8');
+  assert(timeline.includes('style={{ height: TIMELINE_SCROLLBAR_PX }}') && timeline.includes('const DEFAULT_RULER = TIMELINE_RULER_PX;'),
+    'the timeline draws with the sizes the allocation subtracts');
+  const player = fs.readFileSync(path.join(sourceRoot, 'components/media/AudioPlayer.tsx'), 'utf8');
+  assert(player.includes('allocateAudioLaneHeights(bodyHeight, { spectrogram: showSpectrogram, loudness: showLoudness })'));
+  assert(player.includes('height={laneHeights.spectrogram}') && player.includes('height={laneHeights.loudness}'));
+});
+
+test('gallery detail fits the desktop viewport with one send surface per layout', () => {
+  const grid = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(grid.includes('lg:h-[calc(100vh-6.5rem)]'));
+  assert.equal(grid.split('fill={isDesktop}').length - 1, 2, 'audio and video players fill the media area on desktop');
+  assert.equal(grid.split('renderActions={isDesktop ? undefined : (context) => (').length - 1, 2,
+    'the in-player Send popover is only for phones; the sidebar card serves desktop');
+  assert(grid.includes('<ClampedText text={selectedImage.prompt ?? ""} />'));
+  const video = fs.readFileSync(path.join(sourceRoot, 'components/media/VideoPlayer.tsx'), 'utf8');
+  assert(video.includes('underlay={filmstripShown ?'), 'the filmstrip is drawn under the selection timeline');
+  assert(video.includes('fill ? "h-full w-full object-contain"'));
+});

@@ -8,6 +8,7 @@ import Card from "@/components/common/Card";
 import { useStartup } from "@/contexts/StartupContext";
 import { type AudioTimeRange, isValidRange } from "@/utils/audioWaveform";
 import { declaredAudioFields } from "@/utils/audioAnalysisDisplay";
+import { AUDIO_LANE_DEFAULT_PX, allocateAudioLaneHeights, audioInfoPlacement } from "@/utils/mediaPlayerLayout";
 import AnalysisSummary from "./AnalysisSummary";
 import LoudnessLane from "./LoudnessLane";
 import MediaPlayerScope from "./MediaPlayerScope";
@@ -48,6 +49,11 @@ export interface AudioPlayerProps {
    * "tile": waveform and play/pause only, for thumbnails.
    */
   variant?: "full" | "compact" | "tile";
+  /**
+   * "full" only: fills a host of bounded height. The lanes take the height left by the two toolbar rows;
+   * analysis and declared values sit beside them on a wide player, else behind tabs.
+   */
+  fill?: boolean;
   /** The gallery row's parameters, for the declared values. */
   parameters?: Record<string, unknown> | null;
   /** localStorage scope for the lane toggles, one per viewer. */
@@ -73,6 +79,8 @@ interface LaneVisibility {
 }
 
 const DEFAULT_LANES: LaneVisibility = { spectrogram: true, loudness: true, analysis: true };
+
+type InfoTab = "lanes" | "analysis" | "declared";
 
 function readLanes(key: string): LaneVisibility {
   try {
@@ -102,6 +110,7 @@ export default function AudioPlayer({
   imageId,
   src,
   variant = "full",
+  fill: fillProp = false,
   parameters = null,
   laneStorageKey = "gallery",
   autoPlay = false,
@@ -114,6 +123,7 @@ export default function AudioPlayer({
 }: AudioPlayerProps) {
   const full = variant === "full";
   const tile = variant === "tile";
+  const fill = full && fillProp;
   const { mediaAnalysisDefaults } = useStartup();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const transport = useMediaTransport(audioRef, { attachKey: src });
@@ -126,6 +136,20 @@ export default function AudioPlayer({
   const { analysis, loading: analysisLoading, error: analysisError } = useAudioAnalysis(full ? imageId : null);
 
   useEffect(() => setLanes(readLanes(storageKey)), [storageKey]);
+
+  const [bodyHeight, setBodyHeight] = useState(0);
+  const [playerWidth, setPlayerWidth] = useState(0);
+  const [infoTab, setInfoTab] = useState<InfoTab>("lanes");
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!fill || !el) return;
+    const observer = new ResizeObserver((entries) => setPlayerWidth(entries[0].contentRect.width));
+    observer.observe(el);
+    setPlayerWidth(el.clientWidth);
+    return () => observer.disconnect();
+  }, [fill]);
+  const onBodyHeightChange = useCallback((height: number) => setBodyHeight(Math.floor(height)), []);
 
   const maxBuckets = mediaAnalysisDefaults?.limits.max_buckets;
   const overviewBuckets = mediaAnalysisDefaults?.defaults.buckets;
@@ -212,10 +236,103 @@ export default function AudioPlayer({
       onClick={() => toggleLane(lane)}
       aria-pressed={lanes[lane]}
       title={`${lanes[lane] ? "Hide" : "Show"} ${label.toLowerCase()}`}
+      aria-label={label}
     >
-      <span className="inline-flex items-center gap-1">{icon}{label}</span>
+      <span className="inline-flex items-center gap-1">{icon}<span className="hidden 2xl:inline">{label}</span></span>
     </Button>
   );
+
+  const lanesAvailable = full && imageId != null && !!defaults && !!limits;
+  const showSpectrogram = lanesAvailable && lanes.spectrogram && sampleRate > 0;
+  const showLoudness = lanesAvailable && lanes.loudness;
+  const laneHeights = fill && bodyHeight > 0
+    ? allocateAudioLaneHeights(bodyHeight, { spectrogram: showSpectrogram, loudness: showLoudness })
+    : AUDIO_LANE_DEFAULT_PX;
+
+  const hasDeclared = declared.fields.length > 0 || !!declared.lyrics;
+  const analysisCard = full && lanes.analysis
+    ? <AnalysisSummary analysis={analysis} loading={analysisLoading} error={analysisError} title="Measured" />
+    : null;
+  const declaredCard = hasDeclared ? (
+    <Card title="Declared">
+      <p className="text-[11px] text-gray-500">From the generation parameters; not measured from the audio.</p>
+      {declared.fields.length > 0 && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+          {declared.fields.map((field) => (
+            <div key={`${field.source}:${field.label}`} className="contents">
+              <dt className="text-gray-400">{field.label}</dt>
+              <dd className="min-w-0 break-words text-gray-100">
+                {field.value} <span className="text-[11px] text-gray-500">({field.source})</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {declared.lyrics && (
+        <div>
+          <div className="mb-1 text-xs text-gray-400">Lyrics</div>
+          <pre className={cn("whitespace-pre-wrap break-words rounded bg-gray-950/60 p-2 font-sans text-xs text-gray-200", !fill && "max-h-48 overflow-y-auto")}>
+            {declared.lyrics}
+          </pre>
+        </div>
+      )}
+    </Card>
+  ) : null;
+  const declaredPanel = declaredCard || footer ? <div className="space-y-3">{declaredCard}{footer}</div> : null;
+
+  const placement = fill ? audioInfoPlacement(playerWidth, !!analysisCard || !!declaredPanel) : "none";
+  const tabs: Array<{ id: InfoTab; label: string }> = [
+    { id: "lanes", label: "Waveform" },
+    ...(analysisCard ? [{ id: "analysis" as const, label: "Analysis" }] : []),
+    ...(declaredPanel ? [{ id: "declared" as const, label: "Declared" }] : []),
+  ];
+  const activeTab: InfoTab = placement === "tabs" && tabs.some((tab) => tab.id === infoTab) ? infoTab : "lanes";
+
+  const wrapBody = fill ? (body: ReactNode) => {
+    if (placement === "side") {
+      return (
+        <div className="flex min-h-0 flex-1 gap-3">
+          <div className="flex min-w-0 flex-1 flex-col">{body}</div>
+          <aside className="w-72 shrink-0 space-y-3 overflow-y-auto" aria-label="Analysis and declared values">
+            {analysisCard}
+            {declaredPanel}
+          </aside>
+        </div>
+      );
+    }
+    if (placement === "tabs") {
+      return (
+        <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+          <div role="tablist" aria-label="Player view" className="flex shrink-0 items-center gap-1">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                onClick={() => setInfoTab(tab.id)}
+                className={cn(
+                  "rounded px-2 py-0.5 text-[11px] transition-colors focus:outline-none focus:ring-1 focus:ring-violet-400",
+                  activeTab === tab.id ? "bg-violet-600 text-white" : "bg-gray-800 text-gray-300 hover:bg-gray-700",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {body}
+            {activeTab !== "lanes" && (
+              <div role="tabpanel" className="absolute inset-0 z-30 overflow-y-auto rounded bg-gray-900">
+                {activeTab === "analysis" ? analysisCard : declaredPanel}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+    return body;
+  } : undefined;
 
   const waitingText = full
     ? mediaAnalysisDefaults === null
@@ -224,9 +341,13 @@ export default function AudioPlayer({
     : "Loading…";
 
   return (
-    <MediaPlayerScope transport={transport} mediaKind="audio" className={cn("w-full min-w-0", tile ? "space-y-1" : full ? "space-y-3" : "space-y-2", className)}>
+    <MediaPlayerScope
+      transport={transport}
+      mediaKind="audio"
+      className={cn("w-full min-w-0", fill ? "flex h-full min-h-0 flex-col gap-1.5" : tile ? "space-y-1" : "space-y-2", className)}
+    >
       {(full || renderActions || (downloadUrl && !tile)) && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div ref={headerRef} className="flex shrink-0 flex-wrap items-center gap-1.5">
           {full && (
             <>
               <div className="inline-flex overflow-hidden rounded-md border border-gray-700" role="group" aria-label="Selection type">
@@ -246,17 +367,18 @@ export default function AudioPlayer({
                   </button>
                 ))}
               </div>
+              <TransportBar transport={transport} selection={range} compact className="min-w-0 flex-1" />
               {laneToggle("spectrogram", "Spectrogram", <AudioWaveform className="h-3 w-3" />)}
               {laneToggle("loudness", "Loudness", <Activity className="h-3 w-3" />)}
               {laneToggle("analysis", "Analysis", <BarChart3 className="h-3 w-3" />)}
             </>
           )}
           {downloadUrl && <MediaDownloadLink href={downloadUrl} />}
-          {renderActions && <div className="ml-auto">{renderActions({ selection, duration })}</div>}
+          {renderActions && <div className={full ? undefined : "ml-auto"}>{renderActions({ selection, duration })}</div>}
         </div>
       )}
 
-      {!tile && <TransportBar transport={transport} selection={range} />}
+      {!tile && !full && <TransportBar transport={transport} selection={range} />}
 
       {source ? (
         <WaveformTimeline
@@ -269,28 +391,34 @@ export default function AudioPlayer({
           point={selection.point}
           onPointChange={(seconds) => setSelection((prev) => ({ ...prev, point: seconds }))}
           selectionLabel={selection.mode === "range" ? "Selection" : undefined}
-          height={full ? 128 : tile ? 52 : 64}
-          chrome={full ? "full" : "minimal"}
+          height={full ? laneHeights.waveform : tile ? 52 : 64}
+          chrome={full ? "compact" : "minimal"}
+          fill={fill}
+          onBodyHeightChange={fill ? onBodyHeightChange : undefined}
+          wrapBody={wrapBody}
+          className={fill ? "min-h-0 flex-1" : undefined}
           rulerHeight={tile ? 0 : undefined}
           touchTapOnly={tile}
           channelMode={tile ? "merged" : "split"}
           fallbackDuration={sourceState.status === "error" ? elementDuration : 0}
           onSourceStateChange={onTimelineState}
           keyHandlers={{ toggleLoop }}
-          renderLanes={full && imageId != null && defaults && limits ? ({ view, width, duration: laneDuration }) => (
+          renderLanes={lanesAvailable && imageId != null && defaults && limits ? ({ view, width, duration: laneDuration }) => (
             <>
-              {lanes.spectrogram && sampleRate > 0 && (
+              {showSpectrogram && (
                 <SpectrogramLane
                   imageId={imageId}
                   view={view}
                   duration={laneDuration}
                   nyquist={sampleRate / 2}
                   width={width}
+                  height={laneHeights.spectrogram}
                   defaults={defaults}
                   limits={limits}
+                  className="shrink-0"
                 />
               )}
-              {lanes.loudness && <LoudnessLane analysis={analysis} view={view} width={width} />}
+              {showLoudness && <LoudnessLane analysis={analysis} view={view} width={width} height={laneHeights.loudness} className="shrink-0" />}
             </>
           ) : undefined}
         />
@@ -311,7 +439,7 @@ export default function AudioPlayer({
         preload={tile ? "none" : "metadata"}
         autoPlay={autoPlay}
         controls={nativeControls}
-        className={nativeControls ? "w-full" : "hidden"}
+        className={nativeControls ? "w-full shrink-0" : "hidden"}
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setElementDuration(d);
@@ -319,39 +447,19 @@ export default function AudioPlayer({
         onError={onPlaybackError}
       />
 
-      {full && (lanes.analysis || declared.fields.length > 0 || declared.lyrics) && (
+      {!fill && (analysisCard || declaredCard) && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {lanes.analysis && (
-            <AnalysisSummary analysis={analysis} loading={analysisLoading} error={analysisError} title="Measured" />
-          )}
-          {(declared.fields.length > 0 || declared.lyrics) && (
-            <Card title="Declared">
-              <p className="text-[11px] text-gray-500">From the generation parameters; not measured from the audio.</p>
-              {declared.fields.length > 0 && (
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-                  {declared.fields.map((field) => (
-                    <div key={`${field.source}:${field.label}`} className="contents">
-                      <dt className="text-gray-400">{field.label}</dt>
-                      <dd className="min-w-0 break-words text-gray-100">
-                        {field.value} <span className="text-[11px] text-gray-500">({field.source})</span>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-              {declared.lyrics && (
-                <div>
-                  <div className="mb-1 text-xs text-gray-400">Lyrics</div>
-                  <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded bg-gray-950/60 p-2 font-sans text-xs text-gray-200">
-                    {declared.lyrics}
-                  </pre>
-                </div>
-              )}
-            </Card>
-          )}
+          {analysisCard}
+          {declaredCard}
         </div>
       )}
-      {footer}
+      {!fill && footer}
+      {fill && !source && (analysisCard || declaredPanel) && (
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+          {analysisCard}
+          {declaredPanel}
+        </div>
+      )}
     </MediaPlayerScope>
   );
 }

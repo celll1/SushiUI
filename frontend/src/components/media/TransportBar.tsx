@@ -12,10 +12,12 @@ import type { MediaTransport } from "./useMediaTransport";
 export interface VolumeControlProps {
   transport: MediaTransport;
   disabled?: boolean;
+  /** Narrower slider. */
+  compact?: boolean;
   className?: string;
 }
 
-export function VolumeControl({ transport, disabled = false, className }: VolumeControlProps) {
+export function VolumeControl({ transport, disabled = false, compact = false, className }: VolumeControlProps) {
   const silent = transport.muted || transport.volume === 0;
   return (
     <span className={cn("inline-flex items-center gap-1", className)}>
@@ -43,7 +45,7 @@ export function VolumeControl({ transport, disabled = false, className }: Volume
         disabled={disabled}
         aria-label="Volume"
         title={`Volume ${Math.round((transport.muted ? 0 : transport.volume) * 100)}%`}
-        className="h-1 w-20 cursor-pointer accent-violet-500 disabled:cursor-not-allowed"
+        className={cn("h-1 cursor-pointer accent-violet-500 disabled:cursor-not-allowed", compact ? "w-16" : "w-20")}
       />
     </span>
   );
@@ -83,6 +85,8 @@ export interface TransportBarProps {
   showLoop?: boolean;
   /** Play/pause and the time readout only (the keys still stop, loop and step). */
   minimal?: boolean;
+  /** Same controls with a slimmer rate select and volume slider, for a single header row. */
+  compact?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -95,6 +99,7 @@ export default function TransportBar({
   onStop,
   showLoop = true,
   minimal = false,
+  compact = false,
   disabled = false,
   className,
 }: TransportBarProps) {
@@ -156,16 +161,29 @@ export default function TransportBar({
         </Button>
       )}
       <span className="mx-1 h-4 w-px bg-gray-700" />
-      <Select
-        aria-label="Playback rate"
-        title="Playback rate (pitch preserved)"
-        value={String(transport.rate)}
-        onChange={(e) => transport.setRate(parseFloat(e.target.value))}
-        disabled={disabled}
-        options={PLAYBACK_RATE_CHOICES.map((r) => ({ value: String(r), label: `${r}×` }))}
-        className="w-20"
-      />
-      <VolumeControl transport={transport} disabled={disabled} />
+      {compact ? (
+        <select
+          aria-label="Playback rate"
+          title="Playback rate (pitch preserved)"
+          value={String(transport.rate)}
+          onChange={(e) => transport.setRate(parseFloat(e.target.value))}
+          disabled={disabled}
+          className="h-6 rounded border border-gray-700 bg-gray-800 px-1 text-xs text-gray-100 focus:border-violet-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {PLAYBACK_RATE_CHOICES.map((r) => <option key={r} value={String(r)}>{`${r}×`}</option>)}
+        </select>
+      ) : (
+        <Select
+          aria-label="Playback rate"
+          title="Playback rate (pitch preserved)"
+          value={String(transport.rate)}
+          onChange={(e) => transport.setRate(parseFloat(e.target.value))}
+          disabled={disabled}
+          options={PLAYBACK_RATE_CHOICES.map((r) => ({ value: String(r), label: `${r}×` }))}
+          className="w-20"
+        />
+      )}
+      <VolumeControl transport={transport} disabled={disabled} compact={compact} />
       </>}
       <span className={cn("ml-auto font-mono tabular-nums text-gray-300", minimal ? "text-[10px]" : "text-[11px]")}>
         {minimal ? formatTimeMs(transport.currentTime) : formatTransportTime(transport.currentTime, mediaKind, fps)}

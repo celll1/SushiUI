@@ -30,19 +30,23 @@ export interface AudioSendMenuProps {
   className?: string;
 }
 
+/** The selection is shown once above the list (`selectionSummary`), so rows carry no time text. */
 function scopeText(target: AudioSendTarget, selection: AudioSendSelection): { text: string; missing: string | null } {
   if (target.scope === "range") {
     const r = selection.range;
-    return r && r.end > r.start
-      ? { text: `${formatTimeMs(r.start)}–${formatTimeMs(r.end)}`, missing: null }
-      : { text: "Needs a range", missing: "Select a range on the waveform first" };
+    return { text: "", missing: r && r.end > r.start ? null : "Select a range on the waveform first" };
   }
   if (target.scope === "point") {
-    return selection.point != null
-      ? { text: `From ${formatTimeMs(selection.point)}`, missing: null }
-      : { text: "Needs a point", missing: "Switch the selection to Point and set it on the waveform" };
+    return { text: "", missing: selection.point != null ? null : "Switch the selection to Point and set it on the waveform" };
   }
-  return { text: "Whole song", missing: null };
+  return { text: "", missing: null };
+}
+
+function selectionSummary(selection: AudioSendSelection): string {
+  const r = selection.range;
+  if (r && r.end > r.start) return `Range ${formatTimeMs(r.start)}–${formatTimeMs(r.end)}`;
+  if (selection.point != null) return `Point ${formatTimeMs(selection.point)}`;
+  return "No range or point selected";
 }
 
 type AudioMenuTarget = AudioSendTarget & { panel: string; sublabel: string | null; sublabelMismatch: boolean };
@@ -60,6 +64,7 @@ export default function AudioSendMenu({ targets, selection, onSend, ...rest }: A
       targets={menuTargets}
       groups={GROUPS}
       describe={(target) => scopeText(target, selection)}
+      summary={selectionSummary(selection)}
       onSend={onSend}
       footer="The full original file is sent; a range or point travels as parameters."
       buttonTitle="Send this song or the current selection"

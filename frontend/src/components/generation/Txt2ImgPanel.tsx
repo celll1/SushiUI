@@ -1166,7 +1166,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           return;
         }
         console.log("[Txt2Img] Reloading preview image from backend:", previewPath);
-        setGeneratedImage(withCacheBuster(previewPath));
+        setGeneratedImage(previewPath);
       });
     }
 

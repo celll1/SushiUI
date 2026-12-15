@@ -308,7 +308,7 @@ export default function AudioPlayer({
       <audio
         ref={audioRef}
         src={src}
-        preload="metadata"
+        preload={tile ? "none" : "metadata"}
         autoPlay={autoPlay}
         controls={nativeControls}
         className={nativeControls ? "w-full" : "hidden"}

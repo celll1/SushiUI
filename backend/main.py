@@ -14,8 +14,13 @@ from starlette.middleware.base import BaseHTTPMiddleware
 import os
 import sys
 import logging
+import mimetypes
 from PIL import Image
 from sqlalchemy.orm import Session
+
+# Windows Python's built-in mimetypes table often omits .webp, causing StaticFiles
+# to serve thumbnails as text/plain (and GZipMiddleware to re-compress them).
+mimetypes.add_type("image/webp", ".webp")
 
 # Suppress Windows Proactor event loop connection reset errors
 # These occur when WebSocket clients disconnect and are harmless but spam the logs
@@ -279,8 +284,19 @@ else:
     print(f"[Static] WARNING: outputs_dir does not exist: {settings.outputs_dir}")
 
 if os.path.exists(settings.thumbnails_dir):
-    print(f"[Static] Mounting /thumbnails -> {settings.thumbnails_dir}")
-    app.mount("/thumbnails", StaticFiles(directory=settings.thumbnails_dir), name="thumbnails")
+    print(f"[Static] Serving /thumbnails -> {settings.thumbnails_dir} (immutable, identity)")
+    from api.media_utils import range_file_response
+
+    _thumbnails_dir_real = os.path.realpath(settings.thumbnails_dir)
+
+    @app.api_route("/thumbnails/{file_path:path}", methods=["GET", "HEAD"])
+    async def serve_thumbnail_file(file_path: str, request: Request):
+        abs_path = os.path.realpath(os.path.join(_thumbnails_dir_real, file_path))
+        if not (abs_path == _thumbnails_dir_real or abs_path.startswith(_thumbnails_dir_real + os.sep)):
+            raise HTTPException(status_code=404, detail="File not found")
+        return await range_file_response(
+            request, abs_path, cache_control="public, max-age=31536000, immutable"
+        )
 else:
     print(f"[Static] WARNING: thumbnails_dir does not exist: {settings.thumbnails_dir}")
 

@@ -136,13 +136,33 @@ export default function ImageGrid() {
   // (grid click, keyboard/swipe/prev-next navigation, source-image hash
   // lookup) must go through this instead of `setSelectedImage` directly --
   // those arrays only carry the list summary.
+  const detailCacheRef = useRef<Map<number, GeneratedImage>>(new Map());
+  const detailPrefetchInFlightRef = useRef<Set<number>>(new Set());
+  const cacheDetail = useCallback((full: GeneratedImage) => {
+    const cache = detailCacheRef.current;
+    if (cache.size >= 40 && !cache.has(full.id)) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(full.id, full);
+  }, []);
+
   const openImageDetail = useCallback((image: GeneratedImage) => {
+    const cached = detailCacheRef.current.get(image.id);
+    if (cached) {
+      ++detailRequestRef.current;
+      setSelectedImage(cached);
+      setDetailLoading(false);
+      setDetailError(false);
+      return;
+    }
     setSelectedImage(image);
     setDetailLoading(true);
     setDetailError(false);
     const requestId = ++detailRequestRef.current;
     getImage(image.id)
       .then((full: GeneratedImage) => {
+        cacheDetail(full);
         if (detailRequestRef.current !== requestId) return; // superseded
         setSelectedImage(full);
       })
@@ -153,7 +173,7 @@ export default function ImageGrid() {
       .finally(() => {
         if (detailRequestRef.current === requestId) setDetailLoading(false);
       });
-  }, []);
+  }, [cacheDetail]);
   // `/gallery?image=<id>` (galleryDetailHref) opens that row's detail.
   const searchParams = useSearchParams();
   const linkedImageId = galleryIdOf(searchParams.get(GALLERY_IMAGE_QUERY));
@@ -281,7 +301,10 @@ export default function ImageGrid() {
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
   const [totalImages, setTotalImages] = useState(0);
-  const imagesPerPage = 100;
+  // Fewer thumbnails per page on narrow/mobile viewports to cut initial WAN transfer.
+  const [imagesPerPage] = useState<number>(() =>
+    typeof window !== "undefined" && window.innerWidth < 1024 ? 40 : 100
+  );
 
   const loadImages = useCallback(async () => {
     try {
@@ -334,7 +357,7 @@ export default function ImageGrid() {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, filterTxt2Img, filterImg2Img, filterInpaint, filterOutpaint, filterTxt2Vid, filterImg2Vid, filterAudio, filterUpscale, filterStudio, dateFrom, dateTo, committedWidthRange, committedHeightRange]);
+  }, [currentPage, imagesPerPage, filterTxt2Img, filterImg2Img, filterInpaint, filterOutpaint, filterTxt2Vid, filterImg2Vid, filterAudio, filterUpscale, filterStudio, dateFrom, dateTo, committedWidthRange, committedHeightRange]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -440,6 +463,36 @@ export default function ImageGrid() {
       );
     });
   }, [images, tagSearchCommitted, searchInNegative]);
+
+  // Prefetch adjacent prev/next gallery items (w=1024 preview + detail JSON) so
+  // swiping or arrow-keying through the detail view is instantaneous over WAN.
+  useEffect(() => {
+    if (!selectedImage || filteredImages.length === 0) return;
+    const idx = filteredImages.findIndex((img) => img.filename === selectedImage.filename);
+    if (idx < 0) return;
+    const neighbors: GeneratedImage[] = [];
+    if (idx > 0) neighbors.push(filteredImages[idx - 1]);
+    if (idx + 1 < filteredImages.length) neighbors.push(filteredImages[idx + 1]);
+    const preloaded: HTMLImageElement[] = [];
+    for (const adj of neighbors) {
+      if (galleryMediaKind(adj) === "image") {
+        const img = new window.Image();
+        img.decoding = "async";
+        img.src = `/api/v1/images/${adj.id}/preview?w=1024`;
+        preloaded.push(img);
+      }
+      if (!detailCacheRef.current.has(adj.id) && !detailPrefetchInFlightRef.current.has(adj.id)) {
+        detailPrefetchInFlightRef.current.add(adj.id);
+        getImage(adj.id)
+          .then((full) => cacheDetail(full))
+          .catch(() => {})
+          .finally(() => detailPrefetchInFlightRef.current.delete(adj.id));
+      }
+    }
+    return () => {
+      preloaded.forEach((img) => img.removeAttribute("src"));
+    };
+  }, [selectedImage, filteredImages, cacheDetail]);
 
   // Keyboard navigation for pagination and image navigation
   useEffect(() => {
@@ -577,6 +630,7 @@ export default function ImageGrid() {
     setDeletingImage(true);
     try {
       await deleteImage(image.id, deleteFiles);
+      detailCacheRef.current.delete(image.id);
       setImages((prev) => prev.filter((img) => img.id !== image.id));
       closeDetail();
     } catch (error: any) {
@@ -2784,15 +2838,28 @@ export default function ImageGrid() {
           </div>
 
           {/* Use the same body-portal viewer as every generation panel. */}
-          {showFullSizeImage && (
-            <ImageViewer
-              imageUrl={selectedImageSrc ?? `/outputs/${selectedImage.filename}`}
-              partition={selectedImage.parameters}
-              onClose={() => setShowFullSizeImage(false)}
-              postEdit={postEdit}
-              onPostEditChange={setPostEdit}
-            />
-          )}
+          {showFullSizeImage && (() => {
+            const viewerIdx = filteredImages.findIndex(img => img.filename === selectedImage.filename);
+            return (
+              <ImageViewer
+                imageUrl={selectedImageSrc ?? `/outputs/${selectedImage.filename}`}
+                previewUrl={isSelectedStill ? `/api/v1/images/${selectedImage.id}/preview?w=1600` : undefined}
+                deferFullRes={isSelectedStill}
+                partition={selectedImage.parameters}
+                onClose={() => setShowFullSizeImage(false)}
+                onNavigate={viewerIdx >= 0 ? (dir) => {
+                  const nextIdx = dir === "prev" ? viewerIdx - 1 : viewerIdx + 1;
+                  if (nextIdx >= 0 && nextIdx < filteredImages.length) {
+                    openImageDetail(filteredImages[nextIdx]);
+                  }
+                } : undefined}
+                hasPrev={viewerIdx > 0}
+                hasNext={viewerIdx >= 0 && viewerIdx + 1 < filteredImages.length}
+                postEdit={postEdit}
+                onPostEditChange={setPostEdit}
+              />
+            );
+          })()}
 
           {/* Mobile: Fixed bottom Send Options and Buttons */}
           <div className="fixed bottom-4 portrait:left-1/2 portrait:-translate-x-1/2 landscape:right-4 landscape:translate-x-0 z-30 lg:hidden flex flex-col gap-2 bg-gray-900 bg-opacity-95 p-3 rounded-lg shadow-lg">

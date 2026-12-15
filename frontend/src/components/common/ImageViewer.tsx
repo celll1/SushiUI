@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Copy, Download, SlidersHorizontal } from "lucide-react";
+import { Copy, Download, Minus, Plus, RotateCcw, SlidersHorizontal, Sparkles } from "lucide-react";
 import { PostEditState, isNeutral, applyPostEdit, buildFilterString, editedFilename } from "@/utils/postEdit";
 import PostEditControls from "./PostEditControls";
 import PartitionImage from "./PartitionImage";
@@ -39,6 +39,10 @@ interface ImageViewerProps {
   // A small already-cached image keeps the overlay responsive while the
   // original decodes. Training samples supply this; other callers may omit it.
   previewUrl?: string;
+  // When true (and previewUrl is supplied), keep displaying the lightweight
+  // preview until the user zooms past 1.25x, enables flatten post-edit, or
+  // explicitly taps "Original". Saves multi-MB PNG downloads over mobile/WAN.
+  deferFullRes?: boolean;
   partition?: unknown;
   // Defaults to "image" so every existing caller (which omits this prop) keeps
   // today's <img>-only behavior unchanged.
@@ -75,32 +79,87 @@ const isTextEntry = (target: EventTarget | null) =>
   target instanceof HTMLTextAreaElement ||
   (target instanceof HTMLInputElement && target.type !== "range");
 
-export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "image", posterUrl, galleryId = null, onClose, onNavigate, hasPrev, hasNext, postEdit, onPostEditChange, showDownload = true }: ImageViewerProps) {
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 5;
+const FULL_RES_ZOOM_THRESHOLD = 1.25;
+
+const clampZoom = (value: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(value * 100) / 100));
+
+export default function ImageViewer({ imageUrl, previewUrl, deferFullRes = false, partition, kind = "image", posterUrl, galleryId = null, onClose, onNavigate, hasPrev, hasNext, postEdit, onPostEditChange, showDownload = true }: ImageViewerProps) {
   // Post-edit strip is collapsed by default so it never obscures the image;
   // this is purely internal UI state (not one of the optional postEdit props).
   const [postEditExpanded, setPostEditExpanded] = useState(false);
   const [mediaFailed, setMediaFailed] = useState(false);
   const [decodedFullUrl, setDecodedFullUrl] = useState<string | null>(null);
   const [fullDecodeFailed, setFullDecodeFailed] = useState(false);
+  const [fullResRequested, setFullResRequested] = useState(!deferFullRes);
+  const [loadingOriginal, setLoadingOriginal] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const pointerTypeRef = useRef("mouse");
   const instanceIdRef = useRef(Symbol("image-viewer"));
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
+    active: false, startX: 0, startY: 0, origX: 0, origY: 0,
+  });
+  const pinchRef = useRef<{ active: boolean; startDist: number; startZoom: number }>({
+    active: false, startDist: 0, startZoom: 1,
+  });
+  const touchSwipeRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const lastTapRef = useRef<number>(0);
   const postEditNonNeutral = postEdit ? !isNeutral(postEdit) : false;
+
+  const resetView = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const updateZoom = useCallback((next: number) => {
+    const clamped = clampZoom(next);
+    setZoom(clamped);
+    if (clamped <= 1) {
+      setPan({ x: 0, y: 0 });
+    }
+    if (clamped > FULL_RES_ZOOM_THRESHOLD) {
+      setFullResRequested(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setFullResRequested(!deferFullRes);
+    setFullDecodeFailed(false);
+    setDecodedFullUrl((prev) => (prev === imageUrl ? prev : null));
+  }, [imageUrl, deferFullRes]);
+
+  const shouldLoadFullRes =
+    !deferFullRes || fullResRequested || zoom > FULL_RES_ZOOM_THRESHOLD || (postEdit?.flatten ?? 0) > 0;
 
   // Color-flatten preview: swaps in a processed object URL when flatten>0.
   // brightness/saturation stay as a CSS filter layered on top (below).
   // Only meaningful for images; passing null for video/audio skips the fetch
   // path in usePostEditPreview entirely (flatten<=0 there is already a no-op,
   // this just avoids treating a video/audio URL as decodable image data).
+  const isShowingFullRes = !previewUrl || decodedFullUrl === imageUrl;
   const displayedImageUrl = previewUrl && decodedFullUrl !== imageUrl ? previewUrl : imageUrl;
   const effectiveImageUrl = usePostEditPreview(kind === "image" ? displayedImageUrl : null, postEdit?.flatten ?? 0);
 
   useEffect(() => {
-    if (kind !== "image" || !previewUrl) return;
+    if (kind !== "image" || !previewUrl || !shouldLoadFullRes) {
+      setLoadingOriginal(false);
+      return;
+    }
+    if (decodedFullUrl === imageUrl) {
+      setLoadingOriginal(false);
+      return;
+    }
     let cancelled = false;
+    setLoadingOriginal(true);
     const original = new window.Image();
     original.decoding = "async";
     original.src = imageUrl;
@@ -108,15 +167,19 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
       if (!cancelled) {
         setDecodedFullUrl(imageUrl);
         setFullDecodeFailed(false);
+        setLoadingOriginal(false);
       }
     }).catch(() => {
-      if (!cancelled) setFullDecodeFailed(true);
+      if (!cancelled) {
+        setFullDecodeFailed(true);
+        setLoadingOriginal(false);
+      }
     });
     return () => {
       cancelled = true;
       original.removeAttribute("src");
     };
-  }, [imageUrl, kind, previewUrl]);
+  }, [imageUrl, kind, previewUrl, shouldLoadFullRes, decodedFullUrl]);
 
   useEffect(() => {
     setMediaFailed(false);
@@ -313,16 +376,135 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
             </div>
           )
         ) : (
-          <PartitionImage
-            partition={partition}
-            src={effectiveImageUrl ?? imageUrl}
-            alt="Full size preview"
-            decoding="async"
-            className={`max-w-full max-h-full object-contain ${mediaFailed ? "hidden" : ""}`}
-            style={postEdit ? { filter: buildFilterString(postEdit) } : undefined}
-            onLoad={() => setMediaFailed(false)}
-            onError={() => setMediaFailed(true)}
-          />
+          <div
+            data-image-viewer-interactive="true"
+            className={`relative flex max-h-full max-w-full items-center justify-center touch-none select-none ${
+              zoom > 1 ? (isPanning ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in"
+            }`}
+            onWheel={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+              updateZoom(zoom * factor);
+            }}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              if (zoom > 1) resetView();
+              else updateZoom(2.5);
+            }}
+            onMouseDown={(e) => {
+              if (e.button !== 0 || zoom <= 1) return;
+              e.preventDefault();
+              e.stopPropagation();
+              dragRef.current = { active: true, startX: e.clientX, startY: e.clientY, origX: pan.x, origY: pan.y };
+              setIsPanning(true);
+            }}
+            onMouseMove={(e) => {
+              if (!dragRef.current.active) return;
+              e.preventDefault();
+              setPan({
+                x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
+                y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
+              });
+            }}
+            onMouseUp={() => {
+              if (dragRef.current.active) {
+                dragRef.current.active = false;
+                setIsPanning(false);
+              }
+            }}
+            onMouseLeave={() => {
+              if (dragRef.current.active) {
+                dragRef.current.active = false;
+                setIsPanning(false);
+              }
+            }}
+            onTouchStart={(e) => {
+              if (e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                pinchRef.current = { active: true, startDist: Math.hypot(dx, dy) || 1, startZoom: zoom };
+                dragRef.current.active = false;
+                touchSwipeRef.current = null;
+              } else if (e.touches.length === 1) {
+                const t = e.touches[0];
+                if (zoom > 1) {
+                  dragRef.current = { active: true, startX: t.clientX, startY: t.clientY, origX: pan.x, origY: pan.y };
+                  setIsPanning(true);
+                } else {
+                  touchSwipeRef.current = { x: t.clientX, y: t.clientY, moved: false };
+                }
+              }
+            }}
+            onTouchMove={(e) => {
+              if (pinchRef.current.active && e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.hypot(dx, dy);
+                updateZoom(pinchRef.current.startZoom * (dist / pinchRef.current.startDist));
+              } else if (dragRef.current.active && e.touches.length === 1) {
+                const t = e.touches[0];
+                setPan({
+                  x: dragRef.current.origX + (t.clientX - dragRef.current.startX),
+                  y: dragRef.current.origY + (t.clientY - dragRef.current.startY),
+                });
+              } else if (touchSwipeRef.current && e.touches.length === 1) {
+                const dx = e.touches[0].clientX - touchSwipeRef.current.x;
+                const dy = e.touches[0].clientY - touchSwipeRef.current.y;
+                if (Math.hypot(dx, dy) > 12) touchSwipeRef.current.moved = true;
+              }
+            }}
+            onTouchEnd={(e) => {
+              if (e.touches.length < 2) {
+                pinchRef.current.active = false;
+              }
+              if (dragRef.current.active && e.touches.length === 0) {
+                dragRef.current.active = false;
+                setIsPanning(false);
+              }
+              if (touchSwipeRef.current && e.touches.length === 0) {
+                const start = touchSwipeRef.current;
+                touchSwipeRef.current = null;
+                const changed = e.changedTouches[0];
+                if (changed && start.moved && onNavigate && zoom <= 1) {
+                  const dx = changed.clientX - start.x;
+                  const dy = changed.clientY - start.y;
+                  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                    if (dx < 0 && hasNext) onNavigate("next");
+                    else if (dx > 0 && hasPrev) onNavigate("prev");
+                    return;
+                  }
+                }
+                if (!start.moved) {
+                  const now = Date.now();
+                  if (now - lastTapRef.current < 300) {
+                    lastTapRef.current = 0;
+                    if (zoom > 1) resetView();
+                    else updateZoom(2.5);
+                  } else {
+                    lastTapRef.current = now;
+                  }
+                }
+              }
+            }}
+          >
+            <PartitionImage
+              partition={partition}
+              src={effectiveImageUrl ?? imageUrl}
+              alt="Full size preview"
+              decoding="async"
+              draggable={false}
+              className={`max-w-[96vw] max-h-[92vh] object-contain ${mediaFailed ? "hidden" : ""}`}
+              style={{
+                ...(postEdit ? { filter: buildFilterString(postEdit) } : {}),
+                transform: zoom > 1 ? `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` : undefined,
+                transformOrigin: "center center",
+                transition: isPanning || pinchRef.current.active ? "none" : "transform 120ms ease-out",
+              }}
+              onLoad={() => setMediaFailed(false)}
+              onError={() => setMediaFailed(true)}
+            />
+          </div>
         )}
 
         {mediaFailed && (
@@ -337,8 +519,79 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
         )}
 
         {fullDecodeFailed && previewUrl && !mediaFailed && (
-          <div className="absolute bottom-4 rounded bg-black/75 px-3 py-1 text-xs text-white">
+          <div className="absolute bottom-16 left-4 rounded bg-black/75 px-3 py-1 text-xs text-white">
             Full-size image unavailable; showing preview.
+          </div>
+        )}
+
+        {/* Zoom + on-demand original quality pill (image-only) */}
+        {kind === "image" && !mediaFailed && (
+          <div
+            data-image-viewer-interactive="true"
+            className="absolute bottom-4 left-4 z-30 flex items-center gap-1 rounded-full bg-black/70 px-2 py-1 text-xs text-white backdrop-blur"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => updateZoom(zoom / 1.35)}
+              disabled={zoom <= MIN_ZOOM}
+              className="rounded-full p-1 hover:bg-white/15 disabled:opacity-40"
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={resetView}
+              className="min-w-[3rem] rounded px-1.5 py-0.5 text-center font-mono hover:bg-white/15"
+              title="Reset zoom"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => updateZoom(zoom * 1.35)}
+              disabled={zoom >= MAX_ZOOM}
+              className="rounded-full p-1 hover:bg-white/15 disabled:opacity-40"
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+            {zoom > 1 && (
+              <button
+                type="button"
+                onClick={resetView}
+                className="rounded-full p-1 hover:bg-white/15"
+                title="Reset view"
+                aria-label="Reset view"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {previewUrl && (
+              <>
+                <span className="mx-0.5 h-3.5 w-px bg-white/25" />
+                {isShowingFullRes ? (
+                  <span className="flex items-center gap-1 px-1.5 text-[11px] text-emerald-300">
+                    <Sparkles className="h-3 w-3" />
+                    Original
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setFullResRequested(true)}
+                    disabled={loadingOriginal}
+                    className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-sky-200 hover:bg-white/15 disabled:opacity-60"
+                    title="Load full-resolution original PNG"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {loadingOriginal ? "Loading..." : "HD"}
+                  </button>
+                )}
+              </>
+            )}
           </div>
         )}
 

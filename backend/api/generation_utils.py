@@ -13,6 +13,28 @@ import os
 from api.param_defaults import CONTROLNET_ITEM_DEFAULTS as _CONTROL_DEFAULTS
 from api.param_defaults import GENERATION_DEFAULTS as _GENERATION_DEFAULTS
 
+WS_PREVIEW_MAX_SIDE = 512
+
+
+def encode_ws_preview_jpeg(
+    preview_pil: Image.Image,
+    *,
+    max_side: int = WS_PREVIEW_MAX_SIDE,
+    quality: int = 75,
+) -> str:
+    """Cap live WebSocket preview dimensions and encode as Base64 JPEG."""
+    img = preview_pil
+    longest = max(img.width, img.height)
+    if longest > max_side > 0:
+        scale = max_side / longest
+        target = (max(1, int(round(img.width * scale))), max(1, int(round(img.height * scale))))
+        img = img.resize(target, Image.Resampling.BILINEAR)
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
+    buffered = BytesIO()
+    img.save(buffered, format="JPEG", quality=quality)
+    return base64.b64encode(buffered.getvalue()).decode()
+
 
 
 def process_controlnet_configs(
@@ -448,9 +470,7 @@ def create_progress_callback_factory(
                         latent_scaling_factor=latent_scaling_factor,
                     )
                 if preview_pil:
-                    buffered = BytesIO()
-                    preview_pil.save(buffered, format="JPEG", quality=75)
-                    preview_image = base64.b64encode(buffered.getvalue()).decode()
+                    preview_image = encode_ws_preview_jpeg(preview_pil)
             except Exception as e:
                 print(f"Preview generation error: {e}")
 

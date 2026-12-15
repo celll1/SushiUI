@@ -35,10 +35,21 @@ interface FloatingGalleryProps {
 export default function FloatingGallery({ images, maxImages }: FloatingGalleryProps) {
   const [viewerImageIndex, setViewerImageIndex] = useState<number | null>(null);
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
 
   // Limit to most recent results
   const displayImages = images.slice(-maxImages);
+
+  // Only mount strip tiles when visible (always on desktop >=1024px, or when mobile drawer is open).
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   // Monitor editor state changes
   useEffect(() => {
@@ -68,6 +79,17 @@ export default function FloatingGallery({ images, maxImages }: FloatingGalleryPr
     entry.kind ?? (isVideoUrl(entry.url) ? "video" : isAudioUrl(entry.url) ? "audio" : "image");
 
   const playbackUrlOf = (entry: GalleryEntry): string => entry.playbackUrl || entry.url;
+  const thumbUrlOf = (entry: GalleryEntry): string => {
+    if (entry.galleryId != null) return `/api/v1/images/${entry.galleryId}/preview?w=320`;
+    if (entry.url.startsWith("/outputs/")) {
+      const base = entry.url.slice("/outputs/".length).replace(/\.[^/.]+$/, "");
+      return `/thumbnails/${base}.webp`;
+    }
+    return entry.url;
+  };
+  const viewerPreviewUrlOf = (entry: GalleryEntry): string | undefined =>
+    entry.galleryId != null ? `/api/v1/images/${entry.galleryId}/preview?w=1600` : undefined;
+  const shouldRenderStrip = isDesktop || isGalleryOpen;
 
   const handleNavigate = (direction: 'prev' | 'next') => {
     if (viewerImageIndex === null) return;
@@ -98,6 +120,7 @@ export default function FloatingGallery({ images, maxImages }: FloatingGalleryPr
       )}
 
       {/* Gallery panel - collapsible on mobile, always visible on desktop */}
+      {shouldRenderStrip && (
       <div className={`
         fixed top-4 right-4 z-40 bg-gray-800 rounded-lg shadow-lg p-2
         transition-all duration-200 ease-in-out
@@ -140,8 +163,16 @@ export default function FloatingGallery({ images, maxImages }: FloatingGalleryPr
                   </div>
                 ) : (
                   <img
-                    src={image.url}
+                    src={thumbUrlOf(image)}
                     alt={`Generated ${index + 1}`}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      const el = e.currentTarget;
+                      if (el.dataset.fallbackApplied) return;
+                      el.dataset.fallbackApplied = "1";
+                      el.src = image.url;
+                    }}
                     className="h-24 w-auto object-contain rounded border border-gray-700 transition-opacity hover:opacity-80"
                   />
                 )}
@@ -162,10 +193,17 @@ export default function FloatingGallery({ images, maxImages }: FloatingGalleryPr
           })}
         </div>
       </div>
+      )}
 
       {viewerImageIndex !== null && displayImages[viewerImageIndex] && (
         <ImageViewer
           imageUrl={playbackUrlOf(displayImages[viewerImageIndex])}
+          previewUrl={
+            kindOf(displayImages[viewerImageIndex]) === "image"
+              ? viewerPreviewUrlOf(displayImages[viewerImageIndex])
+              : undefined
+          }
+          deferFullRes={kindOf(displayImages[viewerImageIndex]) === "image"}
           kind={kindOf(displayImages[viewerImageIndex])}
           posterUrl={
             kindOf(displayImages[viewerImageIndex]) === "video"

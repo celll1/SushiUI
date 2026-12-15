@@ -286,7 +286,7 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
           setGeneratedImage(null);
           return;
         }
-        setGeneratedImage(withCacheBuster(previewPath));
+        setGeneratedImage(previewPath);
       });
     }
   }, [isBackendReady]);

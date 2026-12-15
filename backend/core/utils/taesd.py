@@ -454,7 +454,7 @@ class TAESDManager:
                 preview = Image.fromarray(rgb_np, mode='RGB')
                 # Lens VAE: 8x spatial downscale from image to latent_h*2 / latent_w*2
                 preview = preview.resize(
-                    (preview.width * 8, preview.height * 8),
+                    self._capped_preview_size(preview.width * 8, preview.height * 8),
                     Image.Resampling.BILINEAR,
                 )
                 return preview
@@ -506,7 +506,7 @@ class TAESDManager:
 
                 preview = Image.fromarray(rgb_np, mode='RGB')
                 preview = preview.resize(
-                    (preview.width * 8, preview.height * 8),
+                    self._capped_preview_size(preview.width * 8, preview.height * 8),
                     Image.Resampling.BILINEAR,
                 )
                 return preview
@@ -588,7 +588,7 @@ class TAESDManager:
                 # Upscale to original image size (latent is 1/8 of image size)
                 target_width = preview.width * 8
                 target_height = preview.height * 8
-                preview = preview.resize((target_width, target_height),
+                preview = preview.resize(self._capped_preview_size(target_width, target_height),
                                           Image.Resampling.BILINEAR)
                 return preview
 
@@ -740,7 +740,7 @@ class TAESDManager:
                     if image_width is not None and image_height is not None
                     else (preview.width * 16, preview.height * 16)
                 )
-                return preview.resize(target, Image.Resampling.BILINEAR)
+                return preview.resize(self._capped_preview_size(target[0], target[1]), Image.Resampling.BILINEAR)
         except Exception as e:
             self._log_decode_error("Qwen-Image 2.1", e)
             return None
@@ -786,7 +786,7 @@ class TAESDManager:
                 preview = Image.fromarray(rgb_np, mode='RGB')
                 # Qwen-Image VAE: 8x spatial downscale
                 preview = preview.resize(
-                    (preview.width * 8, preview.height * 8),
+                    self._capped_preview_size(preview.width * 8, preview.height * 8),
                     Image.Resampling.BILINEAR,
                 )
                 return preview
@@ -831,13 +831,24 @@ class TAESDManager:
 
                 preview = Image.fromarray(rgb_np, mode='RGB')
                 preview = preview.resize(
-                    (preview.width * 8, preview.height * 8),
+                    self._capped_preview_size(preview.width * 8, preview.height * 8),
                     Image.Resampling.BILINEAR,
                 )
                 return preview
         except Exception as e:
             self._log_decode_error("Krea2", e)
             return None
+
+    @staticmethod
+    def _capped_preview_size(target_w: int, target_h: int, max_side: int = 512) -> tuple:
+        """Preserve aspect ratio while capping long side for live WebSocket previews."""
+        w, h = max(1, int(target_w)), max(1, int(target_h))
+        longest = max(w, h)
+        if longest > max_side:
+            scale = max_side / longest
+            w = max(1, int(round(w * scale)))
+            h = max(1, int(round(h * scale)))
+        return (w, h)
 
     def _find_best_factors(self, num_tokens: int) -> tuple:
         """

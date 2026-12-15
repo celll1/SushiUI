@@ -164,6 +164,7 @@ _READ_CHUNK = 256 * 1024  # 256 KiB per yielded chunk
 mimetypes.add_type("audio/flac", ".flac")
 mimetypes.add_type("video/webm", ".webm")
 mimetypes.add_type("video/x-matroska", ".mkv")  # lossless (FFV1) video master
+mimetypes.add_type("image/webp", ".webp")  # Windows Python often omits .webp -> text/plain
 
 
 def _guess_media_type(path: str) -> str:
@@ -225,7 +226,9 @@ async def range_file_response(
     if not os.path.isfile(file_path):
         raise HTTPException(status_code=404, detail="File not found")
 
-    file_size = os.path.getsize(file_path)
+    st = os.stat(file_path)
+    file_size = st.st_size
+    etag = f'W/"{st.st_mtime_ns}-{file_size}"'
     if media_type is None:
         media_type = _guess_media_type(file_path)
     method = request.method.upper()
@@ -234,9 +237,12 @@ async def range_file_response(
         "Accept-Ranges": "bytes",
         "Content-Encoding": "identity",
         "Cache-Control": cache_control,
+        "ETag": etag,
     }
 
     range_header = request.headers.get("range")
+    if not range_header and request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
     if range_header:
         match = _RANGE_RE.match(range_header.strip())
         if not match or file_size == 0:

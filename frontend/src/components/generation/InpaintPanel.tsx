@@ -1428,7 +1428,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             setGeneratedImage(null);
           } else {
             console.log("[Inpaint] Reloading preview image from backend:", previewPath);
-            setGeneratedImage(withCacheBuster(previewPath));
+            setGeneratedImage(previewPath);
           }
         }
 

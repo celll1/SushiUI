@@ -2168,9 +2168,8 @@ def _broadcast_training_preview_frame(frame: dict) -> None:
         )
         if not preview_pil:
             return
-        buf = _io.BytesIO()
-        preview_pil.save(buf, format="JPEG", quality=75)
-        b64 = _b64.b64encode(buf.getvalue()).decode()
+        from api.generation_utils import encode_ws_preview_jpeg
+        b64 = encode_ws_preview_jpeg(preview_pil)
         step = int(frame.get("step", 0))
         total = int(frame.get("total", 1)) or 1
         display_step = 0 if step == -1 else step + 1

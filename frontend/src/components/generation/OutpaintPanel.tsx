@@ -949,7 +949,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           setGeneratedImage(null);
           return;
         }
-        setGeneratedImage(withCacheBuster(previewPath));
+        setGeneratedImage(previewPath);
       });
     }
     // Verify the restored preview video still exists (outputs/ can be cleared,

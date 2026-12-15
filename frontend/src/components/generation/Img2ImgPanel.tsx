@@ -1150,7 +1150,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           setGeneratedImage(null);
         } else {
           console.log("[Img2Img] Reloading preview image from backend:", previewPath);
-          setGeneratedImage(withCacheBuster(previewPath));
+          setGeneratedImage(previewPath);
         }
       }
 

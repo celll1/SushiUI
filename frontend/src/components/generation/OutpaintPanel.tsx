@@ -115,6 +115,7 @@ import { sendToPanel, sendImageToImg2Img, sendImageToInpaint, sendImageToUpscale
 import { fixFloatingPointParams } from "@/utils/numberUtils";
 import { useStartup } from "@/contexts/StartupContext";
 import { queueItemBelongsToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
+import { clearForExternal } from "@/utils/externalGenerations";
 import SendToStudioButton from "../studio/SendToStudioButton";
 
 // Extends the image OutpaintParams with the video (outpaint_vid, LTX-2.3)
@@ -581,6 +582,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   }, [modelInfo?.type, params.moss_image_options]);
   const [generatedImageParams, setGeneratedImageParams] = useState<OutpaintPanelParams | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  // A generation started outside this tab is being shown (see useGenerationPanelProgress).
+  const [externalActive, setExternalActive] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   const [generatedImageSeed, setGeneratedImageSeed] = useState<number | null>(null);
   const [generatedImageAncestralSeed, setGeneratedImageAncestralSeed] = useState<number | null>(null);
@@ -672,7 +675,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   const [totalSteps, setTotalSteps] = useState(0);
   const [progressMessage, setProgressMessage] = useState("");
   // Sub-step smoothing for the bar only; the "n/total steps" text stays integer.
-  const { percent: progressPercent, reportSubProgress } = useSmoothProgress(progress, totalSteps, isGenerating);
+  const { percent: progressPercent, reportSubProgress } = useSmoothProgress(progress, totalSteps, isGenerating || externalActive);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const [samplers, setSamplers] = useState<Array<{ id: string; name: string }>>([]);
@@ -1996,10 +1999,40 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     if (onTabChange) onTabChange("img2img");
   };
 
-  const { addToQueue, currentItem, progressSnapshot, completedResults } = useGenerationQueue();
+  const { addToQueue, currentItem, progressSnapshot, externalGenerations, completedResults } = useGenerationQueue();
+
+  const clearGeneratedOutputs = () => {
+    setGeneratedImage(null);
+    setGeneratedImageWarnings([]);
+    setGeneratedVideo(null);
+    setGeneratedVideoPlaybackUrl(null);
+    setGeneratedVideoInfo(null);
+    setGeneratedVideoSeed(null);
+    setGeneratedVideoWarnings([]);
+    setGeneratedAudio(null);
+    setGeneratedAudioInfo(null);
+    setGeneratedAudioSeed(null);
+    setGeneratedAudioWarnings([]);
+  };
 
   useGenerationPanelProgress({
     panel: "outpaint",
+    completedRevision: completedResults.outpaint?.revision,
+    externalGenerations,
+    setExternalActive,
+    onExternalStart: () => clearForExternal([
+      [generatedImage, setGeneratedImage, null],
+      [generatedImageWarnings, setGeneratedImageWarnings, []],
+      [generatedVideo, setGeneratedVideo, null],
+      [generatedVideoPlaybackUrl, setGeneratedVideoPlaybackUrl, null],
+      [generatedVideoInfo, setGeneratedVideoInfo, null],
+      [generatedVideoSeed, setGeneratedVideoSeed, null],
+      [generatedVideoWarnings, setGeneratedVideoWarnings, []],
+      [generatedAudio, setGeneratedAudio, null],
+      [generatedAudioInfo, setGeneratedAudioInfo, null],
+      [generatedAudioSeed, setGeneratedAudioSeed, null],
+      [generatedAudioWarnings, setGeneratedAudioWarnings, []],
+    ]),
     currentItem,
     progressSnapshot,
     reportSubProgress,
@@ -2008,19 +2041,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     setTotalSteps,
     setProgressMessage,
     setPreviewImage,
-    onItemStart: () => {
-      setGeneratedImage(null);
-      setGeneratedImageWarnings([]);
-      setGeneratedVideo(null);
-      setGeneratedVideoPlaybackUrl(null);
-      setGeneratedVideoInfo(null);
-      setGeneratedVideoSeed(null);
-      setGeneratedVideoWarnings([]);
-      setGeneratedAudio(null);
-      setGeneratedAudioInfo(null);
-      setGeneratedAudioSeed(null);
-      setGeneratedAudioWarnings([]);
-    },
+    onItemStart: clearGeneratedOutputs,
   });
 
   useEffect(() => {
@@ -5011,7 +5032,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 </div>
               </div>
 
-              {isGenerating && (
+              {(isGenerating || externalActive) && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-xs text-gray-400">
                     <span>{progressMessage || "Generating..."}</span>

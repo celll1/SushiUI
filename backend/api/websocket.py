@@ -38,12 +38,15 @@ class ConnectionManager:
         }
         await self.broadcast(json.dumps(data))
 
-    def send_progress_sync(self, step: int, total_steps: int, message: str = "", preview_image: str = None, cfg_metrics: dict = None, sub_progress: float = None, anima_partition_actual=_UNSET, partition_actual=_UNSET):
+    def send_progress_sync(self, step: int, total_steps: int, message: str = "", preview_image: str = None, cfg_metrics: dict = None, sub_progress: float = None, anima_partition_actual=_UNSET, partition_actual=_UNSET, generation_id: int = None):
         """Send progress synchronously from callback thread - uses queue
 
         ``sub_progress`` (0..1) is the fraction of the step CURRENTLY running,
         for architectures whose single step takes minutes; ``step`` still counts
         completed steps and ``progress`` is still ``step / total_steps``.
+        ``generation_id`` names the generation explicitly; otherwise the calling
+        context's generation is used, and progress outside any generation
+        carries no identity fields.
         """
         data = {
             "type": "progress",
@@ -52,6 +55,10 @@ class ConnectionManager:
             "progress": (step / total_steps) * 100 if total_steps > 0 else 0,
             "message": message
         }
+        from api.generation_status import progress_identity
+        identity = progress_identity(generation_id)
+        if identity is not None:
+            data.update(identity)
         if preview_image:
             data["preview_image"] = preview_image
         if cfg_metrics:
@@ -63,6 +70,12 @@ class ConnectionManager:
         if partition_actual is not _UNSET:
             data["partition_actual"] = partition_actual
         self.message_queue.put(data)
+        self._notify_sender()
+
+    def send_generation_event(self, event: dict):
+        """Queue a ``generation_started``/``generation_completed``/``generation_failed``
+        event; same FIFO as progress, so it never overtakes that generation's steps."""
+        self.message_queue.put(dict(event))
         self._notify_sender()
 
     def send_training_metrics(

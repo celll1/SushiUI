@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy.orm import Session
 
+from api.generation_status import client_request_dependency
 from api.param_defaults import IRIS_DOWNSTREAM_DEFAULTS as DEFAULTS
 from database import get_gallery_db
 from database.models import GeneratedImage
@@ -40,7 +41,7 @@ def download_depth(image_id:int,db:Session=Depends(get_gallery_db)):
     return FileResponse(path,media_type="application/octet-stream",filename=path.name)
 
 
-@router.post("/generate/iris-downstream")
+@router.post("/generate/iris-downstream", dependencies=[Depends(client_request_dependency)])
 async def generate_downstream(
     model_path:str=Form(...),
     task:Literal["depth","restoration"]=Form(DEFAULTS["task"]),
@@ -85,8 +86,8 @@ async def generate_downstream(
             source_image_hash=calculate_image_hash(source),seed=0,steps=1,cfg_scale=0,
             sampler="one_pass",schedule_type="native",prompt="",negative_prompt="")
         def progress(step,total):
-            update_progress(step,total)
-            shared.manager.send_progress_sync(step,total,f"Iris {task}: {step}/{total}")
+            update_progress(step,total,generation_id=generation_id)
+            shared.manager.send_progress_sync(step,total,f"Iris {task}: {step}/{total}",generation_id=generation_id)
         def work():
             if shared.pipeline_manager.cancel_requested:raise IrisCancelled("Iris operation cancelled")
             runner=DownstreamModel(model_path,task,device=shared.pipeline_manager.device)

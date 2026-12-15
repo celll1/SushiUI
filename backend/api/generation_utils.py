@@ -359,6 +359,10 @@ def create_progress_callback_factory(
         プログレスコールバック関数
     """
     partition_metadata = {"partition_actual": None, "anima_partition_actual": None}
+    # Captured here (the route's context, after start_generation) so a callback
+    # fired from any thread still names its own generation.
+    from api.generation_status import context_generation_id
+    generation_id = context_generation_id()
 
     def set_partition(value):
         from copy import deepcopy
@@ -388,10 +392,11 @@ def create_progress_callback_factory(
                 preview_image=None,
                 cfg_metrics=None,
                 **partition_metadata,
+                generation_id=generation_id,
             )
             try:
                 from api.generation_status import update_progress
-                update_progress(step, total_steps, phase=phase_label)
+                update_progress(step, total_steps, phase=phase_label, generation_id=generation_id)
             except Exception as e:
                 print(f"Generation status update error: {e}")
             return
@@ -468,6 +473,7 @@ def create_progress_callback_factory(
             preview_image=preview_image,
             cfg_metrics=send_metrics,
             **partition_metadata,
+            generation_id=generation_id,
         )
 
         # Additive: mirror the same step info into the in-memory polling
@@ -477,7 +483,7 @@ def create_progress_callback_factory(
         # bookkeeping must never abort the sampling loop.
         try:
             from api.generation_status import update_progress
-            update_progress(display_step, display_total, phase=status_text)
+            update_progress(display_step, display_total, phase=status_text, generation_id=generation_id)
         except Exception as e:
             print(f"Generation status update error: {e}")
 

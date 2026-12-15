@@ -18,7 +18,8 @@ interface GenerationQueueProps {
 }
 
 export default function GenerationQueue({ currentStep = 0 }: GenerationQueueProps) {
-  const { queue, currentItem, removeFromQueue, cancelRelatedItems } = useGenerationQueue();
+  const { queue, currentItem, removeFromQueue, cancelRelatedItems, externalGenerations, externalFailures,
+    dismissExternalFailure } = useGenerationQueue();
   const [elapsedTime, setElapsedTime] = useState(0);
   const [lastGenInfo, setLastGenInfo] = useState<LastGenerationInfo | null>(null);
 
@@ -66,7 +67,7 @@ export default function GenerationQueue({ currentStep = 0 }: GenerationQueueProp
       {/* Header */}
       <div className="p-3 border-b border-gray-700 flex items-center justify-between flex-shrink-0">
         <h3 className="text-sm font-semibold">Queue</h3>
-        {queue.length > 0 && (
+        {(queue.length > 0 || externalFailures.length > 0) && (
           <Button
             onClick={() => {
               queue.forEach((item) => {
@@ -74,6 +75,7 @@ export default function GenerationQueue({ currentStep = 0 }: GenerationQueueProp
                   removeFromQueue(item.id);
                 }
               });
+              externalFailures.forEach((failure) => dismissExternalFailure(failure.key));
             }}
             variant="secondary"
             size="sm"
@@ -144,6 +146,20 @@ export default function GenerationQueue({ currentStep = 0 }: GenerationQueueProp
             </div>
           </div>
         )}
+
+        {externalGenerations.map((entry) => (
+          <div key={`external-${entry.serverId}:${entry.generationId}`} className="bg-blue-900/20 border border-blue-800 rounded p-2">
+            <div className="flex items-center gap-1 mb-1">
+              <span className="text-xs font-semibold text-blue-300 uppercase">{entry.generationType}</span>
+              <span className="text-xs text-gray-400">Started outside this tab</span>
+            </div>
+            <p className="text-xs text-gray-300 truncate">
+              {entry.step === null
+                ? "Started"
+                : `${entry.message || "Step"} (${entry.step}/${entry.totalSteps ?? 0})`}
+            </p>
+          </div>
+        ))}
 
         {/* Pending items */}
         {pendingItems.map((item, index) => (
@@ -285,7 +301,38 @@ export default function GenerationQueue({ currentStep = 0 }: GenerationQueueProp
           </div>
         ))}
 
-        {queue.length === 0 && !currentItem && (
+        {externalFailures.map((failure) => (
+          <div
+            key={`external-failed-${failure.key}`}
+            className="bg-red-900/20 border border-red-700/50 rounded p-2"
+          >
+            <div className="flex items-start justify-between">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1 mb-1">
+                  <span className="text-xs font-semibold text-red-400 uppercase">
+                    {failure.generationType}
+                  </span>
+                  <span className="text-xs text-red-400">✗</span>
+                  <span className="text-xs text-gray-400">Started outside this tab</span>
+                </div>
+                <p className="mt-1 break-words text-[10px] leading-relaxed text-red-300">
+                  {failure.error}
+                </p>
+              </div>
+              <button
+                onClick={() => dismissExternalFailure(failure.key)}
+                className="ml-1 text-gray-400 hover:text-red-500 flex-shrink-0"
+                title="Remove"
+              >
+                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        ))}
+
+        {queue.length === 0 && !currentItem && externalGenerations.length === 0 && externalFailures.length === 0 && (
           <p className="text-xs text-gray-400 text-center py-4">
             No items in queue
           </p>

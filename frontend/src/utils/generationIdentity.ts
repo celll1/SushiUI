@@ -10,6 +10,8 @@ export interface GenerationModelIdentity {
 export interface GenerationRequestOptions {
   expectedModel?: GenerationModelIdentity;
   cancelVersion?: number;
+  // Queue item id, echoed back as `client_request_id` on this generation's progress and lifecycle messages.
+  clientRequestId?: string;
 }
 
 interface QueueIdentityItem {
@@ -36,10 +38,14 @@ export function assertGenerationRequestCurrent(options?: GenerationRequestOption
 
 export function generationRequestConfig(config: any, options?: GenerationRequestOptions) {
   assertGenerationRequestCurrent(options);
-  if (!options?.expectedModel) return config;
-  const header = encodeURIComponent(JSON.stringify(options.expectedModel));
-  if (header.length > 8192) throw new Error("Queued model identity exceeds the transport header limit.");
-  return {...config, headers: {...config.headers, "X-SushiUI-Expected-Model": header}};
+  const headers: Record<string, string> = {};
+  if (options?.expectedModel) {
+    const header = encodeURIComponent(JSON.stringify(options.expectedModel));
+    if (header.length > 8192) throw new Error("Queued model identity exceeds the transport header limit.");
+    headers["X-SushiUI-Expected-Model"] = header;
+  }
+  if (options?.clientRequestId) headers["X-SushiUI-Client-Request-Id"] = options.clientRequestId;
+  return Object.keys(headers).length ? {...config, headers: {...config.headers, ...headers}} : config;
 }
 
 export function usesInferenceModel(item: QueueIdentityItem): boolean {

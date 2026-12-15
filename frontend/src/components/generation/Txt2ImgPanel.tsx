@@ -93,7 +93,8 @@ import { useTipoWriteBack } from "@/hooks/useTipoWriteBack";
 import DatasetPromptControl from "./DatasetPromptControl";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
 import { useGenerationPanelProgress, useRestoreImageOnCancel } from "@/hooks/useGenerationPanelProgress";
-import { wsClient, CFGMetrics } from "@/utils/websocket";
+import { wsClient, CFGMetrics, type GenerationOrigin } from "@/utils/websocket";
+import { progressBelongsToItem } from "@/utils/externalGenerations";
 import CFGMetricsGraph from "../common/CFGMetricsGraph";
 import VramInspector from "../common/VramInspector";
 import { saveTempImage, loadTempImage, tempImageDataUrlToFile } from "@/utils/tempImageStorage";
@@ -101,6 +102,7 @@ import { previewStorageKeys, loadVideoPreview, saveVideoPreview, loadAudioPrevie
 import { sendToPanel, sendImageToImg2Img, sendBase64ImageToInpaint, sendBase64ImageToUpscale, sendBase64ImageToOutpaint, sendVideoToOutpaint, sendVideoToInpaint, sendVideoToReference, sendAudioToOutpaint, sendAudioToImg2Img, fetchUrlToFile } from "@/utils/sendHelpers";
 import { useStartup } from "@/contexts/StartupContext";
 import { useGenerationQueue, queueItemBelongsToPanel } from "@/contexts/GenerationQueueContext";
+import { clearForExternal } from "@/utils/externalGenerations";
 import { createH3ReferenceInventory, maybeTransformH3PromptForGeneration } from "@/utils/h3PromptAssist";
 import { maybeUpsampleQwen21Prompt } from "@/utils/qwen21PromptUpsample";
 import { readGlobalAttentionType } from "@/utils/attentionSettings";
@@ -454,6 +456,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
     }
   }, [modelInfo?.type, params.moss_image_options]);
   const [isGenerating, setIsGenerating] = useState(false);
+  // A generation started outside this tab is being shown (see useGenerationPanelProgress).
+  const [externalActive, setExternalActive] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   // Video output (produced when a video model is loaded / txt2vid queue item).
   const [generatedVideo, setGeneratedVideo] = useState<string | null>(null);
@@ -552,7 +556,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
   // status is visible; reset alongside every setProgress(0) site.
   const [progressMessage, setProgressMessage] = useState("");
   // Sub-step smoothing for the bar only; the "n/total steps" text stays integer.
-  const { percent: progressPercent, reportSubProgress } = useSmoothProgress(progress, totalSteps, isGenerating);
+  const { percent: progressPercent, reportSubProgress } = useSmoothProgress(progress, totalSteps, isGenerating || externalActive);
   const [samplers, setSamplers] = useState<Array<{ id: string; name: string }>>([]);
   const [scheduleTypes, setScheduleTypes] = useState<Array<{ id: string; name: string }>>([]);
   const [isMounted, setIsMounted] = useState(false);
@@ -1740,7 +1744,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
     }
   };
 
-  const { addToQueue, updateQueueItemByLoop, cancelLoopGroup, currentItem, queue, generateForever, setGenerateForever, progressSnapshot, completedResults, chainPause, clearChainPause, lastFailure, chainStoppedMessage, setChainStoppedMessage } = useGenerationQueue();
+  const { addToQueue, updateQueueItemByLoop, cancelLoopGroup, currentItem, queue, generateForever, setGenerateForever, progressSnapshot, externalGenerations, completedResults, chainPause, clearChainPause, lastFailure, chainStoppedMessage, setChainStoppedMessage } = useGenerationQueue();
 
   const developerModeRef = useRef(developerMode);
   // True while the queue's currentItem is a txt2img/img2img/txt2vid/ref2vid/
@@ -1751,6 +1755,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
   // only gates the cfgMetrics accumulation, which the snapshot does not carry
   // (it holds only the latest tick, not the accumulated array).
   const isOwnRunRef = useRef(false);
+  const currentItemIdRef = useRef<string | undefined>(undefined);
+  currentItemIdRef.current = currentItem?.id;
 
   useEffect(() => {
     developerModeRef.current = developerMode;
@@ -1759,8 +1765,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
   // WebSocket progress callback - stable reference. Only cfgMetrics
   // accumulation survives here; step/totalSteps/message/preview are read from
   // progressSnapshot in the currentItem effect instead.
-  const handleProgress = useCallback((step: number, totalSteps: number, message: string, preview?: string, metrics?: CFGMetrics, subProgress?: number) => {
-    if (metrics && isOwnRunRef.current && developerModeRef.current) {
+  const handleProgress = useCallback((step: number, totalSteps: number, message: string, preview?: string, metrics?: CFGMetrics, subProgress?: number, partitionActual?: unknown, origin?: GenerationOrigin) => {
+    if (metrics && isOwnRunRef.current && developerModeRef.current && progressBelongsToItem(origin, currentItemIdRef.current)) {
       setCfgMetrics(prev => [...prev, metrics]);
     }
   }, []);
@@ -1780,6 +1786,17 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
 
   useGenerationPanelProgress({
     panel: "txt2img",
+    completedRevision: completedResults.txt2img?.revision,
+    externalGenerations,
+    setExternalActive,
+    onExternalStart: () => clearForExternal([
+      [generatedImage, setGeneratedImage, null],
+      [generatedVideo, setGeneratedVideo, null],
+      [generatedVideoInfo, setGeneratedVideoInfo, null],
+      [generatedAudio, setGeneratedAudio, null],
+      [generatedAudioInfo, setGeneratedAudioInfo, null],
+      [generatedAudioWarnings, setGeneratedAudioWarnings, []],
+    ]),
     currentItem,
     progressSnapshot,
     reportSubProgress,
@@ -5117,7 +5134,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
               </div>
             )}
 
-            {isGenerating && (
+            {(isGenerating || externalActive) && (
               <div className="space-y-1">
                 <div className="flex justify-between text-xs text-gray-400">
                   <span>{progressMessage || "Generating..."}</span>

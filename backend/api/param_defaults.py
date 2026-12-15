@@ -7,7 +7,7 @@ Frontend fetches these via /schema/* endpoints, eliminating manual sync.
 
 from typing import Any, Dict, Optional
 
-GENERATION_TRANSPORT_DEFAULTS = {"expected_model": None}
+GENERATION_TRANSPORT_DEFAULTS = {"expected_model": None, "client_request_id": None}
 
 COMPONENT_DISCOVERY_DEFAULTS = {"force_rescan": False}
 # Process-local metadata reuse; live residency is never cached.

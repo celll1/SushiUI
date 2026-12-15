@@ -32,6 +32,9 @@ import { previewStorageKeys, saveImagePreview, clearImagePreview, outputExists, 
 import { sendImageToImg2Img, sendImageToInpaint, sendImageToOutpaint } from "@/utils/sendHelpers";
 import { useStartup } from "@/contexts/StartupContext";
 import { useGenerationQueue } from "@/contexts/GenerationQueueContext";
+import {
+  clearForExternal, externalDisplayAction, generationKey, selectExternalGeneration, type ShownExternal,
+} from "@/utils/externalGenerations";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
 import SendToStudioButton from "../studio/SendToStudioButton";
 
@@ -84,10 +87,12 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
   const [isDragging, setIsDragging] = useState(false);
 
   const [isGenerating, setIsGenerating] = useState(false);
+  // An upscale started outside this tab is being shown.
+  const [externalActive, setExternalActive] = useState(false);
   const [progress, setProgress] = useState(0);
   const [totalSteps, setTotalSteps] = useState(0);
   // Sub-step smoothing for the bar only; the "Tile n / total" text stays integer.
-  const { percent: progressPercent, reportSubProgress } = useSmoothProgress(progress, totalSteps, isGenerating);
+  const { percent: progressPercent, reportSubProgress } = useSmoothProgress(progress, totalSteps, isGenerating || externalActive);
 
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   const [generatedImageInfo, setGeneratedImageInfo] = useState<{ width: number; height: number } | null>(null);
@@ -367,17 +372,49 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
   const supportsNegativePrompt = diffusionPromptEnabled
     && archSupportsFeature(archCapabilities, modelInfo?.type, "negative_prompt");
 
-  const { addToQueue, currentItem, progressSnapshot, completedResults } = useGenerationQueue();
+  const { addToQueue, currentItem, progressSnapshot, externalGenerations, completedResults } = useGenerationQueue();
 
   // Which queued item this panel last cleared its display for, so a run is
   // cleared once at dispatch rather than on every progress tick.
   const clearedForItemRef = useRef<string | null>(null);
+  const shownExternalRef = useRef<ShownExternal | null>(null);
+  const restoreExternalRef = useRef<(() => void) | null>(null);
+  const external = currentItem?.type === "upscale" ? null : selectExternalGeneration(externalGenerations, "upscale");
+  const completedRevision = completedResults.upscale?.revision;
+  const previousRunRef = useRef({ wasOwn: false, revision: completedRevision });
+  const saveForExternalRef = useRef<() => () => void>(() => () => {});
+  saveForExternalRef.current = () => clearForExternal([
+    [generatedImage, setGeneratedImage, null],
+    [generatedImageInfo, setGeneratedImageInfo, null],
+  ]);
 
   useEffect(() => {
+    const previousRun = previousRunRef.current;
+    previousRunRef.current = { wasOwn: currentItem?.type === "upscale", revision: completedRevision };
     if (!currentItem || currentItem.type !== "upscale") {
       setIsGenerating(false);
+      setExternalActive(external !== null);
+      const key = external ? generationKey(external) : null;
+      const action = externalDisplayAction(shownExternalRef.current, key, completedRevision, previousRun);
+      if (action === "restore") restoreExternalRef.current?.();
+      if (action === "restore" || action === "end") {
+        restoreExternalRef.current = null;
+        shownExternalRef.current = null;
+      } else if (action === "start" || action === "adopt") {
+        restoreExternalRef.current = action === "start" ? saveForExternalRef.current() : null;
+        shownExternalRef.current = { key: key!, revision: completedRevision };
+      } else if (action === "continue") {
+        shownExternalRef.current = { key: key!, revision: shownExternalRef.current!.revision };
+      }
+      if (!external) return;
+      setProgress(external.step ?? 0);
+      setTotalSteps(external.totalSteps ?? 0);
+      reportSubProgress(external.step ?? 0, external.subProgress);
       return;
     }
+    shownExternalRef.current = null;
+    restoreExternalRef.current = null;
+    setExternalActive(false);
     setIsGenerating(true);
     if (clearedForItemRef.current !== currentItem.id) {
       clearedForItemRef.current = currentItem.id;
@@ -389,7 +426,7 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
     setProgress(progressSnapshot.step);
     setTotalSteps(progressSnapshot.totalSteps);
     reportSubProgress(progressSnapshot.step, progressSnapshot.subProgress);
-  }, [currentItem, progressSnapshot, reportSubProgress]);
+  }, [completedRevision, currentItem, external, progressSnapshot, reportSubProgress]);
 
   useEffect(() => {
     const result = completedResults.upscale;
@@ -833,7 +870,7 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
         className="lg:h-[800px]"
       >
         <Card title="Output">
-          {isGenerating && (
+          {(isGenerating || externalActive) && (
             <div className="mb-3">
               <div className="text-sm text-gray-400 mb-1">
                 {totalSteps > 0 ? `Tile ${progress} / ${totalSteps}` : "Processing..."}

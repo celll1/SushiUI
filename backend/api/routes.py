@@ -21,6 +21,7 @@ import io
 import asyncio
 import threading
 from api.generation_identity import generation_identity_dependency, capture_model_identity
+from api.generation_status import client_request_dependency
 from api.component_discovery_cache import CatalogSnapshot, DiscoveryCache, directory_stamps
 from concurrent.futures import ThreadPoolExecutor
 import torch
@@ -1269,7 +1270,7 @@ def _estimate_gen_peak_gb(width: int, height: int, batch_size: int, pipeline_kin
 
 
 # Routes
-@router.post("/generate/img2txt", tags=["generation"], dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/img2txt", tags=["generation"], dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_img2txt(
     images: List[UploadFile] = File(...),
     task: Literal["caption", "caption_tags", "tags", "custom"] = Form(
@@ -1362,8 +1363,8 @@ async def generate_img2txt(
         }
 
         def progress_callback(step: int, total: int, phase: str) -> None:
-            update_progress(step, total, phase=phase)
-            manager.send_progress_sync(step, total, message=phase)
+            update_progress(step, total, phase=phase, generation_id=_gen_id)
+            manager.send_progress_sync(step, total, message=phase, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         loop = asyncio.get_event_loop()
@@ -1425,7 +1426,7 @@ async def generate_img2txt(
         ) from exc
 
 
-@router.post("/generate/txt2img", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/txt2img", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_txt2img(
     prompt: str = Form(...),
     negative_prompt: str = Form(""),
@@ -2064,15 +2065,13 @@ async def generate_txt2img(
 
 @router.get("/generation/status")
 async def get_generation_status():
-    """Poll the current image-generation status.
+    """Poll the current generation status.
 
-    This is a polling-friendly complement to the WebSocket
-    ``/api/v1/ws/progress`` channel (see ``backend/api/WS_PROTOCOL.md``).
-    The WS channel has no dedicated ``complete``/``error`` message type, so a
-    client that does not want to hold a WebSocket connection open can instead
-    poll this endpoint to observe step progress and the final
-    success/failure outcome of the most recent txt2img/img2img/inpaint
-    request.
+    Polling complement to the WebSocket ``/api/v1/ws/progress`` channel and
+    its lifecycle events (see ``backend/api/WS_PROTOCOL.md``): step progress,
+    the outcome of the most recent generation, and every running generation
+    in ``active_generations``. A WebSocket client reads it once on connect,
+    since that channel replays nothing.
     """
     from api.generation_status import get_snapshot
     return get_snapshot()
@@ -2503,7 +2502,7 @@ async def generate_txt2img_training_preview(request: TrainingPreviewRequest):
     return await _run_training_preview(request, mode="txt2img", extra_params={})
 
 
-@router.post("/generate/img2img", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/img2img", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_img2img(
     prompt: str = Form(...),
     negative_prompt: str = Form(""),
@@ -3141,7 +3140,7 @@ async def generate_img2img(
         if lora_configs and pipeline_manager.img2img_pipeline:
             pipeline_manager.img2img_pipeline = lora_manager.unload_loras(pipeline_manager.img2img_pipeline)
 
-@router.post("/generate/upscale")
+@router.post("/generate/upscale", dependencies=[Depends(client_request_dependency)])
 async def generate_upscale(
     upscaler_backend: str = Form(UPSCALE_DEFAULTS["upscaler_backend"]),
     upscaler_model: Optional[str] = Form(UPSCALE_DEFAULTS["upscaler_model"]),
@@ -3242,9 +3241,9 @@ async def generate_upscale(
             from api.generation_status import update_progress
             total = max(total_steps, 1)
             manager.send_progress_sync(
-                step, total, f"Upscaling tile {step}/{total}", sub_progress=sub_progress)
+                step, total, f"Upscaling tile {step}/{total}", sub_progress=sub_progress, generation_id=_gen_id)
             if sub_progress is None:
-                update_progress(step, total)
+                update_progress(step, total, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         loop = asyncio.get_event_loop()
@@ -3389,7 +3388,7 @@ def _normalize_media_qgm(mode):
         raise ValidationError("Invalid quantized_gemm_mode value", detail=str(exc))
 
 
-@router.post("/generate/txt2vid", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/txt2vid", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_txt2vid(
     request: Txt2VidRequest,
     db: Session = Depends(get_gallery_db)
@@ -3581,9 +3580,9 @@ async def generate_txt2vid(
             # left at the last boundary.
             shown = step + 1 if sub_progress is not None else step
             manager.send_progress_sync(
-                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress)
+                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress, generation_id=_gen_id)
             if sub_progress is None:
-                update_progress(step, total)
+                update_progress(step, total, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         from core.inference.generation_timing import generation_timer
@@ -3713,7 +3712,7 @@ async def generate_txt2vid(
         )
 
 
-@router.post("/generate/txt2aud", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/txt2aud", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_txt2aud(
     request: Txt2AudRequest,
     raw_request: Request,
@@ -3792,9 +3791,9 @@ async def generate_txt2aud(
             from api.generation_status import update_progress
             total = max(total_steps, 1)
             manager.send_progress_sync(
-                step, total, f"Generating audio: step {step}/{total}", sub_progress=sub_progress)
+                step, total, f"Generating audio: step {step}/{total}", sub_progress=sub_progress, generation_id=_gen_id)
             if sub_progress is None:
-                update_progress(step, total)
+                update_progress(step, total, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         loop = asyncio.get_event_loop()
@@ -3973,7 +3972,7 @@ async def generate_txt2aud(
         )
 
 
-@router.post("/generate/aud2aud", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/aud2aud", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_aud2aud(
     prompt: str = Form(AUD2AUD_DEFAULTS["prompt"]),
     lyrics: Optional[str] = Form(AUD2AUD_DEFAULTS["lyrics"]),
@@ -4187,9 +4186,9 @@ async def generate_aud2aud(
             total = max(total_steps, 1)
             label = "repaint" if mode == "repaint" else "cover"
             manager.send_progress_sync(
-                step, total, f"Generating {label}: step {step}/{total}", sub_progress=sub_progress)
+                step, total, f"Generating {label}: step {step}/{total}", sub_progress=sub_progress, generation_id=_gen_id)
             if sub_progress is None:
-                update_progress(step, total)
+                update_progress(step, total, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         loop = asyncio.get_event_loop()
@@ -4349,7 +4348,7 @@ async def generate_aud2aud(
         )
 
 
-@router.post("/generate/outpaint/audio", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/outpaint/audio", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_outpaint_audio(
     prompt: str = Form(OUTPAINT_AUDIO_DEFAULTS["prompt"]),
     lyrics: Optional[str] = Form(OUTPAINT_AUDIO_DEFAULTS["lyrics"]),
@@ -4641,9 +4640,9 @@ async def generate_outpaint_audio(
             from api.generation_status import update_progress
             total = max(total_steps, 1)
             manager.send_progress_sync(
-                step, total, f"Generating outpaint: step {step}/{total}", sub_progress=sub_progress)
+                step, total, f"Generating outpaint: step {step}/{total}", sub_progress=sub_progress, generation_id=_gen_id)
             if sub_progress is None:
-                update_progress(step, total)
+                update_progress(step, total, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         loop = asyncio.get_event_loop()
@@ -4819,7 +4818,7 @@ async def generate_outpaint_audio(
         )
 
 
-@router.post("/generate/img2vid", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/img2vid", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_img2vid(
     prompt: str = Form(...),
     negative_prompt: Optional[str] = Form(IMG2VID_DEFAULTS["negative_prompt"]),
@@ -5346,9 +5345,9 @@ async def generate_img2vid(
             # left at the last boundary.
             shown = step + 1 if sub_progress is not None else step
             manager.send_progress_sync(
-                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress)
+                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress, generation_id=_gen_id)
             if sub_progress is None:
-                update_progress(step, total)
+                update_progress(step, total, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         from core.inference.generation_timing import generation_timer
@@ -5481,7 +5480,7 @@ async def generate_img2vid(
         )
 
 
-@router.post("/generate/ref2vid", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/ref2vid", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_ref2vid(
     prompt: str = Form(...),
     negative_prompt: Optional[str] = Form(REF2VID_DEFAULTS["negative_prompt"]),
@@ -5888,9 +5887,9 @@ async def generate_ref2vid(
             # left at the last boundary.
             shown = step + 1 if sub_progress is not None else step
             manager.send_progress_sync(
-                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress)
+                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress, generation_id=_gen_id)
             if sub_progress is None:
-                update_progress(step, total)
+                update_progress(step, total, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         from core.inference.generation_timing import generation_timer
@@ -5998,7 +5997,7 @@ async def generate_ref2vid(
         )
 
 
-@router.post("/generate/outpaint/video", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/outpaint/video", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_outpaint_video(
     prompt: str = Form(...),
     negative_prompt: Optional[str] = Form(OUTPAINT_VIDEO_DEFAULTS["negative_prompt"]),
@@ -6619,9 +6618,9 @@ async def generate_outpaint_video(
             # left at the last boundary.
             shown = step + 1 if sub_progress is not None else step
             manager.send_progress_sync(
-                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress)
+                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress, generation_id=_gen_id)
             if sub_progress is None:
-                update_progress(step, total)
+                update_progress(step, total, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         from core.inference.generation_timing import generation_timer
@@ -6767,7 +6766,7 @@ async def generate_outpaint_video(
         )
 
 
-@router.post("/generate/inpaint/video", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/inpaint/video", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_inpaint_video(
     prompt: str = Form(...),
     negative_prompt: Optional[str] = Form(INPAINT_VIDEO_DEFAULTS["negative_prompt"]),
@@ -7575,9 +7574,9 @@ async def generate_inpaint_video(
             # left at the last boundary.
             shown = step + 1 if sub_progress is not None else step
             manager.send_progress_sync(
-                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress)
+                step, total, f"Generating video: step {shown}/{total}", sub_progress=sub_progress, generation_id=_gen_id)
             if sub_progress is None:
-                update_progress(step, total)
+                update_progress(step, total, generation_id=_gen_id)
 
         from core.gpu_coordinator import gpu_coordinator
         from core.inference.generation_timing import generation_timer
@@ -8091,7 +8090,7 @@ async def list_upscaler_models(db: Session = Depends(get_gallery_db)):
     return {"models": upscaler_models}
 
 
-@router.post("/generate/inpaint", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/inpaint", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_inpaint(
     prompt: str = Form(...),
     negative_prompt: str = Form(""),
@@ -8779,7 +8778,7 @@ async def generate_inpaint(
             pipeline_manager.inpaint_pipeline = lora_manager.unload_loras(pipeline_manager.inpaint_pipeline)
 
 
-@router.post("/generate/outpaint", dependencies=[Depends(generation_identity_dependency)])
+@router.post("/generate/outpaint", dependencies=[Depends(generation_identity_dependency), Depends(client_request_dependency)])
 async def generate_outpaint(
     prompt: str = Form(...),
     negative_prompt: str = Form(OUTPAINT_DEFAULTS["negative_prompt"]),

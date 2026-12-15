@@ -5,16 +5,17 @@ endpoint, as implemented in `backend/main.py` and `backend/api/websocket.py`. It
 written for API-only clients that do not use the bundled Next.js frontend.
 
 **Polling alternative**: a client that does not want to hold a WebSocket connection
-open, or that is affected by the lack of a `complete`/`error` message documented
-below, can instead poll `GET /generation/status` (see `openapi.yaml`,
+open can instead poll `GET /generation/status` (see `openapi.yaml`,
 `GenerationStatusResponse`). It reports the same per-step state
-(`current_step`/`total_steps`/`phase`) for image generation as the `progress`
-message here, plus an explicit `status` field (`idle` / `running` / `error`) and a
-`last_result` / `last_error` populated when the generation ends — signals this
-WebSocket channel does not provide. It is backed by an in-memory, single-process
-snapshot (`backend/api/generation_status.py`) updated from the same progress
-callback that feeds this WebSocket, so it does not affect WS behavior; it only
-tracks image generation, not training/tagger/dataset-scan progress.
+(`current_step`/`total_steps`/`phase`) as the `progress` message here, plus an
+explicit `status` field (`idle` / `running` / `error`), a `last_result` /
+`last_error` populated when the generation ends, and `active_generations` (every
+running generation with its own id, `client_request_id` and step). It is backed by
+an in-memory, single-process snapshot (`backend/api/generation_status.py`) updated
+from the same progress callback that feeds this WebSocket; it only tracks
+generation endpoints, not training/tagger/dataset-scan progress. A WebSocket client
+that connects mid-generation reads it once to pick up what is already running,
+since nothing is replayed on connect.
 
 ## Endpoint
 
@@ -45,11 +46,19 @@ Consequences for a client:
   `/generate/img2img`, `/generate/inpaint`) on a separate HTTP connection. The
   WebSocket connection only receives server-pushed progress; it never receives a
   request/response pairing with the POST that triggered generation.
-- If more than one generation/training run is active at once, or more than one
-  client is connected, a client cannot tell from the message alone which REST
-  call produced it — there is no correlating id field in the `progress` message
-  type (see below). Training/tagger-training messages do carry a `run_id`, which
-  can be used to filter those specific streams.
+- Generation messages (`progress` of a generation, `generation_started`,
+  `generation_completed`, `generation_failed`) carry `server_id`,
+  `generation_id`, `generation_type` and `client_request_id`. Generation ids
+  restart at 1 when the backend process restarts; `server_id` (per process,
+  also in `GET /generation/status` and `GET /models/current`) changes with it,
+  so key generations by (`server_id`, `generation_id`) and drop what was
+  tracked under an earlier `server_id`. `client_request_id` echoes the
+  optional `X-SushiUI-Client-Request-Id` header of the POST that started the
+  generation (null when the POST sent none), so a client that sets it can tell
+  its own generations from every other one. `progress` messages from
+  non-generation operations (dataset scans, thumbnail regeneration, training
+  previews) carry none of these fields. Training/tagger-training messages
+  carry a `run_id` instead.
 - The connection is not closed by the server when a generation or training run
   finishes; it stays open indefinitely for subsequent requests until the client
   disconnects or the network drops it.
@@ -84,18 +93,18 @@ Consequences for a client:
 
 ## Error behavior
 
-There is **no dedicated `error` message type** emitted by the generation or
-training pipelines over this channel. If a generation raises an exception, the
-error surfaces only through the REST response of the POST request that started
-it (the WebSocket stream simply stops advancing for that run). A client must treat
-"no further progress messages, but total_steps threshold not reached" plus a
-REST-level error/500 response as the failure signal — do not wait on this
-WebSocket for an error notification.
-
-There is likewise no `complete` / `done` message type. The `progress` message
-(see below) is the only signal of process advancement; a client determines
-completion either by `step == total_steps` (equivalently `progress == 100`) in a
-`progress` message, or — more reliably — by the REST POST response returning.
+Every generation endpoint that enters the shared lifecycle (`start_generation()`
+in `backend/api/generation_status.py`) ends with exactly one
+`generation_completed` or `generation_failed` message (see below), sent from
+`complete_generation()` / `fail_generation()` before the REST response returns.
+A request refused before `start_generation()` (validation 4xx, model-state 409)
+produces neither event nor a `generation_started`. A generation its handler left
+open (for example after a `BaseException` such as task cancellation, which the
+routes' `except Exception` handlers do not see) is failed by the request's
+`client_request_dependency` teardown, so the end event is still sent exactly
+once. The REST response remains the
+authoritative result for the client that POSTed. Training pipelines have no
+error message type on this channel (`training_log` carries notices only).
 
 ## Message types
 
@@ -142,6 +151,10 @@ synchronous `send_progress_sync` path is actually exercised.
 | `anima_partition_actual` | object or null (optional) | Actual Anima partition geometry, independent of preview/CFG-metric cadence. `patch_height`, `patch_width` and `regions[].core.{top,left,bottom,right}` use patch coordinates. Null clears the previous layout (full-canvas fallback). Absence preserves the layout for the same queue item. Boundaries are display overlays, never part of image pixels or downloads. Completed images retain this object in `parameters`. |
 | `partition_actual` | object or null (optional) | Architecture-neutral executed partition geometry with the same core/patch coordinates and null-clearing semantics. Used by SD1.5/SDXL, Anima, Qwen and Ming. Anima also emits its legacy field. |
 | `cfg_metrics` | object (optional) | passthrough of whatever `cfg_metrics` dict the sampling loop supplied for this step (shape defined by the caller, e.g. `custom_sampling.py`, not fixed by the WS layer); only present alongside a preview |
+| `server_id` | string (generation progress only) | id of the backend process; see the connection model above. Absent on non-generation progress |
+| `generation_id` | int (generation progress only) | id of the generation this step belongs to, the same value as in its lifecycle events and `GET /generation/status`. Resolved from the generation that created the callback, not from whichever generation is newest, so overlapping generations never share it. Absent on non-generation progress |
+| `generation_type` | string (generation progress only) | the generating endpoint, e.g. `txt2img`, `outpaint_vid`, `txt2aud`, `iris_depth`; same values as `GenerationStatusResponse.generation_type`. Absent on non-generation progress |
+| `client_request_id` | string or null (generation progress only) | the `X-SushiUI-Client-Request-Id` header of the request that started the generation; null when it sent none. Absent on non-generation progress |
 | `sub_progress` | float (optional) | 0..1, the fraction completed of the step *currently running* (`step` still counts completed steps, `progress` is still `step / total_steps`). Emitted from block-level forward hooks (`backend/core/inference/substep_progress.py`) on architectures whose single denoise step takes minutes — MiniMax-H3 only today — and throttled to at most ~8 ticks per step. Absent on every other path |
 
 ```json
@@ -154,6 +167,64 @@ synchronous `send_progress_sync` path is actually exercised.
   "preview_image": "<base64-jpeg>",
   "cfg_metrics": {}
 }
+```
+
+### `generation_started`
+
+Sent once by `start_generation()` after the request passed model-state
+admission, before it waits for the GPU slot. A request queued behind another
+generation therefore starts (and appears in `active_generations`) before its
+first `progress` message.
+
+| field | type | description |
+|-------|------|-------------|
+| `type` | string | always `"generation_started"` |
+| `server_id` | string | id of the backend process |
+| `generation_id` | int | id of this generation, unique within `server_id` |
+| `generation_type` | string | generating endpoint (see `progress`) |
+| `client_request_id` | string or null | see `progress` |
+| `started_at` | string | ISO 8601 UTC timestamp |
+
+```json
+{"type": "generation_started", "server_id": "0f3c9a1e5b7d4c2a8e6f1b3d5a7c9e0f", "generation_id": 42, "generation_type": "txt2img",
+ "client_request_id": "1765780000000-k3j9x0abc", "started_at": "2026-12-15T10:00:00+00:00"}
+```
+
+### `generation_completed`
+
+Sent once by `complete_generation()`, after the result is saved and before the
+REST response returns. It identifies the result; fetch the gallery record with
+`GET /images/{image_id}` for its content.
+
+| field | type | description |
+|-------|------|-------------|
+| `type` | string | always `"generation_completed"` |
+| `server_id`, `generation_id`, `generation_type`, `client_request_id` | | as in `generation_started` |
+| `media_kind` | string | `"image"`, `"video"`, `"audio"` or `"text"`, from `generation_type` (`img2txt` is `text`; `*vid` types are `video`; `txt2aud`/`aud2aud`/`outpaint_aud` are `audio`; everything else is `image`) |
+| `result` | object | the identity subset of the status store's `last_result`: `image_id` (gallery id; absent when no gallery record was kept, e.g. `skip_gallery` or a latent-only loop step), `filename` (under `/outputs/`), `seed`, `latent_id` (latent-only loop steps). `img2txt` results carry an empty object; the text is in the REST response |
+| `warnings` | array | this generation's `GenerationWarning` list |
+
+```json
+{"type": "generation_completed", "server_id": "0f3c9a1e5b7d4c2a8e6f1b3d5a7c9e0f", "generation_id": 42, "generation_type": "txt2img",
+ "client_request_id": null, "media_kind": "image",
+ "result": {"image_id": 1201, "filename": "txt2img_20261215_100012_1234.png", "seed": 1234},
+ "warnings": []}
+```
+
+### `generation_failed`
+
+Sent once by `fail_generation()` from the route's exception handler, before the
+error response returns. Cancellation ends a generation this way too.
+
+| field | type | description |
+|-------|------|-------------|
+| `type` | string | always `"generation_failed"` |
+| `server_id`, `generation_id`, `generation_type`, `client_request_id` | | as in `generation_started` |
+| `error` | string | the error text recorded as the status store's `last_error` |
+
+```json
+{"type": "generation_failed", "server_id": "0f3c9a1e5b7d4c2a8e6f1b3d5a7c9e0f", "generation_id": 43, "generation_type": "img2vid",
+ "client_request_id": null, "error": "Generation cancelled"}
 ```
 
 ### `training_metrics`
@@ -401,11 +472,11 @@ async def watch_progress():
                 step = msg.get("step")
                 total = msg.get("total_steps")
                 print(f"[progress] {msg.get('message')} ({step}/{total})")
-                if total and step is not None and step >= total:
-                    # Heuristic only: this WS has no dedicated "complete" message.
-                    # Prefer relying on the REST POST response for authoritative
-                    # completion/failure status.
-                    break
+
+            elif msg_type in ("generation_completed", "generation_failed"):
+                print(f"[{msg_type}] id={msg['generation_id']} "
+                      f"client_request_id={msg['client_request_id']}")
+                break
 
             elif msg_type == "training_metrics":
                 print(f"[training run={msg['run_id']}] step={msg['step']} loss={msg['loss']}")
@@ -430,7 +501,7 @@ if __name__ == "__main__":
 
 Start a generation from a second, independent HTTP client (e.g. `requests.post(...,
 "http://localhost:8000/api/v1/generate/txt2img", json={...})`) while the above
-script is running; its REST response is the authoritative source for the final
-result and for any error, since this WebSocket has no `complete`/`error` message
-type and is a global, unfiltered broadcast channel shared by every connected
-client and every concurrent operation.
+script is running. This channel is a global broadcast shared by every connected
+client and every concurrent operation: send `X-SushiUI-Client-Request-Id` with
+the POST and match `client_request_id` to follow only that request. The REST
+response remains the authoritative source for the result and for any error.

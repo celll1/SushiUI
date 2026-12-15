@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { cancelGeneration, getIrisDownstreamDefaults, IrisDownstreamParams, irisDepthDownloadUrl } from "@/utils/api";
 import { queueItemBelongsToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import GenerationQueue from "../common/GenerationQueue";
+import { selectExternalGeneration } from "@/utils/externalGenerations";
 
 export default function IrisDownstreamPanel() {
   const readerRef = useRef<FileReader | null>(null);
@@ -11,11 +12,16 @@ export default function IrisDownstreamPanel() {
   const [input, setInput] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const { addToQueue, currentItem, progressSnapshot, completedResults, queue } = useGenerationQueue();
+  const { addToQueue, currentItem, progressSnapshot, externalGenerations, completedResults, queue } = useGenerationQueue();
   const active = queueItemBelongsToPanel(currentItem, "iris_downstream") ? currentItem : null;
   const result = completedResults.iris_downstream;
   const output = result && result.kind === "image" ? result : null;
-  const progress = active && progressSnapshot?.itemId === active.id ? progressSnapshot : null;
+  const external = active ? null : selectExternalGeneration(externalGenerations, "iris_downstream");
+  const progress = active
+    ? (progressSnapshot?.itemId === active.id ? progressSnapshot : null)
+    : external && external.step !== null
+      ? { message: external.message, step: external.step, totalSteps: external.totalSteps ?? 0 }
+      : null;
   useEffect(() => {
     let mounted = true;
     getIrisDownstreamDefaults().then(defaults => {

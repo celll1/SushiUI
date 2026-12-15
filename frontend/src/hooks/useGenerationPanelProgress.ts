@@ -8,6 +8,9 @@ import {
   type GenerationProgressSnapshot,
   type QueueItem,
 } from "@/contexts/GenerationQueueContext";
+import {
+  externalDisplayAction, generationKey, selectExternalGeneration, type ExternalGeneration, type ShownExternal,
+} from "@/utils/externalGenerations";
 
 interface ProgressSetters {
   setIsGenerating: (value: boolean) => void;
@@ -24,6 +27,13 @@ interface GenerationPanelProgressOptions extends ProgressSetters {
   reportSubProgress: (step: number, subProgress?: number) => void;
   onItemStart: (item: QueueItem) => void;
   isOwnRunRef?: MutableRefObject<boolean>;
+  // A generation this tab did not start, shown only while the panel runs no item of its own.
+  externalGenerations?: readonly ExternalGeneration[];
+  setExternalActive?: (value: boolean) => void;
+  // Clears the panel's result for the external preview; returns how to put it back
+  // if the external generation ends without publishing a result.
+  onExternalStart?: () => (() => void) | void;
+  completedRevision?: number;
 }
 
 export function initialGenerationTotalSteps(
@@ -59,6 +69,10 @@ export function useGenerationPanelProgress({
   reportSubProgress,
   onItemStart,
   isOwnRunRef,
+  externalGenerations,
+  setExternalActive,
+  onExternalStart,
+  completedRevision,
   setIsGenerating,
   setProgress,
   setTotalSteps,
@@ -66,15 +80,52 @@ export function useGenerationPanelProgress({
   setPreviewImage,
 }: GenerationPanelProgressOptions): void {
   const clearedForItemRef = useRef<string | null>(null);
+  const shownExternalRef = useRef<ShownExternal | null>(null);
+  const restoreExternalRef = useRef<(() => void) | null>(null);
+  // What the previous effect run saw, to tell a result published in this commit.
+  const previousRunRef = useRef({ wasOwn: false, revision: completedRevision });
   const onItemStartRef = useRef(onItemStart);
   onItemStartRef.current = onItemStart;
+  const onExternalStartRef = useRef(onExternalStart);
+  onExternalStartRef.current = onExternalStart;
+  const ownsCurrent = queueItemBelongsToPanel(currentItem, panel);
+  const external = ownsCurrent || !externalGenerations ? null : selectExternalGeneration(externalGenerations, panel);
 
   useEffect(() => {
+    const previousRun = previousRunRef.current;
+    previousRunRef.current = { wasOwn: queueItemBelongsToPanel(currentItem, panel), revision: completedRevision };
     if (!queueItemBelongsToPanel(currentItem, panel)) {
       if (isOwnRunRef) isOwnRunRef.current = false;
       setIsGenerating(false);
+      setExternalActive?.(external !== null);
+      const key = external ? generationKey(external) : null;
+      const action = externalDisplayAction(shownExternalRef.current, key, completedRevision, previousRun);
+      if (action === "restore") {
+        restoreExternalRef.current?.();
+        setPreviewImage(null);
+      }
+      if (action === "restore" || action === "end") {
+        restoreExternalRef.current = null;
+        shownExternalRef.current = null;
+      } else if (action === "start" || action === "adopt") {
+        restoreExternalRef.current = action === "start" ? onExternalStartRef.current?.() || null : null;
+        shownExternalRef.current = { key: key!, revision: completedRevision };
+        setPreviewImage(null);
+      } else if (action === "continue") {
+        shownExternalRef.current = { key: key!, revision: shownExternalRef.current!.revision };
+        setPreviewImage(null);
+      }
+      if (!external) return;
+      setProgress(external.step ?? 0);
+      setTotalSteps(external.totalSteps ?? 0);
+      setProgressMessage(external.message);
+      reportSubProgress(external.step ?? 0, external.subProgress);
+      if (external.previewImage) setPreviewImage(external.previewImage);
       return;
     }
+    shownExternalRef.current = null;
+    restoreExternalRef.current = null;
+    setExternalActive?.(false);
     if (isOwnRunRef) isOwnRunRef.current = true;
     setIsGenerating(true);
     if (clearedForItemRef.current !== currentItem.id) {
@@ -94,11 +145,14 @@ export function useGenerationPanelProgress({
       setPreviewImage(progressSnapshot.previewImage);
     }
   }, [
+    completedRevision,
     currentItem,
+    external,
     isOwnRunRef,
     panel,
     progressSnapshot,
     reportSubProgress,
+    setExternalActive,
     setIsGenerating,
     setPreviewImage,
     setProgress,

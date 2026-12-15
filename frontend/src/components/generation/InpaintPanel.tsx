@@ -100,7 +100,8 @@ import {
   type VideoMaskKeyframe,
   type VideoMaskManifest,
 } from "@/utils/videoMaskTimeline";
-import { wsClient, CFGMetrics } from "@/utils/websocket";
+import { wsClient, CFGMetrics, type GenerationOrigin } from "@/utils/websocket";
+import { progressBelongsToItem } from "@/utils/externalGenerations";
 import CFGMetricsGraph from "../common/CFGMetricsGraph";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
 import {
@@ -129,6 +130,7 @@ import { DEFAULT_ASPECT_RATIO_PRESETS, DEFAULT_FIXED_RESOLUTION_PRESETS, readSto
 import { newId } from "@/utils/id";
 import { useStartup } from "@/contexts/StartupContext";
 import { queueItemBelongsToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
+import { clearForExternal } from "@/utils/externalGenerations";
 import SendToStudioButton from "../studio/SendToStudioButton";
 import { createH3ReferenceInventory, maybeTransformH3PromptForGeneration } from "@/utils/h3PromptAssist";
 import { maybeUpsampleQwen21Prompt } from "@/utils/qwen21PromptUpsample";
@@ -591,6 +593,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   }, [modelInfo?.type, params.moss_image_options]);
   const [generatedImageParams, setGeneratedImageParams] = useState<InpaintParams | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  // A generation started outside this tab is being shown (see useGenerationPanelProgress).
+  const [externalActive, setExternalActive] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   // Client-side post-edit (brightness/saturation) for the current preview image.
   // Never sent to the backend; reset to neutral on each new generated image.
@@ -789,7 +793,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // status is visible; reset alongside every setProgress(0) site.
   const [progressMessage, setProgressMessage] = useState("");
   // Sub-step smoothing for the bar only; the "n/total steps" text stays integer.
-  const { percent: progressPercent, reportSubProgress } = useSmoothProgress(progress, totalSteps, isGenerating);
+  const { percent: progressPercent, reportSubProgress } = useSmoothProgress(progress, totalSteps, isGenerating || externalActive);
   const [samplers, setSamplers] = useState<Array<{ id: string; name: string }>>([]);
   const [scheduleTypes, setScheduleTypes] = useState<Array<{ id: string; name: string }>>([]);
   const [isMounted, setIsMounted] = useState(false);
@@ -1154,6 +1158,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // cfgMetrics accumulation, which the snapshot does not carry (it holds only
   // the latest tick, not the accumulated array).
   const isOwnRunRef = useRef(false);
+  const currentItemIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     developerModeRef.current = developerMode;
@@ -1162,8 +1167,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // WebSocket progress callback - stable reference. Only cfgMetrics
   // accumulation survives here; step/totalSteps/message/preview are read from
   // progressSnapshot in the currentItem effect instead.
-  const handleProgress = useCallback((step: number, totalSteps: number, message: string, preview?: string, metrics?: CFGMetrics, subProgress?: number) => {
-    if (metrics && isOwnRunRef.current && developerModeRef.current) {
+  const handleProgress = useCallback((step: number, totalSteps: number, message: string, preview?: string, metrics?: CFGMetrics, subProgress?: number, partitionActual?: unknown, origin?: GenerationOrigin) => {
+    if (metrics && isOwnRunRef.current && developerModeRef.current && progressBelongsToItem(origin, currentItemIdRef.current)) {
       setCfgMetrics(prev => [...prev, metrics]);
     }
   }, []);
@@ -3069,7 +3074,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
     }
   };
 
-  const { addToQueue, cancelLoopGroup, currentItem, queue, generateForever, setGenerateForever, progressSnapshot, completedResults, lastFailure } = useGenerationQueue();
+  const { addToQueue, cancelLoopGroup, currentItem, queue, generateForever, setGenerateForever, progressSnapshot, externalGenerations, completedResults, lastFailure } = useGenerationQueue();
+  currentItemIdRef.current = currentItem?.id;
 
   // Result effects also run when the queue advances; revisions prevent duplicates.
   const lastGalleryRevisionRef = useRef<number | null>(null);
@@ -3078,6 +3084,15 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
 
   useGenerationPanelProgress({
     panel: "inpaint",
+    completedRevision: completedResults.inpaint?.revision,
+    externalGenerations,
+    setExternalActive,
+    onExternalStart: () => clearForExternal([
+      [generatedImage, setGeneratedImage, null],
+      [generatedVideo, setGeneratedVideo, null],
+      [generatedVideoPlaybackUrl, setGeneratedVideoPlaybackUrl, null],
+      [generatedVideoInfo, setGeneratedVideoInfo, null],
+    ]),
     currentItem,
     progressSnapshot,
     reportSubProgress,
@@ -6625,7 +6640,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 </div>
               )}
 
-              {isGenerating && (
+              {(isGenerating || externalActive) && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-xs text-gray-400">
                     <span>{progressMessage || "Generating..."}</span>

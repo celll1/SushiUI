@@ -9,6 +9,7 @@ import NumberInput from "../common/NumberInput";
 import Select from "../common/Select";
 import LoRASelector from "../common/LoRASelector";
 import { useGenerationQueue } from "@/contexts/GenerationQueueContext";
+import { selectExternalGeneration } from "@/utils/externalGenerations";
 import { useStartup } from "@/contexts/StartupContext";
 import { Img2TxtParams, Img2TxtTask } from "@/utils/api";
 
@@ -47,7 +48,7 @@ function saveDownload(filename: string, body: string, type: string) {
 
 export default function Img2TxtPanel() {
   const { generationDefaults, modelInfo } = useStartup();
-  const { addToQueue, currentItem, progressSnapshot, completedResults } = useGenerationQueue();
+  const { addToQueue, currentItem, progressSnapshot, externalGenerations, completedResults } = useGenerationQueue();
   const [settings, setSettings] = useState<Img2TxtSettings>(FALLBACK_SETTINGS);
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -75,9 +76,12 @@ export default function Img2TxtPanel() {
   }, [result?.revision]);
 
   const ownsCurrent = currentItem?.type === "img2txt";
-  const progress = ownsCurrent && progressSnapshot?.itemId === currentItem.id
-    ? progressSnapshot
-    : null;
+  const external = ownsCurrent ? null : selectExternalGeneration(externalGenerations, "img2txt");
+  const progress = ownsCurrent
+    ? (progressSnapshot?.itemId === currentItem.id ? progressSnapshot : null)
+    : external && external.step !== null
+      ? { message: external.message, step: external.step, totalSteps: external.totalSteps ?? 0 }
+      : null;
   const progressPercent = progress?.totalSteps
     ? Math.min(100, (progress.step / progress.totalSteps) * 100)
     : 0;

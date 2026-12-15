@@ -282,7 +282,12 @@ distinguishing it from "no audio model loaded". Per-architecture facts
 
 Two parallel channels report progress during a generation or training run:
 
-- **WebSocket** — real-time per-step progress messages. See
+- **WebSocket** — real-time per-step progress messages plus
+  `generation_started` / `generation_completed` / `generation_failed`, each
+  carrying `server_id`, `generation_id`, `generation_type` and the request's optional
+  `X-SushiUI-Client-Request-Id` as `client_request_id`. The frontend sends its
+  queue item id there and shows any other generation as external in the
+  owning panel (`frontend/src/utils/externalGenerations.ts`). See
   `backend/api/WS_PROTOCOL.md` for message types and field tables;
   implementation in `backend/api/websocket.py`.
 - **Polling** — `GET /api/v1/generation/status` returns the current

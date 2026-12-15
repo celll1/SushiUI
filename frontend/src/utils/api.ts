@@ -2031,7 +2031,7 @@ type ImageGenerationDefaults<T> = Partial<Omit<T, "moss_image_options">>
   & { moss_image_options?: MossImageOptions } & Record<string, unknown>;
 
 export interface GenerationDefaultsResponse {
-  request_identity?: {expected_model: null};
+  request_identity?: {expected_model: null; client_request_id: null};
   style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode" | "style_late_release" | "style_rope_offset" | "style_guidance_scale">;
   reference_guide?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
   img2txt: Partial<Omit<Img2TxtParams, "image">> & Record<string, unknown>;
@@ -3536,7 +3536,7 @@ export const generateImg2Img = async (
   return response.data;
 };
 
-export const generateUpscale = async (params: UpscaleParams, image: File | string) => {
+export const generateUpscale = async (params: UpscaleParams, image: File | string, requestOptions?: GenerationRequestOptions) => {
   const formData = new FormData();
 
   if (typeof image === 'string') {
@@ -3579,7 +3579,7 @@ export const generateUpscale = async (params: UpscaleParams, image: File | strin
 
   const response = await postGenerationRequest("/generate/upscale", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -5199,6 +5199,38 @@ export const getImage = async (id: number) => {
   const response = await api.get(`/images/${id}`);
   return response.data;
 };
+
+/** One running generation in `GET /generation/status` (`active_generations`). */
+export interface ActiveGeneration {
+  server_id: string;
+  generation_id: number;
+  generation_type: string;
+  client_request_id: string | null;
+  started_at: string;
+  current_step: number | null;
+  total_steps: number | null;
+  phase: string | null;
+}
+
+export interface GenerationStatusResponse {
+  status: "idle" | "running" | "error";
+  generation_type: string | null;
+  current_step: number | null;
+  total_steps: number | null;
+  phase: string | null;
+  started_at: string | null;
+  updated_at: string | null;
+  last_error: string | null;
+  last_result: Record<string, unknown> | null;
+  warnings?: Array<{ code?: string | null; message: string }>;
+  generation_id?: number | null;
+  client_request_id?: string | null;
+  server_id?: string;
+  active_generations?: ActiveGeneration[];
+}
+
+export const getGenerationStatus = async (): Promise<GenerationStatusResponse> =>
+  (await api.get("/generation/status")).data;
 
 // Full gallery row response, plus the total number of rows that shared
 // `hash` (the returned row is the oldest of those, not the only one).
@@ -10741,7 +10773,7 @@ export interface IrisDownstreamResponse {
   warnings: Array<{ code: string | null; message: string }>;
 }
 
-export const generateIrisDownstream = async (params: IrisDownstreamParams, image: File | string) => {
+export const generateIrisDownstream = async (params: IrisDownstreamParams, image: File | string, requestOptions?: GenerationRequestOptions) => {
   const form = new FormData();
   if (typeof image === "string") {
     const response = await fetch(image);
@@ -10751,7 +10783,7 @@ export const generateIrisDownstream = async (params: IrisDownstreamParams, image
   for (const key of ["model_path", "task", "max_side", "scale", "color_fix", "attention_type", "input_short_side", "input_long_side"] as const) {
     form.append(key, String(params[key]));
   }
-  return (await postGenerationRequest<IrisDownstreamResponse>("/generate/iris-downstream", form)).data;
+  return (await postGenerationRequest<IrisDownstreamResponse>("/generate/iris-downstream", form, undefined, requestOptions)).data;
 };
 
 export const irisDepthDownloadUrl = (imageId: number): string =>

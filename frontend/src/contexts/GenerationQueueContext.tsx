@@ -4,45 +4,22 @@ import { createContext, useContext, useState, useCallback, ReactNode, useEffect,
 import { useStartup } from "@/contexts/StartupContext";
 import { captureQueueIdentity, cloneQueueConfig, type GenerationModelIdentity, type GenerationRequestOptions } from "@/utils/generationIdentity";
 import { resolveSparseAttention } from "@/utils/attentionSettings";
-import { GenerationParams, IrisDownstreamParams, Img2ImgParams, Img2TxtParams, InpaintParams, InpaintVideoParams, OutpaintParams, OutpaintVideoParams, OutpaintAudioParams, UpscaleParams, Txt2VidParams, Img2VidParams, Ref2VidParams, MiniMaxH3References, Txt2AudParams, Aud2AudParams } from "@/utils/api";
+import { getGenerationStatus, getImage, GenerationParams, IrisDownstreamParams, Img2ImgParams, Img2TxtParams, InpaintParams, InpaintVideoParams, OutpaintParams, OutpaintVideoParams, OutpaintAudioParams, UpscaleParams, Txt2VidParams, Img2VidParams, Ref2VidParams, MiniMaxH3References, Txt2AudParams, Aud2AudParams } from "@/utils/api";
 // Type-only (videoChain.ts imports QueueItem from here the same way), so this
 // mutual reference is erased at compile time and creates no runtime cycle.
 import type { MingImageResultGroup, Img2TxtResponse } from "@/utils/api";
 import type { ChainDriftPause } from "@/utils/videoChain";
-import { CFGMetrics, wsClient } from "@/utils/websocket";
+import { CFGMetrics, wsClient, type GenerationLifecycleEvent, type GenerationOrigin } from "@/utils/websocket";
+import {
+  applyExternalProgress, attributeGeneration, backendGenerationPanel, externalForServer, externalGenerationsFromStatus,
+  externalMediaResult, finishExternalGeneration, generationKey, progressBelongsToItem, serverChanged,
+  startExternalGeneration, typeToPanel,
+  type ExternalGeneration, type ExternalResultRecord,
+} from "@/utils/externalGenerations";
+
+export { typeToPanel };
 
 export type GenerationPanelId = "txt2img" | "img2img" | "img2txt" | "inpaint" | "outpaint" | "upscale" | "iris_downstream";
-
-/** Fallback owner for an item that did not record its origin panel. Several
- *  types (ref2vid, chain_vid) can be enqueued from more than one panel, so
- *  `QueueItem.panel` is authoritative and this is only the default. */
-export function typeToPanel(type: QueueItem["type"]): GenerationPanelId {
-  switch (type) {
-    case "txt2img":
-    case "txt2vid":
-    case "txt2aud":
-      return "txt2img";
-    case "img2img":
-    case "img2vid":
-    case "ref2vid":
-    case "aud2aud":
-    case "chain_vid":
-      return "img2img";
-    case "img2txt":
-      return "img2txt";
-    case "inpaint":
-    case "inpaint_vid":
-      return "inpaint";
-    case "outpaint":
-    case "outpaint_vid":
-    case "outpaint_aud":
-      return "outpaint";
-    case "upscale":
-      return "upscale";
-    case "iris_downstream":
-      return "iris_downstream";
-  }
-}
 
 export function queueItemBelongsToPanel(
   item: QueueItem | null,
@@ -73,6 +50,24 @@ export interface GenerationResultFeedEntry {
 }
 
 const RESULT_FEED_LIMIT = 200;
+const OWN_REQUEST_ID_LIMIT = 256;
+const ENDED_GENERATION_LIMIT = 64;
+const EXTERNAL_FAILURE_LIMIT = 20;
+const EXTERNAL_RECONCILE_MS = 10_000;
+
+/** A generation this tab did not start that ended with an error. */
+export interface ExternalGenerationFailure {
+  key: string;
+  generationType: string;
+  panel: GenerationPanelId | null;
+  error: string;
+  at: number;
+}
+
+function rememberBounded<T>(set: Set<T>, value: T, limit: number): void {
+  set.add(value);
+  if (set.size > limit) set.delete(set.values().next().value as T);
+}
 
 export interface GenerationProgressSnapshot {
   itemId: string;
@@ -306,6 +301,13 @@ interface GenerationQueueContextType {
   // the same reason as chainPause: the chain outlives any one panel's mount.
   chainStoppedMessage: string | null;
   setChainStoppedMessage: (message: string | null) => void;
+  // Generations this tab did not start (REST clients, other tabs), told apart
+  // by client_request_id; see utils/externalGenerations.ts.
+  externalGenerations: ExternalGeneration[];
+  externalFailures: ExternalGenerationFailure[];
+  dismissExternalFailure: (key: string) => void;
+  // A request id this tab sends outside the queue (Studio), so its generation is not shown as external.
+  registerOwnRequestId: (id: string) => void;
 }
 
 const GenerationQueueContext = createContext<GenerationQueueContextType | undefined>(undefined);
@@ -323,6 +325,13 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
   const [lastFailure, setLastFailure] = useState<GenerationFailureSnapshot | null>(null);
   const [chainPause, setChainPause] = useState<ChainDriftPause | null>(null);
   const [chainStoppedMessage, setChainStoppedMessage] = useState<string | null>(null);
+  const [externalGenerations, setExternalGenerations] = useState<ExternalGeneration[]>([]);
+  const [externalFailures, setExternalFailures] = useState<ExternalGenerationFailure[]>([]);
+  // Every queue item id this tab dispatched, i.e. every X-SushiUI-Client-Request-Id it sent.
+  const ownRequestIdsRef = useRef<Set<string>>(new Set());
+  // Ended generations (generationKey), so a status read that raced their end event cannot revive them.
+  const endedGenerationKeysRef = useRef<Set<string>>(new Set());
+  const serverIdRef = useRef<string | null>(null);
 
   const queueRef = useRef<QueueItem[]>(queue);
   const currentItemRef = useRef<QueueItem | null>(currentItem);
@@ -345,6 +354,14 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
     setChainPause(null);
   }, []);
 
+  // Generation ids restart with the backend process: forget what was tracked under an earlier one.
+  const adoptServer = useCallback((serverId: string | null | undefined) => {
+    if (!serverChanged(serverIdRef.current, serverId)) return;
+    serverIdRef.current = serverId!;
+    endedGenerationKeysRef.current.clear();
+    setExternalGenerations((previous) => externalForServer(previous, serverId!));
+  }, []);
+
   useEffect(() => {
     const handleProgress = (
       step: number,
@@ -354,9 +371,18 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
       cfgMetrics?: CFGMetrics,
       subProgress?: number,
       partitionActual?: unknown,
+      origin?: GenerationOrigin,
     ) => {
+      if (origin) adoptServer(origin.serverId);
+      if (origin && attributeGeneration(origin, ownRequestIdsRef.current) === "external") {
+        if (!endedGenerationKeysRef.current.has(generationKey(origin))) {
+          setExternalGenerations((previous) => applyExternalProgress(
+            previous, origin, { step, totalSteps, message, previewImage, subProgress }, Date.now()));
+        }
+        return;
+      }
       const item = currentItemRef.current;
-      if (!item) return;
+      if (!item || !progressBelongsToItem(origin, item.id)) return;
       setProgressSnapshot((previous) => ({
         itemId: item.id,
         step,
@@ -373,6 +399,109 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
     wsClient.connect();
     wsClient.subscribe(handleProgress);
     return () => wsClient.unsubscribe(handleProgress);
+  }, [adoptServer]);
+
+  const appendResultRef = useRef<(entry: Omit<GenerationResultFeedEntry, "id" | "timestamp">) => void>();
+  const publishCompletedResultRef = useRef<(result: GenerationResultDraft) => void>();
+  const resyncRef = useRef<() => void>();
+
+  useEffect(() => {
+    let disposed = false;
+    // The entry stays until the result is published, so the panel learns both in one render.
+    const publishExternalResult = async (
+      event: Extract<GenerationLifecycleEvent, { type: "generation_completed" }>,
+      origin: GenerationOrigin,
+      panel: GenerationPanelId | null,
+    ) => {
+      let record: ExternalResultRecord | null = null;
+      if (typeof event.result.image_id === "number") {
+        try {
+          record = await getImage(event.result.image_id);
+        } catch (error) {
+          console.warn("[QueueContext] Could not fetch the external generation's gallery record:", error);
+        }
+      }
+      if (disposed) return;
+      setExternalGenerations((previous) => finishExternalGeneration(previous, origin));
+      const media = externalMediaResult(event, record);
+      if (!media) return;
+      appendResultRef.current?.({ url: media.url, kind: media.kind, playbackUrl: media.playbackUrl });
+      if (!panel || panel === "img2txt" || queueItemBelongsToPanel(currentItemRef.current, panel)) return;
+      const info = event.generation_type === "iris_depth" && typeof event.result.image_id === "number"
+        ? { ...media.info, depthImageId: event.result.image_id } : media.info;
+      publishCompletedResultRef.current?.({
+        panel, kind: media.kind, url: media.url, playbackUrl: media.playbackUrl, info,
+        seed: media.seed, ancestralSeed: media.ancestralSeed, params: media.params, ephemeral: media.ephemeral,
+        warnings: (event.warnings ?? []).map((warning) => warning.message).filter(Boolean),
+      });
+    };
+
+    const handleGenerationEvent = (event: GenerationLifecycleEvent) => {
+      const origin: GenerationOrigin = {
+        serverId: event.server_id,
+        generationId: event.generation_id,
+        generationType: event.generation_type,
+        clientRequestId: event.client_request_id,
+      };
+      adoptServer(origin.serverId);
+      if (event.type !== "generation_started") {
+        rememberBounded(endedGenerationKeysRef.current, generationKey(origin), ENDED_GENERATION_LIMIT);
+      }
+      if (attributeGeneration(origin, ownRequestIdsRef.current) !== "external") return;
+      if (event.type === "generation_started") {
+        setExternalGenerations((previous) => startExternalGeneration(previous, origin, Date.now()));
+        return;
+      }
+      const panel = backendGenerationPanel(event.generation_type);
+      if (event.type === "generation_failed") {
+        setExternalGenerations((previous) => finishExternalGeneration(previous, origin));
+        setExternalFailures((previous) => [...previous, {
+          key: generationKey(origin), generationType: event.generation_type, panel,
+          error: event.error, at: Date.now(),
+        }].slice(-EXTERNAL_FAILURE_LIMIT));
+        return;
+      }
+      void publishExternalResult(event, origin, panel);
+    };
+
+    // Nothing is replayed when the backend WebSocket (re)connects, and an end
+    // event can be missed, so the same status read is also the periodic reconcile.
+    const resync = () => {
+      const requestedAt = Date.now();
+      getGenerationStatus().then((status) => {
+        if (disposed) return;
+        adoptServer(status.server_id);
+        const active = (status.active_generations ?? []).filter((item) => !endedGenerationKeysRef.current.has(
+          generationKey({ serverId: item.server_id, generationId: item.generation_id })));
+        setExternalGenerations((previous) =>
+          externalGenerationsFromStatus(active, ownRequestIdsRef.current, previous, requestedAt));
+      }).catch((error) => console.warn("[QueueContext] Generation status read failed:", error));
+    };
+    resyncRef.current = resync;
+
+    wsClient.subscribeToGenerationEvents(handleGenerationEvent);
+    wsClient.subscribeToConnect(resync);
+    resync();
+    return () => {
+      disposed = true;
+      wsClient.unsubscribeFromGenerationEvents(handleGenerationEvent);
+      wsClient.unsubscribeFromConnect(resync);
+    };
+  }, [adoptServer]);
+
+  const hasExternalGenerations = externalGenerations.length > 0;
+  useEffect(() => {
+    if (!hasExternalGenerations) return;
+    const timer = setInterval(() => resyncRef.current?.(), EXTERNAL_RECONCILE_MS);
+    return () => clearInterval(timer);
+  }, [hasExternalGenerations]);
+
+  const dismissExternalFailure = useCallback((key: string) => {
+    setExternalFailures((previous) => previous.filter((failure) => failure.key !== key));
+  }, []);
+
+  const registerOwnRequestId = useCallback((id: string) => {
+    rememberBounded(ownRequestIdsRef.current, id, OWN_REQUEST_ID_LIMIT);
   }, []);
 
   const appendResult = useCallback((entry: Omit<GenerationResultFeedEntry, "id" | "timestamp">) => {
@@ -395,6 +524,8 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
       [result.panel]: { ...result, revision: (previous[result.panel]?.revision ?? 0) + 1 },
     }));
   }, []);
+  appendResultRef.current = appendResult;
+  publishCompletedResultRef.current = publishCompletedResult;
 
   const addToQueue = useCallback((item: Omit<QueueItem, "id" | "status" | "addedAt">) => {
     const frozen = cloneQueueConfig(item);
@@ -630,6 +761,7 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
           : nextItem.params,
       };
       currentItemRef.current = updatedItem;
+      rememberBounded(ownRequestIdsRef.current, updatedItem.id, OWN_REQUEST_ID_LIMIT);
       setCurrentItem(updatedItem);
       setProgressSnapshot(null);
 
@@ -723,6 +855,10 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
         clearChainPause,
         chainStoppedMessage,
         setChainStoppedMessage,
+        externalGenerations,
+        externalFailures,
+        dismissExternalFailure,
+        registerOwnRequestId,
       }}
     >
       {children}

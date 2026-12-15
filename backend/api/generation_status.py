@@ -1,12 +1,9 @@
-"""In-memory image-generation status store.
+"""In-memory generation status store and generation lifecycle.
 
-This is a polling-friendly alternative to the WebSocket ``/api/v1/ws/progress``
-channel (see ``backend/api/WS_PROTOCOL.md``). The WS channel is a global,
-unfiltered broadcast with no ``complete``/``error`` message type — a client
-can only infer completion/failure from the REST POST response returning.
-This module keeps a small snapshot of the latest known state so a
-frontend-less script can instead poll ``GET /generation/status`` without
-holding a WebSocket connection open.
+Backs ``GET /generation/status`` (a polling alternative to the WebSocket
+``/api/v1/ws/progress`` channel, see ``backend/api/WS_PROTOCOL.md``) and emits
+that channel's ``generation_started`` / ``generation_completed`` /
+``generation_failed`` events, so a client can follow generations either way.
 
 Single-process, single FastAPI worker assumption — same as
 ``ConnectionManager`` (the WS manager this mirrors). Not persisted across
@@ -19,12 +16,19 @@ Hooked from (additive only, no change to WS behavior or generation logic):
     ``backend/api/routes.py`` -> ``start_generation()`` at the top of the
     ``try:`` block, ``complete_generation()`` right before the success
     ``return``, and ``fail_generation()`` in the ``except`` blocks.
+  - ``client_request_dependency`` (on every generation route) ends a generation
+    its handler left open, e.g. after a ``BaseException``.
 """
 import contextvars
 import threading
 from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+from fastapi import Header
+
+from api import generation_identity as _generation_identity
+from api.param_defaults import GENERATION_TRANSPORT_DEFAULTS
 
 _lock = threading.Lock()
 
@@ -64,6 +68,9 @@ _lock = threading.Lock()
 #     generation's bucket is ever cleared by another's.
 _MAX_BUCKETS = 8
 _buckets: "OrderedDict[int, List[Dict[str, Any]]]" = OrderedDict()
+# Same keys and retention as ``_buckets``: who started each generation, and its
+# own latest step (``_state`` only tracks the newest one).
+_records: Dict[int, Dict[str, Any]] = {}
 _active_ids: List[int] = []   # ids of generations that started and have not finished
 _next_id: int = 0
 
@@ -71,6 +78,99 @@ _next_id: int = 0
 _current_generation: "contextvars.ContextVar[int]" = contextvars.ContextVar(
     "sushiui_current_generation", default=0
 )
+
+# Set per request by ``client_request_dependency``; read once by start_generation().
+_client_request_id: "contextvars.ContextVar[Optional[str]]" = contextvars.ContextVar(
+    "sushiui_client_request_id", default=None
+)
+# Ids started by the current request, so the dependency can end what its handler left open.
+_request_generations: "contextvars.ContextVar[Optional[List[int]]]" = contextvars.ContextVar(
+    "sushiui_request_generations", default=None
+)
+
+_MEDIA_KIND_BY_TYPE = {
+    "img2txt": "text",
+    "txt2vid": "video", "img2vid": "video", "ref2vid": "video",
+    "outpaint_vid": "video", "inpaint_vid": "video",
+    "txt2aud": "audio", "aud2aud": "audio", "outpaint_aud": "audio",
+}
+_RESULT_IDENTITY_KEYS = ("image_id", "filename", "seed", "latent_id")
+
+
+async def client_request_dependency(raw: Optional[str] = Header(
+    GENERATION_TRANSPORT_DEFAULTS["client_request_id"], alias="X-SushiUI-Client-Request-Id",
+    min_length=1, max_length=128, pattern=r"^[\x21-\x7e]+$",
+)):
+    """Bind the caller's opaque request id to this request for start_generation(),
+    and fail any generation the handler started but did not end (e.g. on a
+    ``BaseException`` its ``except Exception`` handlers do not see)."""
+    started: List[int] = []
+    token = _client_request_id.set(raw)
+    started_token = _request_generations.set(started)
+    try:
+        yield
+    except BaseException as exc:
+        _fail_unfinished(started, f"Generation ended without a result ({type(exc).__name__})")
+        raise
+    finally:
+        _fail_unfinished(started, "Generation ended without a result")
+        _request_generations.reset(started_token)
+        _client_request_id.reset(token)
+
+
+def _fail_unfinished(generation_ids: List[int], message: str) -> None:
+    for gen_id in generation_ids:
+        with _lock:
+            unfinished = gen_id in _active_ids
+        if unfinished:
+            fail_generation(message, generation_id=gen_id)
+
+
+def _server_id() -> str:
+    return _generation_identity.SERVER_ID
+
+
+def _broadcast(event: Dict[str, Any]) -> None:
+    # Never called under ``_lock``; a failed broadcast must not fail the generation.
+    try:
+        import json
+        from api.websocket import manager
+        # Round-trip so a non-JSON scalar (e.g. a numpy seed) cannot fail the WS sender.
+        manager.send_generation_event(json.loads(json.dumps(event, default=str)))
+    except Exception as e:
+        print(f"[GenerationStatus] lifecycle broadcast failed: {e}")
+
+
+def _identity_locked(gen_id: int) -> Dict[str, Any]:
+    record = _records.get(gen_id) or {}
+    return {
+        # Ids restart with the process; the per-process server id tells them apart.
+        "server_id": _server_id(),
+        "generation_id": gen_id,
+        "generation_type": record.get("generation_type"),
+        "client_request_id": record.get("client_request_id"),
+    }
+
+
+def context_generation_id() -> Optional[int]:
+    """Id bound to the calling context by start_generation(), with no fallback guess."""
+    return _current_generation.get() or None
+
+
+def progress_identity(generation_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """``generation_id``/``generation_type``/``client_request_id`` for a progress message.
+
+    Resolved from the explicit id, else the calling context only. None when the
+    emitter belongs to no generation (dataset scans, previews outside a
+    generation), so it is never attributed by a guess.
+    """
+    gen_id = generation_id or _current_generation.get()
+    if not gen_id:
+        return None
+    with _lock:
+        if gen_id not in _records:
+            return None
+        return _identity_locked(gen_id)
 
 _state: Dict[str, Any] = {
     "status": "idle",  # "idle" | "running" | "error"
@@ -84,6 +184,7 @@ _state: Dict[str, Any] = {
     "last_result": None,  # {"image_id", "filename", "seed"} of the last successful generation
     "warnings": [],  # [{"code", "message"}] feature-degradation notices for the current generation
     "generation_id": None,  # id of the newest generation (see the bucket note above)
+    "client_request_id": None,  # X-SushiUI-Client-Request-Id of the newest generation
 }
 
 
@@ -125,11 +226,20 @@ def start_generation(generation_type: str) -> int:
         raise
 
     global _next_id
+    client_request_id = _client_request_id.get()
     with _lock:
         now = _now()
         _next_id += 1
         gen_id = _next_id
         _buckets[gen_id] = []
+        _records[gen_id] = {
+            "generation_type": generation_type,
+            "client_request_id": client_request_id,
+            "started_at": now,
+            "current_step": None,
+            "total_steps": None,
+            "phase": None,
+        }
         _active_ids.append(gen_id)
         _evict_locked()
         _state["status"] = "running"
@@ -141,10 +251,16 @@ def start_generation(generation_type: str) -> int:
         _state["updated_at"] = now
         _state["last_error"] = None
         _state["generation_id"] = gen_id
+        _state["client_request_id"] = client_request_id
         # Same list object as the bucket, so ``get_snapshot()`` keeps reporting
         # the live warnings of the newest generation.
         _state["warnings"] = _buckets[gen_id]
+        started = {"type": "generation_started", **_identity_locked(gen_id), "started_at": now}
     _current_generation.set(gen_id)
+    request_generations = _request_generations.get()
+    if request_generations is not None:
+        request_generations.append(gen_id)
+    _broadcast(started)
     # Replay what the MODEL LOAD had to say. A loader runs outside any
     # generation, so its own add_warning() calls land nowhere; the manager
     # queues them instead and this is the first moment there is a bucket.
@@ -183,6 +299,7 @@ def _evict_locked() -> None:
                   f"bucket rather than dropping one.")
             return
         _buckets.pop(victim, None)
+        _records.pop(victim, None)
 
 
 def _bucket_for_emitter() -> Optional[list]:
@@ -295,9 +412,17 @@ def attach_error_context(exc: BaseException, generation_id: Optional[int] = None
         exc.status_code = 400
 
 
-def update_progress(current_step: int, total_steps: int, phase: Optional[str] = None) -> None:
+def update_progress(current_step: int, total_steps: int, phase: Optional[str] = None,
+                    generation_id: Optional[int] = None) -> None:
     """Call from the per-step progress callback (same callback that feeds the WS broadcast)."""
+    gen_id = generation_id or _current_generation.get()
     with _lock:
+        record = _records.get(gen_id) if gen_id in _active_ids else None
+        if record is not None:
+            record["current_step"] = current_step
+            record["total_steps"] = total_steps
+            if phase is not None:
+                record["phase"] = phase
         if _state["status"] != "running":
             # A stray callback firing after completion/failure should not
             # resurrect a "running" snapshot.
@@ -309,8 +434,9 @@ def update_progress(current_step: int, total_steps: int, phase: Optional[str] = 
         _state["updated_at"] = _now()
 
 
-def _finish(generation_id: Optional[int]) -> Optional[list]:
-    """Retire a generation's bucket and return it (caller holds ``_lock``).
+def _finish(generation_id: Optional[int]):
+    """Retire a generation; return its bucket and, when this call retired it, its
+    identity for the lifecycle event (caller holds ``_lock``).
 
     The bucket itself is KEPT (bounded by ``_MAX_BUCKETS``, and never evicted
     while active) so a route can still read its own warnings after calling
@@ -329,21 +455,22 @@ def _finish(generation_id: Optional[int]) -> Optional[list]:
             # holding the GPU slot), matching _bucket_for_emitter().
             generation_id = _active_ids[0] if _active_ids else None
     retired = generation_id is not None and generation_id in _active_ids
+    identity = _identity_locked(generation_id) if retired else None
     if retired:
         _active_ids.remove(generation_id)
         _evict_locked()
         from core.model_state_coordinator import model_state_coordinator
         model_state_coordinator.end_generation()
     if generation_id is None:
-        return None
-    return _buckets.get(generation_id)
+        return None, None
+    return _buckets.get(generation_id), identity
 
 
 def complete_generation(last_result: Optional[Dict[str, Any]] = None,
                         generation_id: Optional[int] = None) -> None:
     """Call right before the success return of a generation endpoint."""
     with _lock:
-        bucket = _finish(generation_id)
+        bucket, identity = _finish(generation_id)
         if not _active_ids:
             _state["status"] = "idle"
             _state["current_step"] = None
@@ -355,12 +482,21 @@ def complete_generation(last_result: Optional[Dict[str, Any]] = None,
             result = dict(last_result)
             result["warnings"] = list(bucket or [])
             _state["last_result"] = result
+    if identity is not None:
+        _broadcast({
+            "type": "generation_completed",
+            **identity,
+            "media_kind": _MEDIA_KIND_BY_TYPE.get(identity["generation_type"], "image"),
+            "result": {key: last_result[key] for key in _RESULT_IDENTITY_KEYS
+                       if last_result and last_result.get(key) is not None},
+            "warnings": list(bucket or []),
+        })
 
 
 def fail_generation(error_message: str, generation_id: Optional[int] = None) -> None:
     """Call from a generation endpoint's exception handler."""
     with _lock:
-        _finish(generation_id)
+        _, identity = _finish(generation_id)
         # Only claim the global lifecycle state once nothing is running:
         # flipping to "error" while an overlapping generation is still
         # sampling would report a failure the poller cannot attribute (and
@@ -372,9 +508,18 @@ def fail_generation(error_message: str, generation_id: Optional[int] = None) -> 
             _state["phase"] = None
         _state["updated_at"] = _now()
         _state["last_error"] = error_message
+    if identity is not None:
+        _broadcast({"type": "generation_failed", **identity, "error": error_message})
 
 
 def get_snapshot() -> Dict[str, Any]:
     """Return a shallow copy of the current status snapshot."""
     with _lock:
-        return dict(_state)
+        snapshot = dict(_state)
+        snapshot["server_id"] = _server_id()
+        snapshot["active_generations"] = [
+            {**_identity_locked(gen_id), **{key: _records[gen_id][key] for key in
+                                            ("started_at", "current_step", "total_steps", "phase")}}
+            for gen_id in _active_ids if gen_id in _records
+        ]
+        return snapshot

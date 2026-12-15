@@ -191,7 +191,8 @@ export default function GenerationQueueProcessor() {
   const runIrisDownstream = useCallback(async (item: QueueItem) => {
     try {
       if (!item.inputImage) throw new Error("No Iris input image available");
-      const result = await generateIrisDownstream(item.params as IrisDownstreamParams, item.inputImage);
+      const result = await generateIrisDownstream(item.params as IrisDownstreamParams, item.inputImage,
+        {clientRequestId: item.id});
       const url = `/outputs/${result.image.filename}`;
       publishCompletedResult({ panel: "iris_downstream", kind: "image", url,
         info: { width: result.image.width, height: result.image.height, depthImageId: result.depth_image_id ?? undefined },
@@ -216,7 +217,7 @@ export default function GenerationQueueProcessor() {
         throw new Error("No input image available for upscale generation");
       }
 
-      const result = await generateUpscale(item.params as UpscaleParams, inputImage);
+      const result = await generateUpscale(item.params as UpscaleParams, inputImage, {clientRequestId: item.id});
       const url = `/outputs/${result.image.filename}`;
       const info = { width: result.image.width, height: result.image.height };
       publishCompletedResult({ panel: "upscale", kind: "image", url, info, params: item.params });
@@ -1087,7 +1088,8 @@ export default function GenerationQueueProcessor() {
     // requires currentItem === null, could never re-enter -- stalling the whole
     // app rather than one panel.
     try {
-      const dispatchOptions = {expectedModel: nextItem.generationIdentity, cancelVersion: generationCancellationVersion()};
+      const dispatchOptions = {expectedModel: nextItem.generationIdentity, cancelVersion: generationCancellationVersion(),
+        clientRequestId: nextItem.id};
       if (usesInferenceModel(nextItem)) {
         const current = await resolveModality();
         if (!current.fresh) throw new Error("Could not confirm the current model. Retry when the backend is reachable.");

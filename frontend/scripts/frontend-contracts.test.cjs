@@ -268,13 +268,14 @@ test('partition toggles synchronize preview and enlarged views and follow contai
 
 test('queue progress clears partition geometry between loop items and on explicit full-canvas fallback', () => {
   const {hookHarness}=require('./test-hook-harness.cjs'),helper=load('utils/generationIdentity.ts');
-  let progress;const jsx=(type,props)=>({type,props});
+  let progress,lifecycle;const jsx=(type,props)=>({type,props});
   const h=hookHarness(react=>{
     react.createContext=()=>({Provider:'provider'});
     return load('contexts/GenerationQueueContext.tsx',{react,'react/jsx-runtime':{jsx,jsxs:jsx},
       '@/contexts/StartupContext':{useStartup:()=>({modelInfo:queuedIdentityInfo()})},'@/utils/generationIdentity':helper,
-      '@/utils/attentionSettings':{resolveSparseAttention:x=>x??''},
-      '@/utils/websocket':{wsClient:{connect(){},subscribe(callback){progress=callback;},unsubscribe(){}}}}).GenerationQueueProvider;
+      '@/utils/attentionSettings':{resolveSparseAttention:x=>x??''},...queueContextStubs(),
+      '@/utils/websocket':{wsClient:{...queueWsStub(),subscribe(callback){progress=callback;},
+        subscribeToGenerationEvents(callback){lifecycle=callback;}}}}).GenerationQueueProvider;
   });
   const value=()=>h.render({children:null}).props.value,oldLog=console.log;console.log=()=>{};
   try {
@@ -286,8 +287,36 @@ test('queue progress clears partition geometry between loop items and on explici
     assert.equal(send(null).partitionActual,null);
     send(partitionFixture());value().completeCurrentItem();value().startNextInQueue();value();
     assert.equal(send(undefined).partitionActual,undefined);
+    const ownId=value().currentItem.id,before=value().progressSnapshot;
+    const origin=(serverId,generationId,clientRequestId=null)=>({serverId,generationId,generationType:'txt2img',clientRequestId});
+    progress(5,9,'external','other',undefined,undefined,undefined,origin('A',70));
+    assert.equal(value().progressSnapshot,before);
+    assert.deepEqual(value().externalGenerations.map(entry=>[entry.generationId,entry.step,entry.panel]),[[70,5,'txt2img']]);
+    progress(2,9,'own','mine',undefined,undefined,undefined,origin('A',71,ownId));
+    assert.deepEqual([value().progressSnapshot.step,value().progressSnapshot.previewImage],[2,'mine']);
+    assert.equal(value().externalGenerations.length,1);
+    value().registerOwnRequestId('studio-job');
+    progress(3,9,'studio','studio',undefined,undefined,undefined,origin('A',72,'studio-job'));
+    lifecycle({type:'generation_started',server_id:'A',generation_id:72,generation_type:'txt2img',client_request_id:'studio-job',started_at:''});
+    assert.deepEqual(value().externalGenerations.map(entry=>entry.generationId),[70]);
+    assert.equal(value().progressSnapshot.step,2);
+    lifecycle({type:'generation_failed',server_id:'A',generation_id:70,generation_type:'txt2img',client_request_id:null,error:'x'});
+    progress(6,9,'late','late',undefined,undefined,undefined,origin('A',70));
+    assert.deepEqual([value().externalGenerations.length,value().externalFailures.map(item=>item.key)],[0,['A:70']]);
+    progress(1,4,'restarted','new',undefined,undefined,undefined,origin('B',70));
+    assert.deepEqual(value().externalGenerations.map(entry=>[entry.serverId,entry.generationId,entry.step]),[['B',70,1]]);
   } finally {h.unmount();console.log=oldLog;}
 });
+
+function queueContextStubs() {
+  return {'@/utils/externalGenerations':load('utils/externalGenerations.ts'),
+    '@/utils/api':{getGenerationStatus:async()=>({active_generations:[]}),getImage:async()=>null}};
+}
+
+function queueWsStub() {
+  return {connect(){},subscribe(){},unsubscribe(){},subscribeToGenerationEvents(){},unsubscribeFromGenerationEvents(){},
+    subscribeToConnect(){},unsubscribeFromConnect(){}};
+}
 
 function loopModel(regions = [{id:'middle', parent:null, down_factor:[2,2]}], extra = {}) {
   return {type:'anima', dit_rewiring_token_stride:16,
@@ -2190,7 +2219,7 @@ test('the real queue provider preserves nested settings and identity across loop
     react.createContext=()=>({Provider:'provider'});
     return load('contexts/GenerationQueueContext.tsx',{react,'react/jsx-runtime':{jsx,jsxs:jsx},
       '@/contexts/StartupContext':{useStartup:()=>({modelInfo:info})},'@/utils/generationIdentity':helper,
-      '@/utils/attentionSettings':{resolveSparseAttention:x=>x??''},'@/utils/websocket':{wsClient:{connect(){},subscribe(){},unsubscribe(){}}}}).GenerationQueueProvider;
+      '@/utils/attentionSettings':{resolveSparseAttention:x=>x??''},...queueContextStubs(),'@/utils/websocket':{wsClient:queueWsStub()}}).GenerationQueueProvider;
   });
   const value=()=>h.render({children:null}).props.value;
   try {
@@ -2353,4 +2382,149 @@ test('audio waveform helpers snap, clamp and map outpaint trims to the kept span
   const reduced = w.reducePeaks(min, max, 2);
   assert.deepEqual([...reduced.min], [-0.25, -1].map(Math.fround));
   assert.deepEqual([...reduced.max], [1, 0.2].map(Math.fround));
+});
+
+test('external generations: exact attribution, per-panel selection and result mapping', () => {
+  const x = load('utils/externalGenerations.ts');
+  const own = new Set(['item-1']);
+  assert.equal(x.attributeGeneration(undefined, own), 'unattributed');
+  assert.equal(x.attributeGeneration({clientRequestId: 'item-1'}, own), 'own');
+  assert.equal(x.attributeGeneration({clientRequestId: 'other-tab'}, own), 'external');
+  assert.equal(x.attributeGeneration({clientRequestId: null}, own), 'external');
+  const origin = (generationId, generationType, clientRequestId = null, serverId = 'S') => ({serverId, generationId, generationType, clientRequestId});
+  assert.equal(x.progressBelongsToItem(undefined, 'item-1'), true);
+  assert.equal(x.progressBelongsToItem(origin(1, 'txt2img', 'item-1'), 'item-1'), true);
+  assert.equal(x.progressBelongsToItem(origin(2, 'txt2img', 'item-2'), 'item-1'), false);
+  assert.equal(x.progressBelongsToItem(origin(3, 'txt2img'), undefined), false);
+
+  const routes = fs.readFileSync(path.resolve(__dirname, '../../backend/api/routes.py'), 'utf8');
+  const backendTypes = [...routes.matchAll(/start_generation\("([a-z0-9_]+)"\)/g)].map(match => match[1]);
+  assert.ok(backendTypes.length >= 14);
+  for (const type of [...backendTypes, 'iris_depth', 'iris_restoration']) assert.ok(x.backendGenerationPanel(type), type);
+  assert.deepEqual(['txt2vid', 'txt2aud', 'aud2aud', 'outpaint_aud', 'outpaint_vid', 'inpaint_vid', 'img2txt', 'iris_depth']
+    .map(x.backendGenerationPanel), ['txt2img', 'txt2img', 'img2img', 'outpaint', 'outpaint', 'inpaint', 'img2txt', 'iris_downstream']);
+  assert.equal(x.backendGenerationPanel('studio_render'), null);
+
+  let list = x.startExternalGeneration([], origin(10, 'txt2img'), 1);
+  list = x.startExternalGeneration(list, origin(11, 'txt2img', 'other-tab'), 2);
+  list = x.startExternalGeneration(list, origin(12, 'outpaint_vid'), 3);
+  assert.equal(x.selectExternalGeneration(list, 'txt2img').generationId, 10);
+  list = x.applyExternalProgress(list, origin(11, 'txt2img', 'other-tab'), {step: 3, totalSteps: 8, message: 'Step 3/8', previewImage: 'b64'}, 4);
+  list = x.applyExternalProgress(list, origin(11, 'txt2img', 'other-tab'), {step: 4, totalSteps: 8, message: 'Step 4/8'}, 5);
+  const shown = x.selectExternalGeneration(list, 'txt2img');
+  assert.deepEqual([shown.generationId, shown.step, shown.previewImage], [11, 4, 'b64']);
+  assert.equal(list.find(entry => entry.generationId === 10).step, null);
+  assert.equal(x.selectExternalGeneration(list, 'outpaint').generationId, 12);
+  assert.equal(x.selectExternalGeneration(list, 'img2img'), null);
+  list = x.finishExternalGeneration(list, origin(11, 'txt2img'));
+  assert.equal(x.selectExternalGeneration(list, 'txt2img').generationId, 10);
+
+  const status = [
+    {server_id: 'S', generation_id: 20, generation_type: 'inpaint', client_request_id: 'item-1', started_at: '', current_step: 2, total_steps: 9, phase: 'Step 2/9'},
+    {server_id: 'S', generation_id: 21, generation_type: 'img2img', client_request_id: null, started_at: '', current_step: 5, total_steps: 9, phase: 'Step 5/9'},
+  ];
+  const previous = [{...list[0], generationId: 21, generationType: 'img2img', panel: 'img2img', previewImage: 'kept', startedAt: 1},
+    {...list[0], generationId: 30, startedAt: 2}, {...list[0], generationId: 31, startedAt: 8}];
+  const resynced = x.externalGenerationsFromStatus(status, own, previous, 5);
+  assert.deepEqual(resynced.map(entry => [entry.generationId, entry.panel, entry.step, entry.previewImage]),
+    [[21, 'img2img', 5, 'kept'], [31, 'txt2img', null, undefined]]);
+  assert.equal(x.externalGenerationsFromStatus(status, own, [], 5)[0].startedAt, 5);
+  assert.deepEqual(x.externalGenerationsFromStatus([], own, x.externalGenerationsFromStatus(status, own, [], 5), 6), []);
+
+  assert.equal(x.generationKey({serverId: 'S', generationId: 4}), 'S:4');
+  assert.deepEqual([x.serverChanged(null, 'S'), x.serverChanged('S', 'S'), x.serverChanged('S', null), x.serverChanged('S', 'T')],
+    [true, false, false, true]);
+  assert.deepEqual(x.externalForServer([{serverId: 'S'}, {serverId: 'T'}], 'T'), [{serverId: 'T'}]);
+
+  const display = {key: 'S:1', revision: 3};
+  assert.deepEqual([x.externalDisplayAction(null, null, 3), x.externalDisplayAction(null, 'S:1', 3),
+    x.externalDisplayAction(display, 'S:1', 3), x.externalDisplayAction(display, null, 3), x.externalDisplayAction(display, null, 4),
+    x.externalDisplayAction(display, 'S:2', 3), x.externalDisplayAction(display, 'S:2', 4)],
+    ['none', 'start', 'none', 'restore', 'end', 'continue', 'start']);
+  assert.deepEqual([x.externalDisplayAction(null, 'S:1', 3, {wasOwn: true, revision: 3}),
+    x.externalDisplayAction(null, 'S:1', 4, {wasOwn: false, revision: 3}),
+    x.externalDisplayAction(display, 'S:2', 4, {wasOwn: false, revision: 3}),
+    x.externalDisplayAction(display, 'S:2', 4, {wasOwn: false, revision: 4})], ['adopt', 'adopt', 'adopt', 'start']);
+  const fields = {image: 'old.png', warnings: ['w']};
+  const restore = x.clearForExternal([[fields.image, v => { fields.image = v; }, null], [fields.warnings, v => { fields.warnings = v; }, []]]);
+  assert.deepEqual(fields, {image: null, warnings: []});
+  restore();
+  assert.deepEqual(fields, {image: 'old.png', warnings: ['w']});
+
+  const completed = (media_kind, result) => ({media_kind, result});
+  assert.equal(x.externalMediaResult(completed('text', {}), null), null);
+  assert.equal(x.externalMediaResult(completed('image', {latent_id: 'l', seed: 1}), null), null);
+  assert.deepEqual(x.externalMediaResult(completed('image', {filename: 'a.png', seed: 3}), null),
+    {kind: 'image', url: '/outputs/a.png', info: {}, seed: 3, ancestralSeed: null, params: {seed: 3}, ephemeral: true});
+  const video = x.externalMediaResult(completed('video', {image_id: 4}), {filename: 'v.mkv', preview_filename: 'v.mp4', is_video: true,
+    num_frames: '97', fps: '24', duration: '4.04', seed: 9, prompt: 'p', parameters: {steps: 8}});
+  assert.deepEqual([video.kind, video.url, video.playbackUrl, video.info, video.params.steps, video.params.seed, video.ephemeral],
+    ['video', '/outputs/v.mkv', '/outputs/v.mp4', {num_frames: 97, fps: 24, duration: 4.04}, 8, 9, false]);
+  const audio = x.externalMediaResult(completed('audio', {image_id: 5}), {filename: 's.flac', is_audio: true, duration: '30', sample_rate: '48000'});
+  assert.deepEqual([audio.kind, audio.playbackUrl, audio.info], ['audio', undefined, {duration: 30, sample_rate: 48000}]);
+});
+
+test('a panel restores its result when the external generation it showed ends without one', () => {
+  const {hookHarness}=require('./test-hook-harness.cjs'),calls=[];
+  const setter=name=>value=>calls.push([name,value]);
+  const h=hookHarness(react=>load('hooks/useGenerationPanelProgress.ts',{react,
+    '@/contexts/GenerationQueueContext':{queueItemBelongsToPanel:(item,panel)=>item!==null&&item.panel===panel},
+    '@/utils/externalGenerations':load('utils/externalGenerations.ts')}).useGenerationPanelProgress);
+  const entry={serverId:'S',generationId:1,generationType:'txt2img',panel:'txt2img',startedAt:1,step:2,totalSteps:8,
+    message:'Step 2/8',previewImage:'b64'};
+  const render=(externalGenerations,completedRevision)=>h.render({panel:'txt2img',currentItem:null,progressSnapshot:null,
+    reportSubProgress(){},onItemStart(){},externalGenerations,completedRevision,setExternalActive:setter('active'),
+    onExternalStart:()=>{calls.push(['start']);return ()=>calls.push(['restore']);},
+    setIsGenerating(){},setProgress:setter('progress'),setTotalSteps(){},setProgressMessage(){},setPreviewImage:setter('preview')});
+  try {
+    render([entry],3);
+    assert.deepEqual(calls.filter(([name])=>['start','restore','preview'].includes(name)),[['start'],['preview',null],['preview','b64']]);
+    calls.length=0;render([],3);
+    assert.deepEqual(calls,[['active',false],['restore'],['preview',null]]);
+    calls.length=0;render([entry],3);render([],4);
+    assert.equal(calls.some(([name])=>name==='restore'),false);
+  } finally {h.unmount();}
+});
+
+test('a result published in the same commit survives an external generation that then ends without one', () => {
+  const {hookHarness}=require('./test-hook-harness.cjs'),ext=load('utils/externalGenerations.ts');
+  const scenario=()=>{
+    const h=hookHarness(react=>load('hooks/useGenerationPanelProgress.ts',{react,
+      '@/contexts/GenerationQueueContext':{queueItemBelongsToPanel:(item,panel)=>item!==null&&item.panel===panel},
+      '@/utils/externalGenerations':ext}).useGenerationPanelProgress);
+    const panel={result:'old',applied:undefined};
+    // One commit: the hook effect sees render-time state, then the panel applies a newly published result.
+    const commit=(currentItem,externalGenerations,revision,published)=>{
+      const renderValue=panel.result;
+      h.render({panel:'txt2img',currentItem,progressSnapshot:null,reportSubProgress(){},
+        onItemStart(){panel.result=null;},externalGenerations,completedRevision:revision,setExternalActive(){},
+        onExternalStart:()=>ext.clearForExternal([[renderValue,value=>{panel.result=value;},null]]),
+        setIsGenerating(){},setProgress(){},setTotalSteps(){},setProgressMessage(){},setPreviewImage(){}});
+      if(!currentItem&&revision!==panel.applied){panel.applied=revision;if(published)panel.result=published;}
+    };
+    return {h,panel,commit};
+  };
+  const entry=(generationId,step)=>({serverId:'S',generationId,generationType:'txt2img',panel:'txt2img',startedAt:generationId,
+    step,totalSteps:8,message:''});
+
+  let {h,panel,commit}=scenario();
+  try {
+    commit(null,[],1);
+    commit({id:'own',panel:'txt2img',type:'txt2img',params:{}},[entry(1,null)],1);
+    commit(null,[entry(1,null)],2,'own-result.png');
+    assert.equal(panel.result,'own-result.png');
+    commit(null,[],2);
+    assert.equal(panel.result,'own-result.png');
+  } finally {h.unmount();}
+
+  ({h,panel,commit}=scenario());
+  try {
+    commit(null,[],1);
+    commit(null,[entry(1,3),entry(2,null)],1);
+    assert.equal(panel.result,null);
+    commit(null,[entry(2,null)],2,'a-result.png');
+    assert.equal(panel.result,'a-result.png');
+    commit(null,[],2);
+    assert.equal(panel.result,'a-result.png');
+  } finally {h.unmount();}
 });

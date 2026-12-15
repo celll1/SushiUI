@@ -29,7 +29,44 @@ export interface CFGMetrics {
 /** `subProgress` (0..1) is the fraction of the *in-progress* step that is done.
  *  Optional: only architectures whose steps are long enough to sub-report it
  *  (currently minimax_h3 video) send it. */
-type ProgressCallback = (step: number, totalSteps: number, message: string, previewImage?: string, cfgMetrics?: CFGMetrics, subProgress?: number, partitionActual?: unknown) => void;
+type ProgressCallback = (step: number, totalSteps: number, message: string, previewImage?: string, cfgMetrics?: CFGMetrics, subProgress?: number, partitionActual?: unknown, origin?: GenerationOrigin) => void;
+
+/** Which generation a message belongs to. Absent on non-generation progress
+ *  (dataset scans, training previews). See backend/api/WS_PROTOCOL.md. */
+export interface GenerationOrigin {
+  // Per backend process; generation ids restart when it changes.
+  serverId: string | null;
+  generationId: number;
+  generationType: string;
+  clientRequestId: string | null;
+}
+
+interface GenerationEventBase {
+  server_id: string | null;
+  generation_id: number;
+  generation_type: string;
+  client_request_id: string | null;
+}
+
+export type GenerationLifecycleEvent =
+  | (GenerationEventBase & { type: "generation_started"; started_at: string })
+  | (GenerationEventBase & {
+      type: "generation_completed";
+      media_kind: "image" | "video" | "audio" | "text";
+      result: { image_id?: number; filename?: string; seed?: number; latent_id?: string };
+      warnings: Array<{ code?: string | null; message: string }>;
+    })
+  | (GenerationEventBase & { type: "generation_failed"; error: string });
+
+export function generationOriginOf(data: { server_id?: unknown; generation_id?: unknown; generation_type?: unknown; client_request_id?: unknown }): GenerationOrigin | undefined {
+  if (typeof data.generation_id !== "number") return undefined;
+  return {
+    serverId: typeof data.server_id === "string" ? data.server_id : null,
+    generationId: data.generation_id,
+    generationType: typeof data.generation_type === "string" ? data.generation_type : "",
+    clientRequestId: typeof data.client_request_id === "string" ? data.client_request_id : null,
+  };
+}
 
 interface TrainingMetrics {
   run_id: number;
@@ -110,6 +147,7 @@ type TrainingMetricsCallback = (metrics: TrainingMetrics) => void;
 type TrainingLogCallback = (event: TrainingLogMessage) => void;
 type TaggerMetricsCallback = (metrics: TaggerMetrics) => void;
 type DatasetScanProgressCallback = (progress: DatasetScanProgress) => void;
+type GenerationEventCallback = (event: GenerationLifecycleEvent) => void;
 
 class ProgressClient {
   private eventSource: EventSource | null = null;
@@ -118,6 +156,10 @@ class ProgressClient {
   private trainingLogCallbacks: Set<TrainingLogCallback> = new Set();
   private taggerMetricsCallbacks: Set<TaggerMetricsCallback> = new Set();
   private datasetScanProgressCallbacks: Set<DatasetScanProgressCallback> = new Set();
+  private generationEventCallbacks: Set<GenerationEventCallback> = new Set();
+  // Fired when the backend WebSocket behind the SSE relay opens ("connected"):
+  // nothing is replayed, so subscribers resync state.
+  private connectCallbacks: Set<() => void> = new Set();
   private reconnectTimer: NodeJS.Timeout | null = null;
   // Timestamp of the last message of ANY type (including "ping"), used as a
   // liveness signal by long-running generation requests -- see api.ts's
@@ -169,8 +211,13 @@ class ProgressClient {
 
           this.callbacks.forEach((callback) => {
             callback(data.step, data.total_steps, data.message, data.preview_image, data.cfg_metrics, data.sub_progress,
-              data.partition_actual !== undefined ? data.partition_actual : data.anima_partition_actual);
+              data.partition_actual !== undefined ? data.partition_actual : data.anima_partition_actual,
+              generationOriginOf(data));
           });
+        } else if (data.type === "generation_started" || data.type === "generation_completed" || data.type === "generation_failed") {
+          if (typeof data.generation_id === "number") {
+            this.generationEventCallbacks.forEach((callback) => callback(data as GenerationLifecycleEvent));
+          }
         } else if (data.type === "training_metrics") {
           // Training metrics: loss, recon_loss, learning_rate
           console.log(`[SSE] Training metrics: run_id=${data.run_id}, step=${data.step}, loss=${data.loss?.toFixed(6) || 'N/A'}`);
@@ -235,6 +282,8 @@ class ProgressClient {
             message: data.message,
           };
           this.datasetScanProgressCallbacks.forEach((cb) => cb(ev));
+        } else if (data.type === "connected") {
+          this.connectCallbacks.forEach((callback) => callback());
         } else if (data.type === "ping") {
           // Heartbeat from server — keep NAT/VPN tunnel alive, no action needed
         } else if (data.type === "error") {
@@ -331,6 +380,22 @@ class ProgressClient {
 
   unsubscribeFromDatasetScanProgress(callback: DatasetScanProgressCallback) {
     this.datasetScanProgressCallbacks.delete(callback);
+  }
+
+  subscribeToGenerationEvents(callback: GenerationEventCallback) {
+    this.generationEventCallbacks.add(callback);
+  }
+
+  unsubscribeFromGenerationEvents(callback: GenerationEventCallback) {
+    this.generationEventCallbacks.delete(callback);
+  }
+
+  subscribeToConnect(callback: () => void) {
+    this.connectCallbacks.add(callback);
+  }
+
+  unsubscribeFromConnect(callback: () => void) {
+    this.connectCallbacks.delete(callback);
   }
 }
 

@@ -83,6 +83,7 @@ import MingLayerControls from "../common/MingLayerControls";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
 import type { GenerationParams, H3PromptMode, Img2ImgParams, InpaintParams, InpaintVideoParams, MiniMaxH3References, OutpaintVideoParams, Ref2VidParams } from "@/utils/api";
 import { useStartup } from "@/contexts/StartupContext";
+import { useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import { formatTimecode } from "@/utils/timecode";
 import { newId } from "@/utils/id";
 import ImageEditor from "../common/ImageEditor";
@@ -542,6 +543,7 @@ interface ClipDragPreview {
 }
 
 export default function StudioWorkspace() {
+  const { registerOwnRequestId } = useGenerationQueue();
   const [project, setProject] = useState<StudioProject>(() => createStudioProject());
   const [restored, setRestored] = useState(false);
   const [undoStack, setUndoStack] = useState<StudioHistoryEntry[]>([]);
@@ -2582,6 +2584,9 @@ export default function StudioWorkspace() {
     } : null);
 
     const jobId = newId();
+    // Studio generates outside the queue; the id keeps this tab from showing its own run as external.
+    const requestOptions = { clientRequestId: `studio-${jobId}` };
+    registerOwnRequestId(requestOptions.clientRequestId);
     const resolvedModelName = safeModelLabel(modality.modelInfo?.name || modality.modelInfo?.source || currentModelName);
     const recipe: Record<string, unknown> = {
       model: resolvedModelName,
@@ -2654,14 +2659,14 @@ export default function StudioWorkspace() {
           result = await generateInpaint({
             ...imageParameters,
             denoising_strength: form.denoisingStrength,
-          } as InpaintParams, imageInput.url, imageInput.maskUrl);
+          } as InpaintParams, imageInput.url, imageInput.maskUrl, requestOptions);
         } else if (imageInput) {
           result = await generateImg2Img({
             ...imageParameters,
             denoising_strength: form.denoisingStrength,
-          } as Img2ImgParams, imageInput.url);
+          } as Img2ImgParams, imageInput.url, undefined, requestOptions);
         } else {
-          result = await generateTxt2Img(imageParameters);
+          result = await generateTxt2Img(imageParameters, requestOptions);
         }
       } else if (planMode === "ref2v") {
         if (!referenceIds.length) throw new Error("Select at least one explicit reference in the right pane.");
@@ -2677,7 +2682,7 @@ export default function StudioWorkspace() {
           } else references.audios.push(file);
         }
         if (!references.images.length && !references.videos.length) throw new Error("REF2VA requires an image or video reference.");
-        result = await generateRef2Vid({ ...baseVideoParameters, keyframes } as Ref2VidParams, references);
+        result = await generateRef2Vid({ ...baseVideoParameters, keyframes } as Ref2VidParams, references, requestOptions);
       } else if (planMode === "inpaint") {
         if (!videoInput || !plan.videoClip) throw new Error("Select a video clip to inpaint.");
         if (!plan.inpaintRange) throw new Error("Select an Edit / inpaint range inside the video clip.");
@@ -2691,7 +2696,7 @@ export default function StudioWorkspace() {
           regenerate_end_frame: Math.max(editFrames.start + 1, editFrames.end),
           input_trim_start_frames: trim.start,
           input_trim_end_frames: trim.end,
-        } as InpaintVideoParams, videoInput.masterUrl || videoInput.url);
+        } as InpaintVideoParams, videoInput.masterUrl || videoInput.url, undefined, undefined, requestOptions);
       } else if (planMode === "outpaint") {
         if (!videoInput || !plan.videoClip) throw new Error("Select a video clip to outpaint.");
         const output = range || plan.outputRange;
@@ -2718,11 +2723,11 @@ export default function StudioWorkspace() {
           input_offset_frames: placement.inputOffsetFrames,
           input_trim_start_frames: placement.inputTrimStartFrames,
           input_trim_end_frames: placement.inputTrimEndFrames,
-        } as OutpaintVideoParams, videoInput.masterUrl || videoInput.url, undefined, outpaintReferenceImages);
+        } as OutpaintVideoParams, videoInput.masterUrl || videoInput.url, undefined, outpaintReferenceImages, requestOptions);
       } else {
         result = planMode === "i2v"
-          ? await generateImg2Vid({ ...baseVideoParameters, keyframes, input_image_frame_index: firstKeyframe?.frame_index ?? 0 }, firstKeyframe?.image || imageInput?.url || null)
-          : await generateTxt2Vid(baseVideoParameters);
+          ? await generateImg2Vid({ ...baseVideoParameters, keyframes, input_image_frame_index: firstKeyframe?.frame_index ?? 0 }, firstKeyframe?.image || imageInput?.url || null, requestOptions)
+          : await generateTxt2Vid(baseVideoParameters, requestOptions);
       }
       const filename = getResultPlaybackFilename(result) || getResultFilename(result);
       const masterFilename = getResultFilename(result) || filename;

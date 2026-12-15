@@ -1285,7 +1285,8 @@ paths:
 
         (`backend/api/param_defaults.py` `GENERATION_DEFAULTS`, split per mode).
 
-        `request_identity.expected_model` is the centralized null default for the optional queued-model header.
+        `request_identity.expected_model` and `request_identity.client_request_id` are the centralized null defaults
+        for the optional queued-model and client-request-id headers.
 
         `controlnet_item`, `reference_guide` and `style_transfer` contain initial UI entry defaults.
 
@@ -1878,6 +1879,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Generate text from an image with SenseNova
@@ -1932,6 +1934,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Generate image from text prompt
@@ -2015,6 +2018,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Generate video from text prompt (LTX-2.3, MiniMax-H3)
@@ -2122,6 +2126,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Generate video from still-image keyframes (LTX-2.3 or MiniMax-H3)
@@ -2231,6 +2236,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Generate video from omni-references (MiniMax-H3 ref2va only)
@@ -2328,6 +2334,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Generate music/audio from a text caption (ACE-Step 1.5, MiniMax Music 3, YuE2 or ACE Music V1 Flash)
@@ -2414,6 +2421,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Generate a cover or repaint (audio-to-audio) from a reference clip (ACE-Step 1.5 or MiniMax Music 3)
@@ -2505,6 +2513,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Audio temporal outpaint (extend) from a placed input clip (ACE-Step 1.5, MiniMax Music 3)
@@ -2599,6 +2608,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Generate image from image and prompt
@@ -2670,6 +2680,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Inpaint image with mask
@@ -2745,6 +2756,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Video temporal inpaint (regenerate a time range of a clip, MiniMax-H3)
@@ -3095,6 +3107,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Outpaint (spatially extend) an image onto a larger canvas
@@ -3175,6 +3188,7 @@ paths:
     post:
       parameters:
       - $ref: '#/components/parameters/ExpectedGenerationModel'
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Video temporal outpaint (place a clip at an offset in a longer timeline, LTX-2.3 / MiniMax-H3)
@@ -3313,6 +3327,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/upscale:
     post:
+      parameters:
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       tags:
       - generation
       summary: Upscale an image
@@ -3650,34 +3666,30 @@ paths:
 
         This complements the WebSocket `/api/v1/ws/progress` channel
 
-        (see `backend/api/WS_PROTOCOL.md`) for clients that do not want to
+        (see `backend/api/WS_PROTOCOL.md`), whose `progress` messages and
 
-        hold a WebSocket connection open. The WS channel is a global,
+        `generation_started` / `generation_completed` / `generation_failed`
 
-        unfiltered broadcast with no dedicated `complete`/`error` message
+        events carry the same lifecycle live. This endpoint exposes it as a
 
-        type — a WS-only client can only infer completion or failure from
+        pollable snapshot, updated from the same per-step progress callback,
 
-        the REST POST response of the request that started the
+        for clients that do not hold a WebSocket connection and for
 
-        generation. This endpoint instead exposes that same
-
-        start/step/complete/error lifecycle as a pollable snapshot,
-
-        updated from the same per-step progress callback that feeds the
-
-        WebSocket broadcast.
+        WebSocket clients that connect mid-generation (nothing is replayed).
 
 
         The snapshot is process-local, single-worker, and reset on
 
-        backend restart. It reflects only the most recently started
+        backend restart; `server_id` changes with each backend process, and
 
-        generation; if multiple generations were requested concurrently,
+        generation ids restart with it. Its top-level fields reflect only the
 
-        this endpoint cannot distinguish between them (same limitation as
+        most recently started generation; `active_generations` lists every
 
-        the WS channel).
+        running generation separately with its own id, `client_request_id`
+
+        and step.
 
         '
       operationId: getGenerationStatus
@@ -3698,6 +3710,18 @@ paths:
                 updated_at: '2026-07-04T14:24:29.102003+00:00'
                 last_error: null
                 last_result: null
+                generation_id: 42
+                client_request_id: null
+                server_id: 0f3c9a1e5b7d4c2a8e6f1b3d5a7c9e0f
+                active_generations:
+                - server_id: 0f3c9a1e5b7d4c2a8e6f1b3d5a7c9e0f
+                  generation_id: 42
+                  generation_type: txt2img
+                  client_request_id: null
+                  started_at: '2026-07-04T14:24:28.618027+00:00'
+                  current_step: 15
+                  total_steps: 28
+                  phase: Step 15/28
   /studio/render-jobs:
     post:
       tags:
@@ -16381,6 +16405,8 @@ paths:
                 type: object
   /generate/iris-downstream:
     post:
+      parameters:
+      - $ref: '#/components/parameters/GenerationClientRequestId'
       summary: Estimate Iris relative log depth or restore an image
       description: Uses a local task package and frozen empty prompt. Shares generation status, cancellation and GPU coordination;
         no loaded T2I model is required.
@@ -16442,6 +16468,25 @@ paths:
           description: Artifact escapes output directory
 components:
   parameters:
+    GenerationClientRequestId:
+      name: X-SushiUI-Client-Request-Id
+      in: header
+      required: false
+      description: >-
+        Optional opaque id chosen by the caller for this generation request (1-128 printable ASCII characters,
+        no spaces). It is recorded when the generation starts and echoed as `client_request_id` on every
+        `progress`, `generation_started`, `generation_completed` and `generation_failed` WebSocket message of
+        that generation and in `GET /generation/status`. The bundled frontend sends a per-request id (queue item
+        or Studio job) so a tab can tell its own generations from ones started elsewhere. Omission yields `client_request_id: null`;
+        a value outside the allowed form returns 422 before the generation starts.
+      schema:
+        type: string
+        nullable: true
+        default: null
+        minLength: 1
+        maxLength: 128
+        pattern: '^[!-~]+$'
+      example: 1765780000000-k3j9x0abc
     ExpectedGenerationModel:
       name: X-SushiUI-Expected-Model
       in: header
@@ -29980,9 +30025,7 @@ components:
       type: object
       description: 'Snapshot returned by `GET /generation/status`. Complements the
 
-        WebSocket `/api/v1/ws/progress` channel, which has no dedicated
-
-        completion/error message.
+        WebSocket `/api/v1/ws/progress` channel and its generation lifecycle events.
 
         '
       required:
@@ -29995,6 +30038,11 @@ components:
       - updated_at
       - last_error
       - last_result
+      - warnings
+      - generation_id
+      - client_request_id
+      - server_id
+      - active_generations
       properties:
         status:
           type: string
@@ -30023,6 +30071,8 @@ components:
           - txt2aud
           - aud2aud
           - outpaint_aud
+          - iris_depth
+          - iris_restoration
           description: Which endpoint the most recently started generation used; null before any generation has run.
           example: txt2img
         current_step:
@@ -30103,6 +30153,67 @@ components:
 
             '
           example: 42
+        client_request_id:
+          type: string
+          nullable: true
+          description: '`X-SushiUI-Client-Request-Id` sent with the newest generation, or null when that request
+            sent none. Null before any generation has run.'
+          example: 1765780000000-k3j9x0abc
+        server_id:
+          type: string
+          description: 'Id of this backend process (the same value as `generation_identity.server_id` in
+            `GET /models/current`). Generation ids restart when it changes, so a client keys generations by
+            (`server_id`, `generation_id`) and discards what it tracked under a previous value.'
+          example: 0f3c9a1e5b7d4c2a8e6f1b3d5a7c9e0f
+        active_generations:
+          type: array
+          description: 'Every generation that has started and not yet finished, oldest first, each with its own
+            latest step. A request still waiting for the GPU is listed with null step fields. Read once on
+            connect to pick up generations whose `generation_started` WebSocket event was missed.'
+          items:
+            $ref: '#/components/schemas/ActiveGeneration'
+    ActiveGeneration:
+      type: object
+      required:
+      - server_id
+      - generation_id
+      - generation_type
+      - client_request_id
+      - started_at
+      - current_step
+      - total_steps
+      - phase
+      properties:
+        server_id:
+          type: string
+          description: Same as `GenerationStatusResponse.server_id`.
+          example: 0f3c9a1e5b7d4c2a8e6f1b3d5a7c9e0f
+        generation_id:
+          type: integer
+          example: 42
+        generation_type:
+          type: string
+          description: Same value set as `GenerationStatusResponse.generation_type`.
+          example: txt2img
+        client_request_id:
+          type: string
+          nullable: true
+          example: null
+        started_at:
+          type: string
+          format: date-time
+        current_step:
+          type: integer
+          nullable: true
+          example: 15
+        total_steps:
+          type: integer
+          nullable: true
+          example: 28
+        phase:
+          type: string
+          nullable: true
+          example: Step 15/28
     GenerationWarning:
       type: object
       description: 'Feature-degradation notice recorded during a generation by

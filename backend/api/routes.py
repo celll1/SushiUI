@@ -1,5 +1,6 @@
 from core.attention.sparse import canonical_options as _canonical_sparse_options
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends, UploadFile, File, Form, Request, Body, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends, Security, UploadFile, File, Form, Request, Body, Query
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.responses import Response, StreamingResponse, FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
@@ -52,7 +53,7 @@ from config.settings import settings
 from api.websocket import manager
 from api.training_media import PreviewSize
 from core.datasets.previews import DatasetPreviewSize
-from auth import create_access_token, verify_credentials, require_auth
+from auth import create_access_token, verify_credentials, require_auth, verify_token, security
 from api.param_defaults import (
     CONTROLNET_PREPROCESSOR_DEFAULTS, CONTROLNET_PREVIEW_DEFAULTS,
     CONTROLNET_ITEM_DEFAULTS, CHECKPOINT_DOWNLOAD_DEFAULTS, MOSS_NATIVE_IO_DEFAULTS, MOSS_MATERIALIZATION_DEFAULTS,
@@ -11907,27 +11908,42 @@ async def add_tag_to_category(request: AddTagRequest, db: Session = Depends(get_
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to update taglist: {str(e)}")
 
-@router.get("/taglist/{category}")
-async def get_taglist(category: str):
-    """
-    Get tag list for a specific category using TaglistCache.
+def _file_etag(path: str) -> Optional[str]:
+    try:
+        st = os.stat(path)
+        return f'W/"{st.st_mtime_ns}-{st.st_size}"'
+    except OSError:
+        return None
 
-    MIGRATED: Uses server-side cache instead of direct file read (Phase 4).
+
+@router.get("/taglist/{category}")
+async def get_taglist(category: str, request: Request):
+    """
+    Get tag list for a specific category with ETag/Cache-Control support.
 
     Categories: general, character, artist, copyright, meta, model
     """
     try:
-        # Validate category
         valid_categories = ["general", "character", "artist", "copyright", "meta", "model"]
-        if category.lower() not in valid_categories:
+        cat_lower = category.lower()
+        if cat_lower not in valid_categories:
             raise HTTPException(status_code=404, detail=f"Unknown category: {category}")
 
-        tags = taglist_cache.get_category_tags(category.lower())
+        if not taglist_cache._root_dir:
+            taglist_cache.initialize(settings.root_dir)
 
+        file_path = taglist_cache.get_category_file_path(cat_lower)
+        etag = _file_etag(file_path)
+        if etag is not None:
+            headers = {"ETag": etag, "Cache-Control": "private, max-age=300"}
+            if request.headers.get("if-none-match") == etag:
+                return Response(status_code=304, headers=headers)
+            return FileResponse(file_path, media_type="application/json", headers=headers)
+
+        tags = taglist_cache.get_category_tags(cat_lower)
         if not tags:
             raise HTTPException(status_code=404, detail=f"No tags found for category: {category}")
-
-        return tags
+        return JSONResponse(content=tags, headers={"Cache-Control": "private, max-age=300"})
     except HTTPException:
         raise
     except Exception as e:
@@ -11935,25 +11951,51 @@ async def get_taglist(category: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/tagother/tag_other_names")
-async def get_tag_other_names():
+async def get_tag_other_names(request: Request):
     """
-    Get tag other names (multilingual aliases) from tagother directory
+    Get tag other names (multilingual aliases) from tagother directory with ETag support.
     """
     try:
         tagother_path = os.path.join(settings.root_dir, "tagother", "tag_other_names.json")
-
-        if not os.path.exists(tagother_path):
+        etag = _file_etag(tagother_path)
+        if etag is None:
             raise HTTPException(status_code=404, detail=f"Tag other names file not found: {tagother_path}")
 
-        import json
-        with open(tagother_path, "r", encoding="utf-8") as f:
-            tag_other_names = json.load(f)
-
-        return tag_other_names
+        headers = {"ETag": etag, "Cache-Control": "private, max-age=300"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        return FileResponse(tagother_path, media_type="application/json", headers=headers)
     except HTTPException:
         raise
     except Exception as e:
         print(f"Error loading tag other names: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/tags/search")
+async def search_tags_endpoint(
+    response: Response,
+    q: str = Query(default="", description="Search query (space/underscore/escape insensitive)"),
+    limit: int = Query(default=20, ge=1, le=100, description="Maximum number of results"),
+    filter_mode: str = Query(
+        default="all",
+        description="Filter mode: all, categories_only, other_names_only, or category name",
+    ),
+    min_count: int = Query(default=50, ge=0, description="Minimum post count for category tags"),
+):
+    """Server-side tag & alias autocomplete matching frontend tagSuggestions.ts semantics."""
+    if not q or not q.strip():
+        return {"results": [], "query": q, "filter_mode": filter_mode}
+    try:
+        if not taglist_cache._root_dir:
+            await asyncio.to_thread(taglist_cache.initialize, settings.root_dir)
+        results = await asyncio.to_thread(
+            taglist_cache.search_tags, q, limit, filter_mode, min_count
+        )
+        response.headers["Cache-Control"] = "private, max-age=60"
+        return {"results": results, "query": q, "filter_mode": filter_mode}
+    except Exception as e:
+        print(f"[Tags API] Error searching tags for '{q}': {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -13941,10 +13983,15 @@ async def get_gpu_stats():
         }
 
 # Authentication endpoints
-@router.get("/auth/status")
-async def get_auth_status():
-    """Get authentication status"""
-    return AuthStatusResponse(auth_enabled=settings.auth_enabled)
+@router.get("/auth/status", response_model=AuthStatusResponse)
+async def get_auth_status(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+):
+    """Get authentication status and optionally verify a supplied Bearer token in one RTT."""
+    if not settings.auth_enabled:
+        return AuthStatusResponse(auth_enabled=False, authenticated=True)
+    is_valid = credentials is not None and verify_token(credentials.credentials) is not None
+    return AuthStatusResponse(auth_enabled=True, authenticated=is_valid)
 
 @router.post("/auth/login", response_model=LoginResponse)
 async def login(request: LoginRequest):

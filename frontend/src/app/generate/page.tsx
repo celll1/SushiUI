@@ -1,21 +1,29 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import Sidebar from "@/components/common/Sidebar";
-import Txt2ImgPanel from "@/components/generation/Txt2ImgPanel";
-import Img2ImgPanel from "@/components/generation/Img2ImgPanel";
-import Img2TxtPanel from "@/components/generation/Img2TxtPanel";
-import InpaintPanel from "@/components/generation/InpaintPanel";
-import OutpaintPanel from "@/components/generation/OutpaintPanel";
-import IrisDownstreamPanel from "@/components/generation/IrisDownstreamPanel";
-import UpscalePanel from "@/components/generation/UpscalePanel";
 import FloatingGallery, { GalleryEntry } from "@/components/common/FloatingGallery";
 import GenerationQueue from "@/components/common/GenerationQueue";
 import GPUMonitor from "@/components/common/GPUMonitor";
 import ProtectedRoute from "@/components/common/ProtectedRoute";
 import { useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import { useStartup } from "@/contexts/StartupContext";
+
+const panelLoading = () => (
+  <div className="flex h-64 items-center justify-center text-sm text-gray-400">
+    Loading panel...
+  </div>
+);
+
+const Txt2ImgPanel = dynamic(() => import("@/components/generation/Txt2ImgPanel"), { ssr: false, loading: panelLoading });
+const Img2ImgPanel = dynamic(() => import("@/components/generation/Img2ImgPanel"), { ssr: false, loading: panelLoading });
+const Img2TxtPanel = dynamic(() => import("@/components/generation/Img2TxtPanel"), { ssr: false, loading: panelLoading });
+const InpaintPanel = dynamic(() => import("@/components/generation/InpaintPanel"), { ssr: false, loading: panelLoading });
+const OutpaintPanel = dynamic(() => import("@/components/generation/OutpaintPanel"), { ssr: false, loading: panelLoading });
+const IrisDownstreamPanel = dynamic(() => import("@/components/generation/IrisDownstreamPanel"), { ssr: false, loading: panelLoading });
+const UpscalePanel = dynamic(() => import("@/components/generation/UpscalePanel"), { ssr: false, loading: panelLoading });
 
 export default function GeneratePage() {
   return (

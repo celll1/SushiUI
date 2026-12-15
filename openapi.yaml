@@ -1315,6 +1315,52 @@ paths:
                         guidance_off: {type: boolean}
         '422':
           description: Invalid preview parameters
+  /schema/bootstrap:
+    get:
+      summary: Get all startup schema defaults and user generation settings in one request
+      description: >-
+        Single-request bootstrap payload bundling generation_defaults,
+        training_defaults, tagger_training_defaults, style_training_defaults,
+        vae_training_defaults, lr_retarget_defaults, lr_trigger_defaults,
+        timestep_defaults_by_arch, bundle_vae_defaults_by_arch,
+        arch_capabilities, media_analysis_defaults, and generation_settings.
+        Supports ETag / If-None-Match (304 Not Modified) with Cache-Control:
+        private, no-cache.
+      operationId: getSchemaBootstrap
+      responses:
+        '200':
+          description: Combined startup schema and user generation settings payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  generation_defaults:
+                    type: object
+                  training_defaults:
+                    type: object
+                  tagger_training_defaults:
+                    type: object
+                  style_training_defaults:
+                    type: object
+                  vae_training_defaults:
+                    type: object
+                  lr_retarget_defaults:
+                    type: object
+                  lr_trigger_defaults:
+                    type: object
+                  timestep_defaults_by_arch:
+                    type: object
+                  bundle_vae_defaults_by_arch:
+                    type: object
+                  arch_capabilities:
+                    type: object
+                  media_analysis_defaults:
+                    type: object
+                  generation_settings:
+                    type: object
+        '304':
+          description: Not Modified (ETag matched)
   /schema/generation-defaults:
     get:
       summary: Get default parameter values for txt2img/img2img/inpaint generation
@@ -6712,6 +6758,77 @@ paths:
                   type: array
                   items:
                     type: string
+  /tags/search:
+    get:
+      tags:
+      - tags
+      summary: Search tags and multilingual aliases server-side
+      description: >-
+        Fast server-side word-boundary and alias autocomplete backed by the
+        TaglistCache singleton. Eliminates the need for clients to download the
+        full multi-megabyte taglist and alias JSON files.
+      operationId: searchTags
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          default: ''
+        description: Search query (space, underscore, and escape insensitive)
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        description: Maximum number of results to return
+      - name: filter_mode
+        in: query
+        required: false
+        schema:
+          type: string
+          default: all
+        description: Filter mode (all, categories_only, other_names_only, or a category name)
+      - name: min_count
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 50
+        description: Minimum post count for category tags
+      responses:
+        '200':
+          description: Matching tags sorted by special, exact match, prefix, and count descending
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  query:
+                    type: string
+                  filter_mode:
+                    type: string
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - tag
+                      - count
+                      - category
+                      properties:
+                        tag:
+                          type: string
+                        count:
+                          type: integer
+                        category:
+                          type: string
+                        alias:
+                          type: string
   /tags/resolve-categories:
     post:
       tags:
@@ -7871,10 +7988,26 @@ paths:
       tags:
       - auth
       summary: Get authentication status
+      description: >-
+        Returns whether authentication is enabled and whether the optional
+        Bearer token supplied in Authorization is valid (always true when
+        auth_enabled is false).
       operationId: getAuthStatus
       responses:
         '200':
           description: Auth status
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - auth_enabled
+                - authenticated
+                properties:
+                  auth_enabled:
+                    type: boolean
+                  authenticated:
+                    type: boolean
   /auth/login:
     post:
       tags:

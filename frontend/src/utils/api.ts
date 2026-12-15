@@ -2153,6 +2153,24 @@ export const inpaintVideoDefaultsForArch = (
 export const fetchGenerationDefaults = async (): Promise<GenerationDefaultsResponse> =>
   (await api.get("/schema/generation-defaults")).data;
 
+export interface SchemaBootstrapResponse {
+  generation_defaults: GenerationDefaultsResponse;
+  training_defaults: Record<string, unknown>;
+  tagger_training_defaults: Record<string, unknown>;
+  style_training_defaults: StyleTrainingConfig | null;
+  vae_training_defaults: Record<string, unknown>;
+  lr_retarget_defaults: LrRetargetDefaults | null;
+  lr_trigger_defaults: LrTriggerDefaults | null;
+  timestep_defaults_by_arch: Record<string, Record<string, unknown>>;
+  bundle_vae_defaults_by_arch: Record<string, boolean>;
+  arch_capabilities: ArchCapabilities;
+  media_analysis_defaults: MediaAnalysisDefaults | null;
+  generation_settings: GenerationSettingsResponse;
+}
+
+export const fetchSchemaBootstrap = async (): Promise<SchemaBootstrapResponse> =>
+  (await api.get("/schema/bootstrap")).data;
+
 // User-configured generation settings (backend UserSettings row, GET/POST
 // /settings/generation) -- distinct from the schema *defaults* above:
 // per-installation, backend-persisted config rather than a request-shape

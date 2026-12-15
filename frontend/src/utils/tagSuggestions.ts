@@ -651,10 +651,134 @@ const SPECIAL_TAGS_NORMALIZED = [...SPECIAL_TAGS.rating, ...SPECIAL_TAGS.quality
 
 export type TagFilterMode = 'all' | 'categories_only' | 'other_names_only' | string; // string for category keys
 
+// Server-side tag search & category resolution caches. Avoids downloading
+// 28+ MB of taglist / alias JSON to the browser on page load.
+export interface TagSearchResult {
+  tag: string;
+  count: number;
+  category: string;
+  alias?: string;
+}
+
+const SERVER_SEARCH_CACHE_MAX = 200;
+const SERVER_SEARCH_TTL_MS = 60_000;
+const _serverSearchCache = new Map<string, { at: number; results: TagSearchResult[] }>();
+const _serverSearchInFlight = new Map<string, Promise<TagSearchResult[] | null>>();
+let _serverSearchSupported: boolean | null = null;
+
+// Per-normalized-tag category cache populated via POST /api/v1/tags/resolve-categories.
+const _resolvedCategoryCache = new Map<string, string>();
+let _serverResolveSupported: boolean | null = null;
+
+function _authHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const token = sessionStorage.getItem("auth_token");
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
+function _applyRecentTagPriority(
+  results: TagSearchResult[],
+  normalizedInput: string,
+  limit: number
+): TagSearchResult[] {
+  const recentTags = getRecentTagsCached();
+  if (recentTags.length === 0) return results.slice(0, limit);
+  const recentRank = new Map<string, number>();
+  recentTags.forEach((tag, idx) => recentRank.set(tag, idx));
+  const exactTarget = normalizedInput.trim();
+  const indexed = results.map((item, origIdx) => ({ item, origIdx }));
+  indexed.sort((a, b) => {
+    if (a.item.count === -1 && b.item.count !== -1) return -1;
+    if (a.item.count !== -1 && b.item.count === -1) return 1;
+    if (a.item.count === -1 && b.item.count === -1) return a.origIdx - b.origIdx;
+
+    const aExact = normalizeTag(a.item.tag) === exactTarget;
+    const bExact = normalizeTag(b.item.tag) === exactTarget;
+    if (aExact !== bExact) return aExact ? -1 : 1;
+
+    const aRank = recentRank.get(a.item.tag);
+    const bRank = recentRank.get(b.item.tag);
+    if (aRank !== undefined && bRank === undefined) return -1;
+    if (aRank === undefined && bRank !== undefined) return 1;
+    if (aRank !== undefined && bRank !== undefined) return aRank - bRank;
+
+    return a.origIdx - b.origIdx;
+  });
+  return indexed.slice(0, limit).map(({ item }) => item);
+}
+
+async function _searchTagsServer(
+  input: string,
+  limit: number,
+  filterMode: TagFilterMode,
+  minCount: number
+): Promise<TagSearchResult[] | null> {
+  if (_serverSearchSupported === false) return null;
+  const requestLimit = Math.min(100, Math.max(limit * 2, 40));
+  const cacheKey = `${input}\0${filterMode}\0${minCount}\0${requestLimit}`;
+  const now = Date.now();
+  const cached = _serverSearchCache.get(cacheKey);
+  if (cached && now - cached.at < SERVER_SEARCH_TTL_MS) {
+    return cached.results;
+  }
+  const existing = _serverSearchInFlight.get(cacheKey);
+  if (existing) return existing;
+
+  const task = (async (): Promise<TagSearchResult[] | null> => {
+    try {
+      const params = new URLSearchParams({
+        q: input,
+        limit: String(requestLimit),
+        filter_mode: String(filterMode),
+        min_count: String(minCount),
+      });
+      const response = await fetch(`/api/v1/tags/search?${params.toString()}`, {
+        headers: _authHeaders(),
+      });
+      if (response.status === 404 || response.status === 405) {
+        _serverSearchSupported = false;
+        return null;
+      }
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (!data || !Array.isArray(data.results)) {
+        _serverSearchSupported = false;
+        return null;
+      }
+      _serverSearchSupported = true;
+      const results: TagSearchResult[] = data.results;
+      if (_serverSearchCache.size >= SERVER_SEARCH_CACHE_MAX) {
+        const oldestKey = _serverSearchCache.keys().next().value;
+        if (oldestKey !== undefined) _serverSearchCache.delete(oldestKey);
+      }
+      _serverSearchCache.set(cacheKey, { at: Date.now(), results });
+      return results;
+    } catch {
+      return null;
+    } finally {
+      _serverSearchInFlight.delete(cacheKey);
+    }
+  })();
+  _serverSearchInFlight.set(cacheKey, task);
+  return task;
+}
+
 /**
- * Get the filter cycle based on loaded categories
+ * Get the filter cycle (all modes available via server-side search, or loaded local categories).
  */
 function getFilterCycle(): TagFilterMode[] {
+  if (_serverSearchSupported !== false) {
+    return [
+      'all',
+      'categories_only',
+      ...Object.keys(categories),
+      'other_names_only',
+    ];
+  }
   const cycle: TagFilterMode[] = ['all', 'categories_only'];
 
   for (const categoryKey of Object.keys(categories)) {
@@ -726,12 +850,18 @@ export async function searchTags(
   }
 
   const minCount = getMinCount();
-
-  // Ensure tags are loaded
-  await loadAllTags();
-
   // A trailing space or underscore asks for the word to end there: "long " finds "long hair", not "longcat".
   const normalizedInput = normalizeTag(input) + (/[ _]$/.test(input) ? " " : "");
+
+  // Prefer server-side search (transfers ~1-2 KB instead of downloading 28+ MB taglists).
+  const serverResults = await _searchTagsServer(input, limit, filterMode, minCount);
+  if (serverResults !== null) {
+    return _applyRecentTagPriority(serverResults, normalizedInput, limit);
+  }
+
+  // Fallback for older backends without GET /api/v1/tags/search.
+  await loadAllTags();
+
   const searchStartTime = performance.now();
   const wordMatches = new Set<string>();
   const results: Array<{ tag: string; count: number; category: string; alias?: string }> = [];
@@ -914,23 +1044,103 @@ export async function searchTags(
  * @returns Map of tag -> category
  */
 export async function getCategoriesForTags(tags: string[]): Promise<Map<string, string>> {
-  // Ensure tags are loaded (also builds _tagLookupIndex)
+  const result = new Map<string, string>();
+  if (tags.length === 0) return result;
+
+  // If the legacy local index is already populated, resolve locally at zero network cost.
+  if (_tagLookupIndex) {
+    for (const tag of tags) {
+      const entry = _tagLookupIndex.get(normalizeTag(tag));
+      result.set(tag, entry ? entry.category : "Unknown");
+    }
+    return result;
+  }
+
+  // Seed special tags into the per-tag category cache once.
+  if (_resolvedCategoryCache.size === 0) {
+    for (const st of SPECIAL_TAGS_NORMALIZED) {
+      _resolvedCategoryCache.set(st.normalizedTag, st.category);
+    }
+  }
+
+  // Prefer POST /api/v1/tags/resolve-categories over downloading the full 28+ MB taglists.
+  if (_serverResolveSupported !== false) {
+    const missingByNorm = new Map<string, string>();
+    for (const tag of tags) {
+      const norm = normalizeTag(tag);
+      const cached = _resolvedCategoryCache.get(norm);
+      if (cached !== undefined) {
+        result.set(tag, cached);
+      } else if (!missingByNorm.has(norm)) {
+        missingByNorm.set(norm, tag);
+      }
+    }
+
+    if (missingByNorm.size === 0) {
+      return result;
+    }
+
+    const toResolve = Array.from(missingByNorm.values());
+    let serverOk = true;
+    try {
+      const CHUNK_SIZE = 1000;
+      for (let i = 0; i < toResolve.length; i += CHUNK_SIZE) {
+        const chunk = toResolve.slice(i, i + CHUNK_SIZE);
+        const response = await fetch("/api/v1/tags/resolve-categories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ..._authHeaders() },
+          body: JSON.stringify({ tags: chunk }),
+        });
+        if (response.status === 404 || response.status === 405) {
+          _serverResolveSupported = false;
+          serverOk = false;
+          break;
+        }
+        if (!response.ok) {
+          serverOk = false;
+          break;
+        }
+        const data = await response.json();
+        if (!data || !Array.isArray(data.results)) {
+          _serverResolveSupported = false;
+          serverOk = false;
+          break;
+        }
+        _serverResolveSupported = true;
+        for (const item of data.results as Array<{ tag: string; category: string; normalized?: string }>) {
+          const norm = typeof item.normalized === "string" ? item.normalized : normalizeTag(item.tag);
+          _resolvedCategoryCache.set(norm, item.category || "Unknown");
+        }
+      }
+    } catch {
+      serverOk = false;
+    }
+
+    if (serverOk) {
+      for (const tag of tags) {
+        if (!result.has(tag)) {
+          result.set(tag, _resolvedCategoryCache.get(normalizeTag(tag)) || "Unknown");
+        }
+      }
+      return result;
+    }
+  }
+
+  // Fallback for older backends without POST /api/v1/tags/resolve-categories.
   await loadAllTags();
 
   const startTime = performance.now();
-  const result = new Map<string, string>();
-  const index = _tagLookupIndex;
+  // Read via cast because await loadAllTags() mutates _tagLookupIndex asynchronously.
+  const index = _tagLookupIndex as Map<string, { category: string; priority: number; count: number }> | null;
   let found = 0;
 
   if (index) {
-    // Fast O(1) lookup path — one Map.get() per tag
     for (const tag of tags) {
       const entry = index.get(normalizeTag(tag));
       result.set(tag, entry ? entry.category : "Unknown");
       if (entry) found++;
     }
   } else {
-    // Fallback: full scan (index not ready yet — should not normally occur)
     const normalizedInputTags = new Map<string, string[]>();
     for (const tag of tags) {
       const n = normalizeTag(tag);

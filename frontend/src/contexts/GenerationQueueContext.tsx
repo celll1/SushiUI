@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback, ReactNode, useEffect, useRef } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import { useStartup } from "@/contexts/StartupContext";
 import { captureQueueIdentity, cloneQueueConfig, type GenerationModelIdentity, type GenerationRequestOptions } from "@/utils/generationIdentity";
 import { resolveSparseAttention } from "@/utils/attentionSettings";
@@ -316,6 +317,8 @@ interface GenerationQueueContextType {
 const GenerationQueueContext = createContext<GenerationQueueContextType | undefined>(undefined);
 
 export function GenerationQueueProvider({ children }: { children: ReactNode }) {
+  const { isAuthenticated, isAuthEnabled, isLoading: authLoading } = useAuth();
+  const canSync = !authLoading && (!isAuthEnabled || isAuthenticated);
   const { modelInfo } = useStartup();
   const modelInfoRef = useRef(modelInfo);
   modelInfoRef.current = modelInfo;
@@ -399,10 +402,11 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
       }));
     };
 
+    if (!canSync) return;
     wsClient.connect();
     wsClient.subscribe(handleProgress);
     return () => wsClient.unsubscribe(handleProgress);
-  }, [adoptServer]);
+  }, [adoptServer, canSync]);
 
   const appendResultRef = useRef<(entry: Omit<GenerationResultFeedEntry, "id" | "timestamp">) => void>();
   const publishCompletedResultRef = useRef<(result: GenerationResultDraft) => void>();
@@ -482,6 +486,7 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
     };
     resyncRef.current = resync;
 
+    if (!canSync) return;
     wsClient.subscribeToGenerationEvents(handleGenerationEvent);
     wsClient.subscribeToConnect(resync);
     resync();
@@ -490,7 +495,7 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
       wsClient.unsubscribeFromGenerationEvents(handleGenerationEvent);
       wsClient.unsubscribeFromConnect(resync);
     };
-  }, [adoptServer]);
+  }, [adoptServer, canSync]);
 
   const hasExternalGenerations = externalGenerations.length > 0;
   useEffect(() => {

@@ -2,7 +2,6 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import {
-  loadAllTags,
   searchTags as searchTagsOriginal,
   getCategoriesForTags as getCategoriesForTagsOriginal,
   TagFilterMode,
@@ -37,9 +36,9 @@ export function TagSuggestionsProvider({ children }: { children: React.ReactNode
   const [snapshot, setSnapshot] = useState(getTagLoadSnapshot);
 
   useEffect(() => {
-    const unsubscribe = subscribeTagLoadState(setSnapshot);
-    void loadAllTags();
-    return unsubscribe;
+    // Subscribe to legacy load-state updates without eagerly downloading
+    // multi-megabyte taglists on mount; search/categorization use server APIs.
+    return subscribeTagLoadState(setSnapshot);
   }, []);
 
   const searchTags = useCallback(

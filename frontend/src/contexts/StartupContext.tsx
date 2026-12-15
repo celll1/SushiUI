@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo, ReactNode } from "react";
 import {
+  fetchSchemaBootstrap,
   fetchGenerationDefaults,
   fetchTrainingDefaults,
   fetchTaggerTrainingDefaults,
@@ -24,6 +25,7 @@ import {
   StyleTrainingConfig,
   ModelInfo as LoadedModelInfo,
 } from "@/utils/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { overlayLoadedVideoConstraints } from "@/utils/videoCodecGeometry";
 
 // Loaded-model info object returned by GET /models/current -> model_info.
@@ -185,6 +187,8 @@ function modelIdentity(info: ModelInfo | null): string {
 }
 
 export function StartupProvider({ children }: StartupProviderProps) {
+  const { isAuthenticated, isAuthEnabled, isLoading: authLoading } = useAuth();
+  const canBootstrap = !authLoading && (!isAuthEnabled || isAuthenticated);
   const [isBackendReady, setIsBackendReady] = useState(false);
   const [modelLoaded, setModelLoaded] = useState(false);
   const [modelInfo, setModelInfo] = useState<ModelInfo | null>(null);
@@ -226,24 +230,57 @@ export function StartupProvider({ children }: StartupProviderProps) {
 
     const inFlight = (async () => {
       try {
-        const [genDef, trainDef, taggerDef, styleDef, vaeDef, lrRetargetDef, lrTriggerDef, tsByArch, bvByArch, archCaps, genSettings, mediaDef] = await Promise.all([
-          fetchGenerationDefaults(),
-          fetchTrainingDefaults(),
-          fetchTaggerTrainingDefaults(),
-          // Own catch, like the LR defaults below: an older backend answers 404.
-          fetchStyleTrainingDefaults().catch(() => null),
-          fetchVaeTrainingDefaults(),
-          // Its own catch: this is the first call that can be NEWER than
-          // the backend, and the shared Promise.all has one catch for all
-          // of them -- a 404 here would drop every other default too.
-          fetchLrRetargetDefaults().catch(() => null),
-          fetchLrTriggerDefaults().catch(() => null),
-          fetchTimestepDefaultsByArch(),
-          fetchBundleVaeDefaultsByArch(),
-          fetchArchCapabilities(),
-          fetchGenerationSettings(),
-          getMediaAnalysisDefaults().catch(() => null),
-        ]);
+        let genDef: GenerationDefaultsResponse;
+        let trainDef: Record<string, unknown>;
+        let taggerDef: Record<string, unknown>;
+        let styleDef: StyleTrainingConfig | null;
+        let vaeDef: Record<string, unknown>;
+        let lrRetargetDef: LrRetargetDefaults | null;
+        let lrTriggerDef: LrTriggerDefaults | null;
+        let tsByArch: Record<string, Record<string, unknown>>;
+        let bvByArch: Record<string, boolean>;
+        let archCaps: ArchCapabilities;
+        let genSettings: { video_frame_slider_max?: number | null; slider_bounds?: Record<string, number> };
+        let mediaDef: MediaAnalysisDefaults | null;
+
+        // Prefer single-RTT /schema/bootstrap (with HTTP ETag/304); fall back to individual calls if absent.
+        let bootstrap = null;
+        try {
+          bootstrap = await fetchSchemaBootstrap();
+        } catch (err: any) {
+          const status = err?.response?.status;
+          if (status !== 404 && status !== 405) throw err;
+        }
+
+        if (bootstrap) {
+          genDef = bootstrap.generation_defaults;
+          trainDef = bootstrap.training_defaults;
+          taggerDef = bootstrap.tagger_training_defaults;
+          styleDef = bootstrap.style_training_defaults ?? null;
+          vaeDef = bootstrap.vae_training_defaults;
+          lrRetargetDef = bootstrap.lr_retarget_defaults ?? null;
+          lrTriggerDef = bootstrap.lr_trigger_defaults ?? null;
+          tsByArch = bootstrap.timestep_defaults_by_arch;
+          bvByArch = bootstrap.bundle_vae_defaults_by_arch;
+          archCaps = bootstrap.arch_capabilities;
+          genSettings = bootstrap.generation_settings ?? {};
+          mediaDef = bootstrap.media_analysis_defaults ?? null;
+        } else {
+          [genDef, trainDef, taggerDef, styleDef, vaeDef, lrRetargetDef, lrTriggerDef, tsByArch, bvByArch, archCaps, genSettings, mediaDef] = await Promise.all([
+            fetchGenerationDefaults(),
+            fetchTrainingDefaults(),
+            fetchTaggerTrainingDefaults(),
+            fetchStyleTrainingDefaults().catch(() => null),
+            fetchVaeTrainingDefaults(),
+            fetchLrRetargetDefaults().catch(() => null),
+            fetchLrTriggerDefaults().catch(() => null),
+            fetchTimestepDefaultsByArch(),
+            fetchBundleVaeDefaultsByArch(),
+            fetchArchCapabilities(),
+            fetchGenerationSettings(),
+            getMediaAnalysisDefaults().catch(() => null),
+          ]);
+        }
         setGenerationDefaults(genDef);
         const { _sample_defaults_by_arch: sampleByArch,
                 _guidance_loss_defaults_by_arch: guidanceByArch,
@@ -353,6 +390,7 @@ export function StartupProvider({ children }: StartupProviderProps) {
   // guarding -- which is what previously left modelInfo/archCapabilities/all
   // the *Defaults null for the entire life of the page.
   useEffect(() => {
+    if (!canBootstrap) return;
     let cancelled = false;
     let pollInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -379,12 +417,13 @@ export function StartupProvider({ children }: StartupProviderProps) {
       stopPolling();
       clearTimeout(timeout);
     };
-  }, [syncModelInfo]);
+  }, [canBootstrap, syncModelInfo]);
 
   // Steady-state sync: the loaded model can change without this page acting
   // (API call, backend restart, second tab, agent). Slow, and suspended while
   // the tab is hidden; a tab regaining focus refreshes at once.
   useEffect(() => {
+    if (!canBootstrap) return;
     const syncIfVisible = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void syncModelInfo();
@@ -402,7 +441,7 @@ export function StartupProvider({ children }: StartupProviderProps) {
       window.removeEventListener("focus", syncIfVisible);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [syncModelInfo]);
+  }, [canBootstrap, syncModelInfo]);
 
   // Polls return fresh objects; only geometry changes should renormalize panels.
   const loadedGeometryKey = JSON.stringify(modelInfo?.loaded_video_constraints ?? null);

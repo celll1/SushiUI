@@ -26,7 +26,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const checkAuthStatus = async () => {
     try {
-      const statusResponse = await api.get("/auth/status");
+      const token = sessionStorage.getItem("auth_token");
+      const statusResponse = await api.get("/auth/status", {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
       const authEnabled = statusResponse.data.auth_enabled;
       setIsAuthEnabled(authEnabled);
 
@@ -37,21 +40,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const token = sessionStorage.getItem("auth_token");
       if (!token) {
         setIsAuthenticated(false);
         setIsLoading(false);
         return;
       }
 
-      // Verify token is still valid
+      // Single-RTT check when backend returns `authenticated` on /auth/status.
+      if (typeof statusResponse.data.authenticated === "boolean") {
+        if (statusResponse.data.authenticated) {
+          setIsAuthenticated(true);
+        } else {
+          sessionStorage.removeItem("auth_token");
+          setIsAuthenticated(false);
+        }
+        return;
+      }
+
+      // Fallback for older backends that omit `authenticated` on /auth/status.
       try {
         await api.get("/auth/verify", {
           headers: { Authorization: `Bearer ${token}` },
         });
         setIsAuthenticated(true);
       } catch (error) {
-        // Token is invalid
         sessionStorage.removeItem("auth_token");
         setIsAuthenticated(false);
       }

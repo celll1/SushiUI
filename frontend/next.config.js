@@ -22,7 +22,7 @@ function getBackendPort() {
 }
 
 const backendPort = getBackendPort();
-const backendUrl = `http://localhost:${backendPort}`;
+const backendUrl = `http://127.0.0.1:${backendPort}`;
 
 // Suppress the ECONNREFUSED noise the proxy emits while the backend is still
 // starting up.  ONLY that: the previous version dropped every line starting

@@ -3,9 +3,15 @@
 import { useState, useEffect } from "react";
 import Sidebar from "@/components/common/Sidebar";
 import ProtectedRoute from "@/components/common/ProtectedRoute";
+import dynamic from "next/dynamic";
 import DatasetList from "@/components/dataset/DatasetList";
-import DatasetEditor from "@/components/dataset/DatasetEditor";
-import TagDictionaryManager from "@/components/dataset/TagDictionaryManager";
+const viewLoading = () => (
+  <div className="flex h-64 items-center justify-center text-sm text-gray-400">
+    Loading...
+  </div>
+);
+const DatasetEditor = dynamic(() => import("@/components/dataset/DatasetEditor"), { ssr: false, loading: viewLoading });
+const TagDictionaryManager = dynamic(() => import("@/components/dataset/TagDictionaryManager"), { ssr: false, loading: viewLoading });
 import { listDatasets, Dataset } from "@/utils/api";
 import { ChevronDown } from "lucide-react";
 

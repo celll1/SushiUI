@@ -70,6 +70,7 @@ export default function Sidebar() {
               <Link
                 key={item.name}
                 href={item.href}
+                prefetch={false}
                 onClick={() => setIsMobileMenuOpen(false)}
                 title={item.name}
                 aria-current={isActive ? "page" : undefined}

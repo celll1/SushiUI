@@ -310,6 +310,7 @@ test('queue progress clears partition geometry between loop items and on explici
 
 function queueContextStubs() {
   return {'@/utils/externalGenerations':load('utils/externalGenerations.ts'),
+    '@/contexts/AuthContext':{useAuth:()=>({isAuthenticated:true,isAuthEnabled:false,isLoading:false})},
     '@/utils/api':{getGenerationStatus:async()=>({active_generations:[]}),getImage:async()=>null}};
 }
 
@@ -1942,9 +1943,9 @@ test('tag load state shares work, survives remount and retries partial or failed
   assert.equal(seen.at(-1).isLoading,true); // Unmounted subscriber receives no completion.
 });
 
-test('tag provider always subscribes during and after a true unmount/remount', async () => {
+test('tag provider subscribes across remounts without eagerly downloading full taglists', async () => {
   const {hookHarness}=require('./test-hook-harness.cjs');
-  const listeners=new Set();let snapshot={isLoading:true,isLoaded:false,loadStatus:{general:false},error:null},loads=0;
+  const listeners=new Set();let snapshot={isLoading:false,isLoaded:false,loadStatus:{general:false},error:null},loads=0;
   const utility={getTagLoadSnapshot:()=>snapshot,subscribeTagLoadState(fn){listeners.add(fn);fn(snapshot);return ()=>listeners.delete(fn);},
     loadAllTags:async()=>{loads++;},retryTagLists:async()=>{},searchTags:async()=>[],getCategoriesForTags:async()=>new Map()};
   const jsx=(type,props)=>({type,props});
@@ -1953,25 +1954,53 @@ test('tag provider always subscribes during and after a true unmount/remount', a
     return load('contexts/TagSuggestionsContext.tsx',{react,'react/jsx-runtime':{jsx,jsxs:jsx},'@/utils/tagSuggestions':utility}).TagSuggestionsProvider;
   });
   const old=create();old.render({children:null});old.unmount();assert.equal(listeners.size,0);
-  const during=create();assert.equal(during.render({children:null}).props.value.isLoading,true);
+  const during=create();assert.equal(during.render({children:null}).props.value.isLoading,false);
   snapshot={isLoading:false,isLoaded:true,loadStatus:{general:true},error:null};listeners.forEach(fn=>fn(snapshot));
   assert.equal(during.render({children:null}).props.value.isLoaded,true);during.unmount();
   const after=create();assert.equal(after.render({children:null}).props.value.isLoaded,true);
-  assert.equal(listeners.size,1);after.unmount();assert.equal(listeners.size,0);assert.equal(loads,3);
+  assert.equal(listeners.size,1);after.unmount();assert.equal(listeners.size,0);assert.equal(loads,0);
 });
 
 
-test('concurrent tag searches share the real loader and ready searches do not refetch timestamps', async () => {
+test('tag search and category resolution prefer lightweight server endpoints and fall back on 404', async () => {
   const original=global.fetch,urls=[];
-  global.fetch=async url=>{urls.push(url);return {ok:true,json:async()=>
-    url.endsWith('/timestamps')?{}:url.includes('/tagother/')?{cat:['ねこ']}:{cat:100}};};
+  global.fetch=async (url)=>{urls.push(String(url));
+    if(String(url).startsWith('/api/v1/tags/search')) return {ok:true,status:200,json:async()=>({results:[{tag:'cat',count:100,category:'General'}]})};
+    if(String(url)==='/api/v1/tags/resolve-categories') return {ok:true,status:200,json:async()=>({results:[{tag:'cat',category:'General',normalized:'cat'}]})};
+    return {ok:false,status:404,json:async()=>({})};
+  };
+  try {
+    const tags=load('utils/tagSuggestions.ts');
+    const result=await tags.searchTags('cat');
+    assert(result.some(row=>row.tag==='cat'));
+    assert.equal(urls.length,1);
+    // Cached repeat search does not hit network.
+    const cached=await tags.searchTags('cat');
+    assert.equal(cached[0].tag,'cat');
+    assert.equal(urls.length,1);
+    const cats=await tags.getCategoriesForTags(['cat']);
+    assert.equal(cats.get('cat'),'General');
+    assert.equal(urls.length,2);
+    // Cached category resolution does not hit network.
+    const cats2=await tags.getCategoriesForTags(['cat']);
+    assert.equal(cats2.get('cat'),'General');
+    assert.equal(urls.length,2);
+  } finally {global.fetch=original;}
+
+  // Legacy 404 fallback still shares the full loader and avoids refetching timestamps.
+  const fallbackUrls=[];
+  global.fetch=async url=>{fallbackUrls.push(String(url));
+    if(String(url).startsWith('/api/v1/tags/search')||String(url)==='/api/v1/tags/resolve-categories') return {ok:false,status:404,json:async()=>({})};
+    return {ok:true,status:200,json:async()=>
+      String(url).endsWith('/timestamps')?{}:String(url).includes('/tagother/')?{cat:['ねこ']}:{cat:100}};};
   try {
     const tags=load('utils/tagSuggestions.ts');
     await Promise.all([tags.loadAllTags(),tags.searchTags('cat'),tags.getCategoriesForTags(['cat'])]);
-    assert.equal(urls.length,8);assert.equal(urls.filter(url=>url.endsWith('/timestamps')).length,1);
+    assert.equal(fallbackUrls.filter(url=>url.endsWith('/timestamps')).length,1);
     assert.equal(tags.getTagLoadSnapshot().isLoaded,true);
     const result=await tags.searchTags('ca');assert(result.some(row=>row.tag==='cat'));
-    await tags.getCategoriesForTags(['cat']);assert.equal(urls.length,8);
+    const countAfter=fallbackUrls.length;
+    await tags.getCategoriesForTags(['cat']);assert.equal(fallbackUrls.length,countAfter);
   } finally {global.fetch=original;}
 });
 
@@ -2318,6 +2347,7 @@ test('root dispatch rechecks identity, handles cancel/removal during preflight a
 
 test('startup change detection distinguishes a restarted backend with the same checkpoint and counters', () => {
   const {modelIdentity}=load('contexts/StartupContext.tsx',{react:{createContext:()=>({})},
+    '@/contexts/AuthContext':{useAuth:()=>({isAuthenticated:true,isAuthEnabled:false,isLoading:false})},
     '@/utils/api':{},'@/utils/videoCodecGeometry':{}},'modelIdentity').helpers;
   assert.notEqual(modelIdentity(queuedIdentityInfo()),modelIdentity(queuedIdentityInfo({server_id:'b'.repeat(32)})));
   assert.equal(modelIdentity(queuedIdentityInfo()),modelIdentity(queuedIdentityInfo()));

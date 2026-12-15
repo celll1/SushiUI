@@ -1,7 +1,15 @@
 """Read-only API schemas backed by the canonical default and capability tables."""
 
-from fastapi import APIRouter, HTTPException
+import hashlib
+import json
+from typing import Any, Dict, Optional, Tuple
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from database import get_gallery_db
+from database.models import UserSettings
 
 from api.param_defaults import (
     AUDIO_GEN_ARCH_OVERLAYS,
@@ -287,3 +295,68 @@ async def get_moss_native_io_defaults():
 async def get_moss_materialization_defaults():
     from api.param_defaults import MOSS_MATERIALIZATION_DEFAULTS
     return MOSS_MATERIALIZATION_DEFAULTS
+
+
+# Static portion of /schema/bootstrap is invariant for the process lifetime.
+_BOOTSTRAP_STATIC_CACHE: Optional[Tuple[Dict[str, Any], str]] = None
+
+
+async def _get_bootstrap_static() -> Tuple[Dict[str, Any], str]:
+    global _BOOTSTRAP_STATIC_CACHE
+    if _BOOTSTRAP_STATIC_CACHE is not None:
+        return _BOOTSTRAP_STATIC_CACHE
+    payload = {
+        "generation_defaults": await get_generation_defaults(),
+        "training_defaults": await get_training_defaults(),
+        "tagger_training_defaults": await get_tagger_training_defaults(),
+        "style_training_defaults": await get_style_training_defaults(),
+        "vae_training_defaults": await get_vae_training_defaults(),
+        "lr_retarget_defaults": await get_lr_retarget_defaults(),
+        "lr_trigger_defaults": await get_lr_trigger_defaults(),
+        "timestep_defaults_by_arch": await get_timestep_defaults_by_arch(),
+        "bundle_vae_defaults_by_arch": await get_bundle_vae_defaults_by_arch(),
+        "arch_capabilities": await get_arch_capabilities(),
+        "media_analysis_defaults": await get_media_analysis_defaults(),
+    }
+    digest = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    ).hexdigest()[:16]
+    _BOOTSTRAP_STATIC_CACHE = (payload, digest)
+    return _BOOTSTRAP_STATIC_CACHE
+
+
+@router.get("/schema/bootstrap")
+async def get_schema_bootstrap(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_gallery_db),
+):
+    """Single-request bundle of all startup schema defaults plus user generation settings."""
+    static_payload, static_hash = await _get_bootstrap_static()
+    settings_record = db.query(UserSettings).first()
+    if settings_record is None:
+        gen_settings = {
+            "inpaint_use_dedicated_model": False,
+            "video_frame_slider_max": None,
+            "slider_bounds": {},
+        }
+    else:
+        gen_settings = {
+            "inpaint_use_dedicated_model": (
+                settings_record.inpaint_use_dedicated_model
+                if settings_record.inpaint_use_dedicated_model is not None
+                else False
+            ),
+            "video_frame_slider_max": settings_record.video_frame_slider_max,
+            "slider_bounds": settings_record.slider_bounds or {},
+        }
+    settings_hash = hashlib.sha256(
+        json.dumps(gen_settings, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()[:12]
+    etag = f'"{static_hash}-{settings_hash}"'
+    headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    response.headers["ETag"] = etag
+    response.headers["Cache-Control"] = "private, no-cache"
+    return {**static_payload, "generation_settings": gen_settings}

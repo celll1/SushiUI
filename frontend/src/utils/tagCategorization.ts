@@ -2,7 +2,7 @@
  * Tag categorization utilities for reordering prompts by category
  */
 
-import { loadAllTags } from "./tagSuggestions";
+import { getCategoriesForTags } from "./tagSuggestions";
 
 interface CategorizedTag {
   tag: string;
@@ -51,58 +51,6 @@ const SPECIAL_TAGS: Record<string, string> = {
   "other_focus": "count",
 };
 
-// Cache for tag-to-category mapping
-let tagCategoryCache: Record<string, string> | null = null;
-
-/**
- * Build tag-to-category mapping from loaded tag lists
- */
-async function buildTagCategoryCache(): Promise<Record<string, string>> {
-  if (tagCategoryCache) {
-    return tagCategoryCache;
-  }
-
-  // Ensure all tag lists are loaded
-  await loadAllTags();
-
-  tagCategoryCache = {};
-
-  for (const [tag, category] of Object.entries(SPECIAL_TAGS)) {
-    tagCategoryCache[tag] = category;
-  }
-
-  const categories = ["general", "character", "copyright", "artist", "meta", "model"];
-
-  for (const category of categories) {
-    try {
-      // Fixed: Use relative URL matching OpenAPI specification (was hardcoded localhost:8000)
-      const response = await fetch(`/api/v1/taglist/${category}`);
-      if (response.ok) {
-        const tagData: Record<string, number> = await response.json();
-        for (const tag of Object.keys(tagData)) {
-          const normalizedTag = tag.toLowerCase().replace(/[_\s]/g, "_");
-          // Don't overwrite special tags
-          if (!tagCategoryCache[normalizedTag]) {
-            tagCategoryCache[normalizedTag] = category;
-          }
-        }
-      }
-    } catch (error) {
-      console.error(`Failed to load ${category} tags:`, error);
-    }
-  }
-
-  return tagCategoryCache;
-}
-
-/**
- * Determine the category of a tag (fast, uses cache)
- */
-function determineTagCategory(tag: string, cache: Record<string, string>): string {
-  const normalizedTag = tag.toLowerCase().replace(/[_\s]/g, "_");
-  return cache[normalizedTag] || "unknown";
-}
-
 /**
  * Parse prompt into individual tags
  */
@@ -114,19 +62,30 @@ function parseTags(prompt: string): string[] {
 }
 
 /**
- * Categorize all tags in a prompt
+ * Categorize all tags in a prompt via server-side /tags/resolve-categories
+ * (with local special-tag overrides for rating/quality/count).
  */
 async function categorizeTags(prompt: string): Promise<CategorizedTag[]> {
-  const cache = await buildTagCategoryCache();
   const tags = parseTags(prompt);
-  const categorized: CategorizedTag[] = [];
-
+  const toResolve: string[] = [];
   for (const tag of tags) {
-    const category = determineTagCategory(tag, cache);
-    categorized.push({ tag, category });
+    const normalizedTag = tag.toLowerCase().replace(/[_\s]/g, "_");
+    if (!SPECIAL_TAGS[normalizedTag]) {
+      toResolve.push(tag);
+    }
   }
 
-  return categorized;
+  const resolvedMap = toResolve.length > 0
+    ? await getCategoriesForTags(toResolve)
+    : new Map<string, string>();
+
+  return tags.map((tag) => {
+    const normalizedTag = tag.toLowerCase().replace(/[_\s]/g, "_");
+    const special = SPECIAL_TAGS[normalizedTag];
+    if (special) return { tag, category: special };
+    const resolved = resolvedMap.get(tag);
+    return { tag, category: resolved ? resolved.toLowerCase() : "unknown" };
+  });
 }
 
 /**

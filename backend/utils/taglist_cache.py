@@ -26,9 +26,51 @@ Usage:
 
 import os
 import json
-from typing import Dict, List, Set, Tuple, Optional
+from typing import Any, Dict, List, Set, Tuple, Optional
 from pathlib import Path
 import threading
+
+from utils.tag_identity import suggestion_tag_key
+
+
+_CATEGORY_PRIORITY: Dict[str, int] = {
+    "general": 1,
+    "model": 2,
+    "meta": 3,
+    "artist": 4,
+    "copyright": 5,
+    "character": 6,
+}
+
+_SEARCH_CATEGORIES: Tuple[str, ...] = (
+    "general", "model", "meta", "artist", "copyright", "character",
+)
+
+# Must match SPECIAL_TAGS in frontend/src/utils/tagSuggestions.ts and
+# RATING_TAGS / QUALITY_TAGS in backend/core/training/tag_group_utils.py.
+_SPECIAL_SEARCH_TAGS: Tuple[Tuple[str, str, str], ...] = tuple(
+    (tag, cat, suggestion_tag_key(tag))
+    for tag, cat in (
+        ("general", "Rating"),
+        ("sensitive", "Rating"),
+        ("questionable", "Rating"),
+        ("explicit", "Rating"),
+        ("rating:general", "Rating"),
+        ("rating:sensitive", "Rating"),
+        ("rating:questionable", "Rating"),
+        ("rating:explicit", "Rating"),
+        ("best quality", "Quality"),
+        ("high quality", "Quality"),
+        ("great quality", "Quality"),
+        ("amazing quality", "Quality"),
+        ("masterpiece", "Quality"),
+        ("normal quality", "Quality"),
+        ("medium quality", "Quality"),
+        ("low quality", "Quality"),
+        ("bad quality", "Quality"),
+        ("worst quality", "Quality"),
+    )
+)
 
 
 class TaglistCache:
@@ -66,6 +108,15 @@ class TaglistCache:
         self._root_dir: Optional[str] = None
         self._gelbooru_enabled: bool = False
         self._gelbooru_loaded: bool = False
+        self._data_lock = threading.RLock()
+        # Lazy word-boundary search index + reverse count/category lookup for /tags/search.
+        self._word_prefix_index: Dict[Tuple[str, str], List[Tuple[str, str, int]]] = {}
+        self._tag_lookup: Dict[str, Tuple[str, int, int]] = {}
+        self._search_index_ready: bool = False
+        # Lazy multilingual alias bucket index from tagother/tag_other_names.json.
+        self._other_names_mtime: Optional[float] = None
+        self._other_names_bucket_index: Dict[str, List[Tuple[str, str, str]]] = {}
+        self._other_names_ready: bool = False
         # Deprecated-tag alias table (danbooru_key -> canonical danbooru_key,
         # underscore form). Used as a last-resort fallback in category lookups so
         # a deprecated tag (e.g. "hand_on_hip") resolves to its canonical form's
@@ -237,6 +288,7 @@ class TaglistCache:
 
             # Build prefix index (2-character prefixes for fast search)
             self._build_prefix_index(category, tags_data)
+            self._search_index_ready = False
 
             print(f"[TaglistCache] Loaded {len(tags_data)} tags for category '{category}'")
 
@@ -511,8 +563,210 @@ class TaglistCache:
         # Remove mtime to force reload on next access
         if category_lower in self._mtimes:
             del self._mtimes[category_lower]
+        self._search_index_ready = False
 
         print(f"[TaglistCache] Invalidated cache for category '{category}'")
+
+    def get_category_file_path(self, category: str) -> str:
+        """Return the absolute path to a category's taglist JSON file."""
+        return self._get_taglist_path(category)
+
+    def get_other_names_file_path(self) -> str:
+        """Return the absolute path to tagother/tag_other_names.json."""
+        if not self._root_dir:
+            raise RuntimeError("TaglistCache not initialized. Call initialize(root_dir) first.")
+        return os.path.join(self._root_dir, "tagother", "tag_other_names.json")
+
+    def _ensure_search_indices(self) -> None:
+        """Lazily build word-boundary prefix index and count/category lookup."""
+        with self._data_lock:
+            self.reload_if_needed()
+            if self._search_index_ready:
+                return
+            word_index: Dict[Tuple[str, str], List[Tuple[str, str, int]]] = {}
+            tag_lookup: Dict[str, Tuple[str, int, int]] = {}
+            for cat in _SEARCH_CATEGORIES:
+                tags_data = self._cache.get(cat)
+                if not tags_data:
+                    continue
+                cat_name = cat.capitalize()
+                priority = _CATEGORY_PRIORITY[cat]
+                for tag, raw_count in tags_data.items():
+                    count = int(raw_count) if raw_count is not None else 0
+                    normalized = suggestion_tag_key(tag)
+                    tag_lookup[normalized] = (cat_name, priority, count)
+                    if count <= 0:
+                        continue
+                    entry = (tag, normalized, count)
+                    keys: Set[str] = set()
+                    word_start = 0
+                    for word in normalized.split(" "):
+                        if word:
+                            keys.add(normalized[word_start:word_start + min(2, len(word))])
+                        word_start += len(word) + 1
+                    for key in keys:
+                        bucket_key = (cat, key)
+                        bucket = word_index.get(bucket_key)
+                        if bucket is None:
+                            word_index[bucket_key] = [entry]
+                        else:
+                            bucket.append(entry)
+            for bucket in word_index.values():
+                bucket.sort(key=lambda item: item[2], reverse=True)
+            for _, cat_name, normalized in _SPECIAL_SEARCH_TAGS:
+                tag_lookup[normalized] = (cat_name, 999, -1)
+            self._word_prefix_index = word_index
+            self._tag_lookup = tag_lookup
+            self._search_index_ready = True
+
+    def _ensure_other_names_index(self) -> None:
+        """Lazily load and prefix-bucket tag_other_names.json with mtime invalidation."""
+        with self._data_lock:
+            path = self.get_other_names_file_path()
+            if not os.path.exists(path):
+                self._other_names_bucket_index = {}
+                self._other_names_mtime = None
+                self._other_names_ready = True
+                return
+            try:
+                current_mtime = os.path.getmtime(path)
+            except OSError:
+                return
+            if self._other_names_ready and self._other_names_mtime == current_mtime:
+                return
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    raw: Dict[str, List[str]] = json.load(f)
+                flat: Dict[str, Tuple[str, str]] = {}
+                for original_tag, aliases in raw.items():
+                    if not isinstance(aliases, list):
+                        continue
+                    for display_name in aliases:
+                        if not isinstance(display_name, str) or not display_name:
+                            continue
+                        flat[suggestion_tag_key(display_name)] = (original_tag, display_name)
+                buckets: Dict[str, List[Tuple[str, str, str]]] = {}
+                for norm_alias, (original_tag, display_name) in flat.items():
+                    if not norm_alias:
+                        continue
+                    prefix = norm_alias[:min(2, len(norm_alias))]
+                    bucket = buckets.get(prefix)
+                    if bucket is None:
+                        buckets[prefix] = [(norm_alias, original_tag, display_name)]
+                    else:
+                        bucket.append((norm_alias, original_tag, display_name))
+                self._other_names_bucket_index = buckets
+                self._other_names_mtime = current_mtime
+                self._other_names_ready = True
+            except Exception as e:
+                print(f"[TaglistCache] Error indexing tag_other_names: {e}")
+
+    def search_tags(
+        self,
+        query: str,
+        limit: int = 20,
+        filter_mode: str = "all",
+        min_count: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """Word-boundary & alias tag autocomplete matching frontend tagSuggestions.ts."""
+        if not self._root_dir:
+            raise RuntimeError("TaglistCache not initialized. Call initialize(root_dir) first.")
+        if not query or not query.strip():
+            return []
+
+        limit = max(1, min(int(limit), 100))
+        min_count = max(0, int(min_count))
+        mode = (filter_mode or "all").lower()
+
+        self._ensure_search_indices()
+
+        trailing_space = query.endswith((" ", "_"))
+        normalized_input = suggestion_tag_key(query) + (" " if trailing_space else "")
+        if not normalized_input:
+            return []
+        exact_target = normalized_input.strip()
+        search_prefix = normalized_input[:min(2, len(normalized_input))]
+
+        include_special = mode in ("all", "categories_only")
+        include_categories = mode in ("all", "categories_only") or mode in _CATEGORY_PRIORITY
+        include_other_names = mode in ("all", "other_names_only")
+
+        results: List[Dict[str, Any]] = []
+        word_matches: Set[str] = set()
+
+        if include_special:
+            for tag, cat_name, norm_tag in _SPECIAL_SEARCH_TAGS:
+                if norm_tag.startswith(normalized_input):
+                    results.append({"tag": tag, "count": -1, "category": cat_name})
+
+        if include_categories:
+            target_cats = (
+                _SEARCH_CATEGORIES
+                if mode in ("all", "categories_only")
+                else (mode,)
+            )
+            tag_map: Dict[str, Tuple[str, int, str, int]] = {}
+            word_needle = " " + normalized_input
+            for cat in target_cats:
+                cat_name = cat.capitalize()
+                priority = _CATEGORY_PRIORITY[cat]
+                candidates = self._word_prefix_index.get((cat, search_prefix), ())
+                for tag, norm_tag, count in candidates:
+                    if count < min_count:
+                        break  # Bucket is sorted descending by count.
+                    starts = norm_tag.startswith(normalized_input)
+                    is_word = not starts and (word_needle in norm_tag)
+                    if not (starts or is_word):
+                        continue
+                    if is_word:
+                        word_matches.add(tag)
+                    existing = tag_map.get(tag)
+                    if existing is None or priority > existing[3]:
+                        tag_map[tag] = (tag, count, cat_name, priority)
+            for tag, count, cat_name, _ in tag_map.values():
+                results.append({"tag": tag, "count": count, "category": cat_name})
+
+        if include_other_names:
+            self._ensure_other_names_index()
+            seen_tags: Set[str] = {r["tag"] for r in results}
+            alias_starts: List[Dict[str, Any]] = []
+            alias_partial: List[Dict[str, Any]] = []
+            alias_candidates = self._other_names_bucket_index.get(search_prefix, ())
+            for norm_alias, original_tag, display_name in alias_candidates:
+                if original_tag in seen_tags:
+                    continue
+                is_starts = norm_alias.startswith(normalized_input)
+                is_partial = (not is_starts) and (normalized_input in norm_alias)
+                if not (is_starts or is_partial):
+                    continue
+                lookup = self._tag_lookup.get(suggestion_tag_key(original_tag))
+                if lookup is not None:
+                    cat_name, _, count = lookup
+                else:
+                    cat_name, count = "Other Names", 0
+                entry = {
+                    "tag": original_tag,
+                    "count": count,
+                    "category": cat_name,
+                    "alias": display_name,
+                }
+                if is_starts:
+                    alias_starts.append(entry)
+                else:
+                    alias_partial.append(entry)
+            for entry in (*alias_starts, *alias_partial):
+                if entry["tag"] not in seen_tags:
+                    seen_tags.add(entry["tag"])
+                    results.append(entry)
+
+        def _sort_key(item: Dict[str, Any]) -> Tuple[int, int, int, int]:
+            is_special = 0 if item["count"] == -1 else 1
+            is_exact = 0 if suggestion_tag_key(item["tag"]) == exact_target else 1
+            is_word = 1 if item["tag"] in word_matches else 0
+            return (is_special, is_exact, is_word, -int(item["count"]))
+
+        results.sort(key=_sort_key)
+        return results[:limit]
 
     def get_all_timestamps(self) -> Dict[str, int]:
         """

@@ -105,7 +105,7 @@ function TargetList<T extends MediaSendMenuTarget>({ targets, groups, describe, 
         <details className="rounded-md border border-gray-800 px-2 py-1.5">
           <summary className="cursor-pointer text-[11px] text-gray-400">Other models ({others.length})</summary>
           <div className="mt-2 space-y-2">
-            <p className="text-[11px] text-gray-500">These run on the model named on each entry's badge; load it before generating.</p>
+            <p className="text-[11px] text-gray-500">These run on the model shown in the badge of each entry; load it before generating.</p>
             {renderGroups(others, false)}
           </div>
         </details>

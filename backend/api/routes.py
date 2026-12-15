@@ -19475,17 +19475,32 @@ def _resolve_training_epoch(run, db: Session):
         if detail_store_kind(run) == RUN_DB_V2 and run.detail_state == "ready":
             metrics_db = open_run_detail_session(run)
             owns_metrics_db = True
-        row = (
-            metrics_db.query(TrainingMetrics.epoch)
-            .filter(
-                TrainingMetrics.run_id == run.id,
-                TrainingMetrics.step <= (run.current_step or 0),
+        step_cap = run.current_step or 0
+        # Query per distinct resume_seq so SQLite uses idx_run_resume_step
+        # (run_id, resume_seq, step) instead of scanning all 600k+ rows.
+        resume_seqs = [
+            r[0]
+            for r in metrics_db.query(TrainingMetrics.resume_seq)
+            .filter(TrainingMetrics.run_id == run.id)
+            .distinct()
+            .all()
+        ]
+        best_row = None
+        for rs in resume_seqs:
+            cand = (
+                metrics_db.query(TrainingMetrics.step, TrainingMetrics.id, TrainingMetrics.epoch)
+                .filter(
+                    TrainingMetrics.run_id == run.id,
+                    TrainingMetrics.resume_seq == rs,
+                    TrainingMetrics.step <= step_cap,
+                )
+                .order_by(TrainingMetrics.step.desc(), TrainingMetrics.id.desc())
+                .first()
             )
-            .order_by(TrainingMetrics.step.desc(), TrainingMetrics.id.desc())
-            .first()
-        )
-        if row is not None and row[0] is not None:
-            current_epoch = int(row[0]) + 1
+            if cand is not None and (best_row is None or (cand[0], cand[1]) > (best_row[0], best_row[1])):
+                best_row = cand
+        if best_row is not None and best_row[2] is not None:
+            current_epoch = int(best_row[2]) + 1
     except Exception as e:
         print(f"[API] WARNING: could not resolve current epoch for run {run.id}: {e}")
     finally:

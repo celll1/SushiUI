@@ -10,23 +10,41 @@ export default function GPUMonitor() {
   const [isExpanded, setIsExpanded] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    let inFlight = false;
+
     const fetchStats = async () => {
+      if (cancelled || inFlight) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      inFlight = true;
       try {
         const data = await getGPUStats();
+        if (cancelled) return;
         setAvailable(data.available);
         setGpuStats(data.gpus || []);
         setError(data.error || null);
       } catch (err) {
+        if (cancelled) return;
         console.error("Error fetching GPU stats:", err);
         setError("Failed to fetch GPU stats");
+      } finally {
+        inFlight = false;
       }
     };
 
-    fetchStats();
+    void fetchStats();
 
-    const interval = setInterval(fetchStats, 2000);
+    const interval = setInterval(() => { void fetchStats(); }, 2000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void fetchStats();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, []);
 
   if (!available || error) {

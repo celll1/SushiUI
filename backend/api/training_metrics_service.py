@@ -1,9 +1,53 @@
 """Synchronous metrics metadata service; workers own every database session."""
+from collections import OrderedDict
+import threading
 from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database.models import TrainingRun
+
+_EPOCH_ROWS_LOCK = threading.Lock()
+_EPOCH_ROWS_CACHE: "OrderedDict[tuple, list]" = OrderedDict()
+_EPOCH_ROWS_MAX = 32
+
+
+def _read_epoch_rows_cached(metrics_db, run_id, step_cap):
+    from database.models import TrainingMetrics
+    from api.training_metrics_reader import _db_identity, _raw_sqlite_connection
+
+    raw_conn = _raw_sqlite_connection(metrics_db)
+    cache_key = None
+    if raw_conn is not None:
+        row_count, max_id = raw_conn.execute(
+            "SELECT COUNT(*), MAX(id) FROM training_metrics WHERE run_id = ? AND step <= ?",
+            (run_id, step_cap),
+        ).fetchone()
+        cache_key = (_db_identity(metrics_db), int(run_id), int(step_cap), int(row_count or 0), max_id)
+        with _EPOCH_ROWS_LOCK:
+            hit = _EPOCH_ROWS_CACHE.get(cache_key)
+            if hit is not None:
+                _EPOCH_ROWS_CACHE.move_to_end(cache_key)
+                return hit
+
+    rows = metrics_db.query(
+        TrainingMetrics.resume_seq, TrainingMetrics.epoch,
+        func.min(TrainingMetrics.step), func.max(TrainingMetrics.step),
+    ).filter(
+        TrainingMetrics.run_id == run_id,
+        TrainingMetrics.epoch.isnot(None),
+        TrainingMetrics.step <= step_cap,
+    ).group_by(TrainingMetrics.resume_seq, TrainingMetrics.epoch).all()
+
+    if cache_key is not None:
+        plain = [tuple(r) for r in rows]
+        with _EPOCH_ROWS_LOCK:
+            _EPOCH_ROWS_CACHE[cache_key] = plain
+            _EPOCH_ROWS_CACHE.move_to_end(cache_key)
+            while len(_EPOCH_ROWS_CACHE) > _EPOCH_ROWS_MAX:
+                _EPOCH_ROWS_CACHE.popitem(last=False)
+        return plain
+    return rows
 
 
 def read_metrics_owned(engine, run_id, max_points):
@@ -101,14 +145,8 @@ def read_metrics_payload(db, run_id, max_points):
         extra_series = series["extra_metrics"]
 
         from core.training.epoch_timeline import epoch_timeline, read_dataset_resets
-        epoch_rows = metrics_db.query(
-            TrainingMetrics.resume_seq, TrainingMetrics.epoch,
-            func.min(TrainingMetrics.step), func.max(TrainingMetrics.step),
-        ).filter(
-            TrainingMetrics.run_id == run_id,
-            TrainingMetrics.epoch.isnot(None),
-            TrainingMetrics.step <= (run.current_step if run.current_step is not None else max_step),
-        ).group_by(TrainingMetrics.resume_seq, TrainingMetrics.epoch).all()
+        step_cap = run.current_step if run.current_step is not None else max_step
+        epoch_rows = _read_epoch_rows_cached(metrics_db, run_id, step_cap)
         timeline = epoch_timeline(epoch_rows, read_dataset_resets(run.output_dir))
 
         resume_rows = metrics_db.query(

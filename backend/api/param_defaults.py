@@ -10,8 +10,9 @@ from typing import Any, Dict, Optional
 GENERATION_TRANSPORT_DEFAULTS = {"expected_model": None, "client_request_id": None}
 
 COMPONENT_DISCOVERY_DEFAULTS = {"force_rescan": False}
-# Process-local metadata reuse; live residency is never cached.
-COMPONENT_DISCOVERY_CACHE = {"ttl_seconds": 1.0, "max_entries": 4}
+# Process-local metadata reuse; directory_stamps and runtime revision invalidate
+# immediately on disk/model changes, so a 30s TTL avoids redundant 3s+ rescans.
+COMPONENT_DISCOVERY_CACHE = {"ttl_seconds": 30.0, "max_entries": 4}
 
 CHECKPOINT_DOWNLOAD_DEFAULTS = {"variant": "training"}
 

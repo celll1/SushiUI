@@ -289,12 +289,25 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
   useEffect(() => {
     if (!canExport) return;
     let cancelled = false;
-    const refresh = () => getTrainingExportStatus(currentRun.id)
-      .then((status) => { if (!cancelled) setExportStatus(status); })
-      .catch(() => {});
+    let inFlight = false;
+    const refresh = () => {
+      if (cancelled || inFlight) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      inFlight = true;
+      getTrainingExportStatus(currentRun.id)
+        .then((status) => { if (!cancelled) setExportStatus(status); })
+        .catch(() => {})
+        .finally(() => { inFlight = false; });
+    };
     refresh();
     const timer = setInterval(refresh, 3000);
-    return () => { cancelled = true; clearInterval(timer); };
+    const onVisibility = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [canExport, currentRun.id]);
 
   useEffect(() => {
@@ -508,13 +521,25 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
     }
     if (viewMode !== "samples") return;
     const controller = new AbortController();
-    loadSamples(controller.signal);
+    let inFlight = false;
+    const pollSamples = () => {
+      if (inFlight) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      inFlight = true;
+      Promise.resolve(loadSamples(controller.signal)).finally(() => { inFlight = false; });
+    };
+    pollSamples();
     const interval = currentRun.status === "running"
-      ? setInterval(() => loadSamples(controller.signal), 5000)
+      ? setInterval(pollSamples, 5000)
       : null;
+    const onVisibility = () => {
+      if (currentRun.status === "running" && document.visibilityState === "visible") pollSamples();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       controller.abort();
       if (interval) clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [currentRun.id, currentRun.status, hasSampleImages, viewMode, loadSamples]);
 
@@ -694,13 +719,25 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
   useEffect(() => {
     if (viewMode !== "debug") return;
     const controller = new AbortController();
-    loadDebugLatents(controller.signal);
+    let inFlight = false;
+    const pollDebug = () => {
+      if (inFlight) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      inFlight = true;
+      Promise.resolve(loadDebugLatents(controller.signal)).finally(() => { inFlight = false; });
+    };
+    pollDebug();
     const interval = currentRun.status === "running"
-      ? setInterval(() => loadDebugLatents(controller.signal), 5000)
+      ? setInterval(pollDebug, 5000)
       : null;
+    const onVisibility = () => {
+      if (currentRun.status === "running" && document.visibilityState === "visible") pollDebug();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       controller.abort();
       if (interval) clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [currentRun.id, currentRun.status, viewMode, loadDebugLatents]);
 

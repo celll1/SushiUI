@@ -68,8 +68,9 @@ export default function ConceptExposurePanel({ runId, active }: Props) {
     let cancelled = false;
     let pending = false;
     const controller = new AbortController();
-    const fetchOnce = async () => {
+    const fetchOnce = async (allowHidden = false) => {
       if (pending || cancelled) return;
+      if (!allowHidden && typeof document !== "undefined" && document.visibilityState === "hidden") return;
       pending = true;
       try {
         const response = await getTrainingConceptExposure(runId, order, query, controller.signal);
@@ -78,10 +79,17 @@ export default function ConceptExposurePanel({ runId, active }: Props) {
         // Keep the last published snapshot during a transient read failure.
       } finally { pending = false; }
     };
-    fetchOnce();
+    void fetchOnce(true);
     if (!active) return () => { cancelled = true; controller.abort(); };
-    const timer = setInterval(fetchOnce, 5000);
-    return () => { cancelled = true; controller.abort(); clearInterval(timer); };
+    const timer = setInterval(() => { void fetchOnce(false); }, 5000);
+    const onVisibility = () => { if (document.visibilityState === "visible") void fetchOnce(false); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [runId, order, active, query]);
 
   if (!data?.enabled) return null;

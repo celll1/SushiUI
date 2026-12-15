@@ -5,6 +5,20 @@ echo   Stable Diffusion WebUI Launcher
 echo ==========================================
 echo.
 
+:: Parse optional launcher flags:
+::   (default)   Production frontend (auto-rebuild when frontend files change)
+::   --dev       Development frontend (npm run dev with hot reload)
+::   --rebuild   Force production frontend rebuild before starting
+set "FRONTEND_MODE=prod"
+set "FORCE_REBUILD=0"
+:parse_args
+if "%~1"=="" goto done_args
+if /I "%~1"=="--dev" set "FRONTEND_MODE=dev"
+if /I "%~1"=="--rebuild" set "FORCE_REBUILD=1"
+shift
+goto parse_args
+:done_args
+
 :: Check if venv exists
 if exist "venv\Scripts\activate.bat" (
     echo [INFO] Virtual environment already exists
@@ -132,23 +146,51 @@ echo ==========================================
 echo   Starting Servers
 echo ==========================================
 echo.
-echo [INFO] Backend: http://localhost:8000
-echo [INFO] Frontend: http://localhost:3000
+echo [INFO] Backend:  http://localhost:8000
+echo [INFO] Frontend: http://localhost:3000 (mode: !FRONTEND_MODE!)
 echo.
-echo [NOTE] Press Ctrl+C to stop servers
+echo [NOTE] Press Ctrl+C in server windows to stop servers
+echo [NOTE] Use "start.bat --dev" for hot-reload dev mode, or "start.bat --rebuild" to force rebuild
 echo.
 
-:: Start backend in background
+:: Start backend in background (runs in parallel while any frontend build happens)
 echo [INFO] Starting backend server...
 start "SD WebUI Backend" cmd /k "cd /d %~dp0 && venv\Scripts\activate.bat && cd backend && python main.py"
 
-:: Wait a bit for backend to start
+:: Wait briefly so backend writes .port_info before frontend build/start
 timeout /t 3 /nobreak > nul
 
 :: Start frontend
-echo [INFO] Starting frontend server...
 cd frontend
-start "SD WebUI Frontend" cmd /k "npm run dev"
+if /I "!FRONTEND_MODE!"=="dev" (
+    echo [INFO] Starting frontend server in development mode...
+    start "SD WebUI Frontend (dev)" cmd /k "npm run dev"
+) else (
+    set "NEED_BUILD=0"
+    if !FORCE_REBUILD!==1 (
+        echo [INFO] Forced frontend rebuild requested ^(--rebuild^)
+        set "NEED_BUILD=1"
+    ) else (
+        call node scripts\build-fingerprint.cjs check
+        if errorlevel 1 set "NEED_BUILD=1"
+    )
+
+    if !NEED_BUILD!==1 (
+        echo [INFO] Building production frontend...
+        call npm run build
+        if errorlevel 1 (
+            echo [ERROR] Frontend production build failed
+            cd ..
+            pause
+            exit /b 1
+        )
+        call node scripts\build-fingerprint.cjs write
+        echo [SUCCESS] Production frontend built
+    )
+
+    echo [INFO] Starting frontend server in production mode...
+    start "SD WebUI Frontend (prod)" cmd /k "npm run start"
+)
 cd ..
 
 echo.

@@ -85,6 +85,8 @@ webui_cl/
 | `backend/api/style_training_routes.py` | `/style-training/*`: style encoder run catalogue, per-run detail store, thread lifecycle (included by `routes.py`). Lifecycle pieces shared with the tagger routes live in `backend/api/training_run_helpers.py`. |
 | `backend/api/style_inference_routes.py` | `/style/embed` and `/style/similarity`: validates image requests and uses a distributable style encoder artifact through `backend/core/style_encoder/style_inference.py`. |
 | `backend/api/websocket.py` | Progress-streaming WebSocket implementation (protocol documented in `backend/api/WS_PROTOCOL.md`). |
+| `backend/api/media_analysis_routes.py` | `/images/{id}/audio/peaks`, `/audio/analysis`, `/audio/spectrogram.png` (included by `routes.py`): resolves the gallery file, decodes video audio through ffmpeg on demand (`utils/video_utils.FfmpegAudioSource`), keeps a byte-bounded per-file cache under `cache/media_analysis/` plus an in-memory spectrogram LRU, single-flights concurrent builds; `DELETE /images/{id}` drops an unshared entry. |
+| `backend/utils/audio_analysis.py` | Streaming audio measurement shared by any caller: BS.1770-4 loudness / true peak, EBU Tech 3342 LRA, clipping, correlation, tempo estimate, min/max peaks, spectrogram PNG. |
 | `backend/utils/image_utils.py` | Saves generated images with embedded PNG metadata (generation parameters). |
 | `backend/database/models.py` | SQLAlchemy models: `UserSettings`, `GeneratedImage`, `Dataset`/`DatasetItem`/`DatasetCaption`, `TrainingRun`/`TrainingMetrics`/`TrainingCheckpoint`, `TaggerTrainingRun`, etc. |
 

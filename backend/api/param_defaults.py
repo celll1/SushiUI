@@ -2657,6 +2657,24 @@ DATASET_BATCH_DEFAULTS = {
 
 METRICS_QUERY_DEFAULTS = {"max_points": 1000}
 
+# GET /images/{id}/audio/{peaks,analysis,spectrogram.png}; end/max_freq None = duration/Nyquist.
+MEDIA_ANALYSIS_DEFAULTS: Dict[str, Any] = {
+    "start": 0.0, "end": None, "buckets": 1024, "channels": "split",
+    "spectrogram_width": 1024, "spectrogram_height": 256, "spectrogram_scale": "log",
+    "spectrogram_min_freq": 20.0, "spectrogram_max_freq": None,
+}
+MEDIA_ANALYSIS_LIMITS = {"max_buckets": 8192, "max_spectrogram_width": 4096, "max_spectrogram_height": 1024}
+# Process-local cache tuning, not REST parameters. Disk holds per item only base peaks, analysis JSON
+# and the default-view spectrogram (0.62 MB measured for a 120 s stereo song); other views stay in memory.
+MEDIA_ANALYSIS_CACHE = {
+    "base_bin_frames": 256,
+    "max_total_bytes": 2 * 1024 ** 3,
+    "spectrogram_memory_bytes": 64 * 1024 ** 2,
+    # Abort an ffmpeg decode whose stdout is silent this long. Covers decoding up to a range
+    # start (decoded from the stream start: ~0.4 s for 10 min of AAC here).
+    "ffmpeg_stall_seconds": 30.0,
+}
+
 DATASET_DEFAULTS: Dict[str, Any] = {
     "caption_type": "tags",
     "persist_sidecar": False,

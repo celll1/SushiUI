@@ -29,6 +29,10 @@ These only read state and are safe for an agent to call without asking:
 - `GET /models/current`
 - `GET /images` (gallery listing, `skip`/`limit` pagination) and
   `GET /images/{image_id}`
+- `GET /images/{image_id}/audio/peaks`, `/audio/analysis`,
+  `/audio/spectrogram.png` (CPU only; the first view of an item writes a
+  small bounded cache under `cache/media_analysis/`);
+  their query defaults and limits are `GET /schema/media-analysis-defaults`
 - `GET /schema/generation-defaults`, `/schema/training-defaults`,
   `/schema/tagger-training-defaults`, `/schema/style-training-defaults`,
   `/schema/vae-training-defaults`

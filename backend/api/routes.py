@@ -191,6 +191,7 @@ from api.training_run_helpers import (
 )
 
 from api.iris_downstream_routes import router as iris_downstream_router
+from api.media_analysis_routes import forget_media_cache, media_cache_digest, router as media_analysis_router
 
 router = APIRouter()
 router.include_router(iris_downstream_router)
@@ -201,6 +202,7 @@ router.include_router(captioner_router)
 router.include_router(captioner_training_router)
 router.include_router(captioner_batch_router)
 router.include_router(style_inference_router)
+router.include_router(media_analysis_router)
 
 minimax_h3_prompt_assistant = MiniMaxH3PromptAssistant(
     PROMPT_ASSIST_DEFAULTS["cache_max_entries"]
@@ -9793,10 +9795,12 @@ async def delete_image(
     image = db.query(GeneratedImage).filter(GeneratedImage.id == image_id).first()
     if not image:
         raise HTTPException(status_code=404, detail="Image not found")
+    analysis_digest = media_cache_digest(image)
 
     if not delete_files:
         db.delete(image)
         db.commit()
+        forget_media_cache(db, analysis_digest)
         return {"success": True, "delete_files": False, "deleted_files": []}
 
     file_paths = _generated_image_file_paths(image)
@@ -9823,6 +9827,7 @@ async def delete_image(
 
     db.delete(image)
     db.commit()
+    forget_media_cache(db, analysis_digest)
 
     return {"success": True, "delete_files": True, "deleted_files": deleted}
 

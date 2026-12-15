@@ -21,10 +21,13 @@ per-frame temp PNGs).
 
 import os
 import io
+import collections
 import json
+import queue
 import shutil
 import glob
 import tempfile
+import threading
 import time
 import wave
 import subprocess
@@ -514,6 +517,153 @@ def load_video_frames(
             pass
 
 
+def _has_audio_stream(ffprobe: str, path: str) -> bool:
+    probe_cmd = [
+        ffprobe, "-v", "error", "-select_streams", "a:0",
+        "-show_entries", "stream=index", "-of", "csv=p=0", path,
+    ]
+    probe = subprocess.run(probe_cmd, capture_output=True, text=True, timeout=30)
+    return probe.returncode == 0 and bool(probe.stdout.strip())
+
+
+def probe_audio_stream(path: str) -> Optional[Tuple[int, int]]:
+    """(sample_rate, channels) of the first audio stream, or None when there is none."""
+    from utils.dataset_scanner import _find_ffprobe
+
+    ffprobe = _find_ffprobe()
+    if not ffprobe:
+        raise RuntimeError("ffprobe executable not found")
+    cmd = [ffprobe, "-v", "error", "-select_streams", "a:0",
+           "-show_entries", "stream=sample_rate,channels", "-of", "json", path]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffprobe failed: {proc.stderr[-500:]}")
+    try:
+        streams = json.loads(proc.stdout or "{}").get("streams") or []
+        if not streams:
+            return None
+        return int(streams[0]["sample_rate"]), int(streams[0]["channels"])
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise RuntimeError(f"ffprobe reported no usable sample_rate/channels: {exc!r}") from exc
+
+
+class FfmpegAudioSource:
+    """First audio stream decoded by ffmpeg to float32 on a pipe; no temp file.
+
+    Ranges are counted in decoded samples (`asetpts=N/SR/TB,atrim`), so a range
+    matches the same samples of a full decode exactly; ffmpeg decodes from the
+    start of the stream to reach it. `-ss` seeking was not used because container
+    timestamps (1 ms in MKV) left it up to 23 samples off.
+
+    stderr is drained continuously, and a read that sees no stdout bytes for
+    `stall_seconds` kills ffmpeg and raises: on Windows a damaged stream fills
+    the 4 KB stderr pipe with per-packet errors and stalls stdout forever.
+    """
+
+    random_access = False
+    _CHUNK = 1 << 20
+    _STDERR_TAIL = 64
+
+    def __init__(self, path: str, sample_rate: int, channels: int, frames: Optional[int] = None, *,
+                 stall_seconds: float):
+        self.path = path
+        self.sample_rate, self.channels = int(sample_rate), int(channels)
+        self.frames = frames
+        self.stall_seconds = float(stall_seconds)
+
+    def _command(self, start: int, frames: Optional[int]) -> list:
+        cmd = [_locate_ffmpeg(), "-v", "error", "-nostdin", "-i", self.path, "-map", "0:a:0", "-vn"]
+        if start or frames is not None:
+            trim = f"start_sample={int(start)}"
+            if frames is not None:
+                trim += f":end_sample={int(start) + int(frames)}"
+            cmd += ["-af", f"asetpts=N/SR/TB,atrim={trim}"]
+        return cmd + ["-ac", str(self.channels), "-ar", str(self.sample_rate),
+                      "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"]
+
+    @staticmethod
+    def _pump(pipe, sink, stop: threading.Event, size: int) -> None:
+        try:
+            while not stop.is_set():
+                data = pipe.read1(size)
+                sink(data)
+                if not data:
+                    return
+        except (OSError, ValueError):
+            sink(b"")
+
+    def blocks(self, start: int = 0, frames: Optional[int] = None, block_frames: int = 1 << 17):
+        frame_bytes = 4 * self.channels
+        proc = subprocess.Popen(self._command(start, frames), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        stop = threading.Event()
+        chunks: "queue.Queue[bytes]" = queue.Queue(maxsize=4)
+        stderr_tail = collections.deque(maxlen=self._STDERR_TAIL)
+
+        def put(data: bytes) -> None:
+            while not stop.is_set():
+                try:
+                    chunks.put(data, timeout=0.1)
+                    return
+                except queue.Full:
+                    continue
+
+        readers = [
+            threading.Thread(target=self._pump, args=(proc.stdout, put, stop, self._CHUNK), daemon=True),
+            threading.Thread(target=self._pump, args=(proc.stderr, stderr_tail.append, stop, 4096), daemon=True),
+        ]
+        for reader in readers:
+            reader.start()
+
+        def stderr_text() -> str:
+            return b"".join(stderr_tail).decode("utf-8", errors="replace")[-500:]
+
+        remaining = frames
+        pending = bytearray()
+        eof = False
+        try:
+            while not eof and (remaining is None or remaining > 0):
+                want = block_frames if remaining is None else min(block_frames, remaining)
+                while len(pending) < want * frame_bytes:
+                    try:
+                        data = chunks.get(timeout=self.stall_seconds)
+                    except queue.Empty:
+                        raise RuntimeError(
+                            f"ffmpeg produced no audio for {self.stall_seconds:g} s: {stderr_text()}") from None
+                    if not data:
+                        eof = True
+                        break
+                    pending += data
+                count = min(want, len(pending) // frame_bytes)
+                if count:
+                    if remaining is not None:
+                        remaining -= count
+                    block = np.frombuffer(pending, np.float32, count * self.channels).copy()
+                    del pending[:count * frame_bytes]
+                    yield block.reshape(count, self.channels)
+            if eof:
+                try:
+                    returncode = proc.wait(timeout=self.stall_seconds)
+                except subprocess.TimeoutExpired:
+                    raise RuntimeError(f"ffmpeg did not exit after its output ended: {stderr_text()}") from None
+                if returncode != 0:
+                    raise RuntimeError(f"ffmpeg audio decode failed: {stderr_text()}")
+        finally:
+            stop.set()
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            for reader in readers:
+                reader.join(timeout=5)
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe is not None and not pipe.closed:
+                    pipe.close()
+
+    def read(self, start: int, frames: int) -> np.ndarray:
+        parts = list(self.blocks(start, frames, max(1, frames)))
+        return np.concatenate(parts) if parts else np.zeros((0, self.channels), np.float32)
+
+
 def extract_audio_stream(video_bytes: bytes, timeout: float = 60.0) -> Optional[bytes]:
     """Extract a video clip's original audio track as PCM16 WAV bytes.
 
@@ -541,16 +691,12 @@ def extract_audio_stream(video_bytes: bytes, timeout: float = 60.0) -> Optional[
         with os.fdopen(tmp_fd, "wb") as f:
             f.write(video_bytes)
 
-        probe_cmd = [
-            ffprobe, "-v", "error", "-select_streams", "a:0",
-            "-show_entries", "stream=index", "-of", "csv=p=0", tmp_path,
-        ]
         try:
-            probe = subprocess.run(probe_cmd, capture_output=True, text=True, timeout=30)
+            has_audio = _has_audio_stream(ffprobe, tmp_path)
         except subprocess.TimeoutExpired:
             print("[VideoLoad] audio stream probe timed out; assuming no audio")
             return None
-        if probe.returncode != 0 or not probe.stdout.strip():
+        if not has_audio:
             print("[VideoLoad] uploaded clip has no audio stream")
             return None
 

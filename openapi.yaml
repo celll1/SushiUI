@@ -1032,6 +1032,43 @@ paths:
                 $ref: '#/components/schemas/LrTriggerDefaults'
               example:
                 max_fires: 1
+  /schema/media-analysis-defaults:
+    get:
+      summary: Get query defaults and limits of the gallery audio analysis endpoints
+      description: |
+        Single source of truth for the query defaults of `GET /images/{image_id}/audio/peaks` and
+        `GET /images/{image_id}/audio/spectrogram.png` (`backend/api/param_defaults.py`
+        `MEDIA_ANALYSIS_DEFAULTS`) and their upper bounds (`MEDIA_ANALYSIS_LIMITS`). The frontend fetches
+        this at startup so it does not duplicate them.
+
+        `end: null` means the item's duration; `spectrogram_max_freq: null` means the item's Nyquist
+        frequency. The `spectrogram_*` keys are the `width`, `height`, `scale`, `min_freq` and `max_freq`
+        query parameters of the spectrogram endpoint.
+      operationId: getMediaAnalysisDefaults
+      tags:
+      - Schema
+      responses:
+        '200':
+          description: Defaults and limits
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaAnalysisDefaults'
+              example:
+                defaults:
+                  start: 0.0
+                  end: null
+                  buckets: 1024
+                  channels: split
+                  spectrogram_width: 1024
+                  spectrogram_height: 256
+                  spectrogram_scale: log
+                  spectrogram_min_freq: 20.0
+                  spectrogram_max_freq: null
+                limits:
+                  max_buckets: 8192
+                  max_spectrogram_width: 4096
+                  max_spectrogram_height: 1024
   /schema/timestep-defaults-by-arch:
     get:
       summary: Per-architecture default timestep_sampling configs
@@ -4013,6 +4050,13 @@ paths:
 
         disk and become invisible to the gallery.
 
+
+        In both modes the row''s audio analysis cache (`cache/media_analysis/<image_hash>/`)
+
+        is removed when no remaining row has the same `image_hash`; this is
+
+        best effort and never fails the delete.
+
         '
       operationId: deleteImage
       parameters:
@@ -4247,6 +4291,325 @@ paths:
                 format: binary
         '404':
           description: Image row not found, source file missing on disk, or the row is a video/audio generation (no preview)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /images/{image_id}/audio/peaks:
+    get:
+      tags:
+      - images
+      summary: Waveform min/max peaks of a gallery audio or video item
+      description: |
+        Min/max sample values per bucket over `[start, end)` seconds of the item's audio. Audio rows read
+        the gallery file; video rows read their first audio stream. The client never sends a path: the
+        file is resolved from the gallery record under the outputs directory.
+
+        Cache policy: per file content (`cache/media_analysis/<sha256>/`, keyed by the row's `image_hash`
+        when present) the disk holds only the base peaks, the analysis JSON and the default-view
+        spectrogram, under a total byte budget with least-recently-used item eviction. Video rows and audio
+        libsndfile cannot decode are decoded by ffmpeg on demand; no decoded audio is stored. Sample positions
+        count decoded samples from the stream start, so ranges are sample-exact for both decoders (ffmpeg
+        decodes from the stream start to reach a range).
+
+        A base level of min/max per 256 samples per channel is cached. A request with at least 256 samples per bucket is
+        reduced from it, with bucket edges snapped to the nearest 256-sample bin edge (each bin lands in
+        exactly one bucket). A finer request reads only the requested segment and is exact;
+        when the span holds fewer samples than `buckets`, an empty bucket holds the sample at its start.
+
+        `peaks` has one lane per source channel for `channels=split` and a single lane (min of mins,
+        max of maxes) for `channels=merged`; `channels` in the response is always the source channel count.
+      operationId: getAudioPeaks
+      parameters:
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1234
+      - name: start
+        in: query
+        description: Range start in seconds. Must be below `end`.
+        schema:
+          type: number
+          minimum: 0
+          default: 0.0
+          example: 12.5
+      - name: end
+        in: query
+        description: Range end in seconds; omitted means the item's duration. Must not exceed the duration.
+        schema:
+          type: number
+          minimum: 0
+          nullable: true
+          default: null
+          example: 20.0
+      - name: buckets
+        in: query
+        description: Number of columns returned per lane.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 8192
+          default: 1024
+          example: 1024
+      - name: channels
+        in: query
+        description: '`split` returns one lane per channel; `merged` returns one combined lane.'
+        schema:
+          type: string
+          enum:
+          - split
+          - merged
+          default: split
+          example: split
+      responses:
+        '200':
+          description: Peaks for the requested range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AudioPeaksResponse'
+        '400':
+          description: The item is not audio or video, the video has no audio stream ("Video has no audio
+            stream"), an audio file has none ffmpeg can decode ("Audio file has no decodable audio stream"),
+            or the range is invalid (`start >= end`, `end` beyond the duration, or shorter than one sample)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: Invalid range
+                detail: end 300.0 exceeds the duration 182.400000 s
+                code: null
+                status_code: 400
+                timestamp: '2026-12-15T12:00:00.000Z'
+                path: /api/v1/images/1234/audio/peaks
+        '404':
+          description: Unknown gallery id, or the media file is missing on disk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: A query value is out of its declared range (`buckets`, negative `start`/`end`, unknown `channels`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The audio could not be decoded or ffmpeg extraction failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /images/{image_id}/audio/analysis:
+    get:
+      tags:
+      - images
+      summary: Loudness, peak and tempo analysis of a gallery audio or video item
+      description: |
+        Whole-file measurements computed in one streaming pass and cached per file content (see the cache
+        policy of `GET /images/{image_id}/audio/peaks`).
+
+        - Loudness per ITU-R BS.1770-4: K-weighting derived for the file's sample rate, 400 ms momentary
+          and 3 s short-term windows on a 100 ms hop, integrated loudness with the -70 LUFS absolute and
+          -10 LU relative gates. Surround weights 1.41, LFE excluded (WAVE 5.1 order).
+        - Loudness range per EBU Tech 3342: short-term values, -70 LUFS absolute and -20 LU relative gate,
+          95th minus 10th percentile.
+        - True peak: 4x polyphase oversampling (all channels). Sample peak per channel.
+        - `rms_dbfs`: RMS over all samples of all channels (a full-scale sine reads -3.01 dBFS).
+        - `clipped_samples`: samples, summed over channels, inside runs of at least 3 consecutive samples
+          with |x| >= 0.999.
+        - `dc_offset`: mean sample value per channel, in full-scale units.
+        - `stereo_correlation`: sum(L*R) / sqrt(sum(L^2) * sum(R^2)) over the first two channels; null for
+          mono or when a channel is silent.
+        - `short_term_loudness.values[i]` is the loudness of the `window_seconds` window centred on
+          `i * hop_seconds`, truncated at the file edges; null where the window is silent. The hop is a
+          multiple of 0.1 s chosen so there are at most 20000 values.
+        - `tempo_estimate`: autocorrelation of a spectral-flux onset envelope over 60-200 BPM with a
+          one-octave prior centred on 120 BPM; null when the onset envelope is too weak or the confidence
+          (normalised autocorrelation at the chosen lag) is below 0.15. This is an estimate; declared
+          bpm/key values live in the item's generation parameters.
+
+        Levels that are minus infinity (silence) are returned as null.
+      operationId: getAudioAnalysis
+      parameters:
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1234
+      responses:
+        '200':
+          description: Analysis result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AudioAnalysisResponse'
+        '400':
+          description: The item is not audio or video, the video has no audio stream ("Video has no audio
+            stream"), or an audio file has none ffmpeg can decode ("Audio file has no decodable audio stream")
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: Video has no audio stream
+                detail: 'image_id: 1234'
+                code: null
+                status_code: 400
+                timestamp: '2026-12-15T12:00:00.000Z'
+                path: /api/v1/images/1234/audio/analysis
+        '404':
+          description: Unknown gallery id, or the media file is missing on disk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: '`image_id` is not an integer'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The audio could not be decoded or ffmpeg extraction failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /images/{image_id}/audio/spectrogram.png:
+    get:
+      tags:
+      - images
+      summary: Spectrogram PNG of a gallery audio or video item
+      description: |
+        STFT magnitude of `[start, end)` as a `width` x `height` PNG. Columns are time from left to right;
+        rows are frequency with `min_freq` at the bottom and `max_freq` at the top, spaced logarithmically
+        (`scale=log`) or linearly. The client draws the frequency axis from the query it sent.
+
+        - Hann window; the window length is about twice the column span, clamped to roughly 20-170 ms
+          (a power of two in samples). A column spanning more than half a window power-averages up to 8
+          evenly spaced frames.
+        - Channel power spectra are averaged, so out-of-phase content does not cancel.
+        - Levels are dB relative to a full-scale sine (0 dB), clipped to -100..0 dB and coloured with a fixed
+          magma colour map (black = -100 dB, pale yellow = 0 dB).
+        - Rows spanning two or more FFT bins average them; narrower rows interpolate between bins.
+
+        Only the full-span view with the `GET /schema/media-analysis-defaults` width, height, scale and
+        frequency range is stored on disk. Other views are kept in an in-memory cache bounded by bytes and
+        are re-rendered after a backend restart.
+      operationId: getAudioSpectrogram
+      parameters:
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1234
+      - name: start
+        in: query
+        description: Range start in seconds. Must be below `end`.
+        schema:
+          type: number
+          minimum: 0
+          default: 0.0
+          example: 0.0
+      - name: end
+        in: query
+        description: Range end in seconds; omitted means the item's duration. Must not exceed the duration.
+        schema:
+          type: number
+          minimum: 0
+          nullable: true
+          default: null
+          example: 30.0
+      - name: width
+        in: query
+        description: Image width in pixels (time columns).
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          default: 1024
+          example: 1024
+      - name: height
+        in: query
+        description: Image height in pixels (frequency rows).
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1024
+          default: 256
+          example: 256
+      - name: scale
+        in: query
+        description: Frequency axis mapping. `log` requires `min_freq > 0`.
+        schema:
+          type: string
+          enum:
+          - log
+          - linear
+          default: log
+          example: log
+      - name: min_freq
+        in: query
+        description: Frequency at the bottom edge in Hz. Must be below `max_freq`.
+        schema:
+          type: number
+          minimum: 0
+          default: 20.0
+          example: 20.0
+      - name: max_freq
+        in: query
+        description: Frequency at the top edge in Hz; omitted means the Nyquist frequency. Must not exceed it.
+        schema:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          nullable: true
+          default: null
+          example: 16000.0
+      responses:
+        '200':
+          description: Spectrogram image
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: The item is not audio or video, the video has no audio stream ("Video has no audio
+            stream"), an audio file has none ffmpeg can decode ("Audio file has no decodable audio stream"),
+            the time range is invalid, `max_freq` exceeds Nyquist, `min_freq >= max_freq`, or `scale=log`
+            with `min_freq` 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: Invalid frequency range
+                detail: max_freq 30000.0 exceeds Nyquist 24000.0
+                code: null
+                status_code: 400
+                timestamp: '2026-12-15T12:00:00.000Z'
+                path: /api/v1/images/1234/audio/spectrogram.png
+        '404':
+          description: Unknown gallery id, or the media file is missing on disk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: A query value is out of its declared range (`width`, `height`, `scale`, negative values)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The audio could not be decoded or ffmpeg extraction failed
           content:
             application/json:
               schema:
@@ -32711,6 +33074,270 @@ components:
                     bucket: {type: array, items: {type: integer}, example: [2048, 2048]}
                     scale: {type: number, example: 1.333}
                     probability: {type: number, example: 0.3}
+    MediaAnalysisDefaults:
+      type: object
+      required:
+      - defaults
+      - limits
+      properties:
+        defaults:
+          type: object
+          required:
+          - start
+          - end
+          - buckets
+          - channels
+          - spectrogram_width
+          - spectrogram_height
+          - spectrogram_scale
+          - spectrogram_min_freq
+          - spectrogram_max_freq
+          properties:
+            start:
+              type: number
+              example: 0.0
+            end:
+              type: number
+              nullable: true
+              description: null = the item's duration
+              example: null
+            buckets:
+              type: integer
+              example: 1024
+            channels:
+              type: string
+              enum:
+              - split
+              - merged
+              example: split
+            spectrogram_width:
+              type: integer
+              example: 1024
+            spectrogram_height:
+              type: integer
+              example: 256
+            spectrogram_scale:
+              type: string
+              enum:
+              - log
+              - linear
+              example: log
+            spectrogram_min_freq:
+              type: number
+              example: 20.0
+            spectrogram_max_freq:
+              type: number
+              nullable: true
+              description: null = the item's Nyquist frequency
+              example: null
+        limits:
+          type: object
+          required:
+          - max_buckets
+          - max_spectrogram_width
+          - max_spectrogram_height
+          properties:
+            max_buckets:
+              type: integer
+              example: 8192
+            max_spectrogram_width:
+              type: integer
+              example: 4096
+            max_spectrogram_height:
+              type: integer
+              example: 1024
+    AudioPeaksResponse:
+      type: object
+      required:
+      - sample_rate
+      - channels
+      - duration
+      - start
+      - end
+      - buckets
+      - peaks
+      properties:
+        sample_rate:
+          type: integer
+          description: Sample rate of the analysed audio in Hz
+          example: 48000
+        channels:
+          type: integer
+          description: Channel count of the source audio (not the number of lanes in `peaks`)
+          example: 2
+        duration:
+          type: number
+          description: Duration of the audio in seconds
+          example: 182.4
+        start:
+          type: number
+          description: Range start actually used, in seconds (rounded to a sample)
+          example: 12.5
+        end:
+          type: number
+          description: Range end actually used, in seconds (rounded to a sample)
+          example: 20.0
+        buckets:
+          type: integer
+          description: Columns per lane
+          example: 4
+        peaks:
+          type: array
+          description: '`[lane][bucket] = [min, max]` in full-scale units, 4 decimals. One lane per channel for
+            `channels=split`, one lane for `channels=merged`.'
+          items:
+            type: array
+            items:
+              type: array
+              minItems: 2
+              maxItems: 2
+              items:
+                type: number
+          example:
+          - - [-0.4123, 0.3981]
+            - [-0.5502, 0.6017]
+            - [-0.2811, 0.3105]
+            - [-0.0012, 0.0009]
+          - - [-0.3999, 0.4102]
+            - [-0.5714, 0.5893]
+            - [-0.2952, 0.2876]
+            - [-0.0011, 0.0010]
+    AudioShortTermLoudness:
+      type: object
+      required:
+      - hop_seconds
+      - window_seconds
+      - values
+      properties:
+        hop_seconds:
+          type: number
+          description: Spacing of `values` in seconds (0.1, or a multiple of it for long files)
+          example: 0.1
+        window_seconds:
+          type: number
+          description: Short-term window length in seconds
+          example: 3.0
+        values:
+          type: array
+          description: LUFS of the window centred on `i * hop_seconds`, truncated at the file edges; null when silent
+          items:
+            type: number
+            nullable: true
+          example: [-18.42, -17.95, -17.6, null]
+    AudioTempoEstimate:
+      type: object
+      nullable: true
+      required:
+      - bpm
+      - confidence
+      - method
+      properties:
+        bpm:
+          type: number
+          description: Estimated tempo, 60-200 BPM
+          example: 120.0
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Normalised onset-envelope autocorrelation at the chosen lag
+          example: 0.62
+        method:
+          type: string
+          description: Estimator name
+          example: spectral_flux_autocorrelation
+    AudioAnalysisResponse:
+      type: object
+      required:
+      - duration
+      - sample_rate
+      - channels
+      - standard
+      - integrated_lufs
+      - loudness_range_lu
+      - momentary_max_lufs
+      - short_term_max_lufs
+      - sample_peak_dbfs
+      - true_peak_dbtp
+      - rms_dbfs
+      - clipped_samples
+      - dc_offset
+      - stereo_correlation
+      - short_term_loudness
+      - tempo_estimate
+      properties:
+        duration:
+          type: number
+          description: Duration in seconds
+          example: 182.4
+        sample_rate:
+          type: integer
+          example: 48000
+        channels:
+          type: integer
+          example: 2
+        standard:
+          type: string
+          description: Loudness standard the measurements follow
+          example: ITU-R BS.1770-4
+        integrated_lufs:
+          type: number
+          nullable: true
+          description: Gated integrated loudness; null when no 400 ms block passes the -70 LUFS gate
+          example: -14.21
+        loudness_range_lu:
+          type: number
+          nullable: true
+          description: EBU Tech 3342 loudness range; null when no 3 s block passes the gates
+          example: 6.4
+        momentary_max_lufs:
+          type: number
+          nullable: true
+          description: Maximum 400 ms loudness
+          example: -9.87
+        short_term_max_lufs:
+          type: number
+          nullable: true
+          description: Maximum 3 s loudness; null for items shorter than 3 s
+          example: -11.03
+        sample_peak_dbfs:
+          type: array
+          description: Sample peak per channel; null for a silent channel
+          items:
+            type: number
+            nullable: true
+          example: [-0.42, -0.38]
+        true_peak_dbtp:
+          type: number
+          nullable: true
+          description: 4x oversampled true peak over all channels
+          example: 0.31
+        rms_dbfs:
+          type: number
+          nullable: true
+          description: RMS over all samples of all channels
+          example: -16.8
+        clipped_samples:
+          type: integer
+          description: Samples in runs of at least 3 consecutive samples with |x| >= 0.999, summed over channels
+          example: 0
+        dc_offset:
+          type: array
+          description: Mean sample value per channel (full-scale units)
+          items:
+            type: number
+          example: [0.000012, -0.000034]
+        stereo_correlation:
+          type: number
+          nullable: true
+          minimum: -1
+          maximum: 1
+          description: Correlation of the first two channels; null for mono or a silent channel
+          example: 0.83
+        short_term_loudness:
+          $ref: '#/components/schemas/AudioShortTermLoudness'
+        tempo_estimate:
+          $ref: '#/components/schemas/AudioTempoEstimate'
     ErrorResponse:
       type: object
       required:

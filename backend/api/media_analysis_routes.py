@@ -1,0 +1,524 @@
+"""Gallery audio analysis: waveform peaks, loudness/tempo analysis and spectrogram PNGs.
+
+Keyed by gallery id; the client never sends a path. Contract and cache policy:
+docs/plans/MEDIA_PLAYER_DESIGN_2026-12.md §2. On disk, per file SHA-256
+(settings.cache_dir/media_analysis/<digest>/), only the base peaks, the analysis
+JSON and the default-view spectrogram are kept, under a total byte budget with
+directory LRU eviction. Other spectrogram views live in a bounded in-memory LRU.
+Video and libsndfile-undecodable audio are decoded by ffmpeg on demand.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+from collections import OrderedDict
+from contextlib import asynccontextmanager, contextmanager
+from typing import Any, Callable, Dict, Literal, Optional, Tuple
+
+import numpy as np
+import soundfile as sf
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
+from sqlalchemy.orm import Session
+
+from api.error_handlers import APIError, NotFoundError, ValidationError
+from api.param_defaults import MEDIA_ANALYSIS_CACHE, MEDIA_ANALYSIS_DEFAULTS, MEDIA_ANALYSIS_LIMITS
+from config.settings import settings
+from database import get_gallery_db
+from database.models import GeneratedImage
+from utils import audio_analysis
+from utils.image_utils import calculate_file_hash
+
+router = APIRouter()
+
+D = MEDIA_ANALYSIS_DEFAULTS
+L = MEDIA_ANALYSIS_LIMITS
+_CACHE_VERSION = "v1"
+_AUDIO_EXTS = {".wav", ".flac", ".mp3", ".ogg", ".oga", ".opus", ".aif", ".aiff"}
+_VIDEO_EXTS = {".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi"}
+_DIGEST = re.compile(r"^[0-9a-f]{64}$")
+_MEMO_ENTRIES = 4096
+
+_flights: Dict[str, list] = {}
+_pins: Dict[str, int] = {}
+_hash_memo: "OrderedDict[Tuple[str, int, int], str]" = OrderedDict()
+_hash_memo_lock = threading.Lock()  # written from worker threads and read on the event loop
+_probe_memo: "OrderedDict[str, Optional[Tuple[int, int]]]" = OrderedDict()
+_png_memory: "OrderedDict[tuple, bytes]" = OrderedDict()
+_png_memory_bytes = 0
+
+
+def _cache_root() -> str:
+    return os.path.join(settings.cache_dir, "media_analysis")
+
+
+def _memo_put(memo: OrderedDict, key, value) -> None:
+    memo[key] = value
+    memo.move_to_end(key)
+    while len(memo) > _MEMO_ENTRIES:
+        memo.popitem(last=False)
+
+
+@asynccontextmanager
+async def _single_flight(key: str):
+    """One holder per key; waiters re-check the artifact after acquiring."""
+    entry = _flights.get(key)
+    if entry is None:
+        entry = _flights[key] = [asyncio.Lock(), 0]
+    entry[1] += 1
+    try:
+        async with entry[0]:
+            yield
+    finally:
+        entry[1] -= 1
+        if entry[1] == 0 and _flights.get(key) is entry:
+            del _flights[key]
+
+
+@contextmanager
+def _pinned(digest: str):
+    """A pinned digest directory is never evicted (its request may be building or reading it)."""
+    _pins[digest] = _pins.get(digest, 0) + 1
+    try:
+        yield
+    finally:
+        _pins[digest] -= 1
+        if not _pins[digest]:
+            del _pins[digest]
+
+
+class _DiskIndex:
+    """Bytes per digest directory in LRU order. One scan per cache root; recency is kept in memory only."""
+
+    def __init__(self):
+        self.root: Optional[str] = None
+        self.sizes: "OrderedDict[str, int]" = OrderedDict()
+        self.total = 0
+
+    @staticmethod
+    def _dir_size(path: str) -> Tuple[int, float]:
+        size, newest = 0, 0.0
+        try:
+            with os.scandir(path) as it:
+                for entry in it:
+                    if entry.is_file():
+                        st = entry.stat()
+                        size += st.st_size
+                        newest = max(newest, st.st_mtime)
+        except FileNotFoundError:
+            pass
+        return size, newest
+
+    def load(self, root: str) -> None:
+        found = []
+        if os.path.isdir(root):
+            with os.scandir(root) as it:
+                for entry in it:
+                    if entry.is_dir() and _DIGEST.match(entry.name):
+                        size, newest = self._dir_size(entry.path)
+                        found.append((newest, entry.name, size))
+        self.sizes = OrderedDict((name, size) for _, name, size in sorted(found))
+        self.total = sum(self.sizes.values())
+        self.root = root
+
+    def touch(self, digest: str) -> None:
+        if digest in self.sizes:
+            self.sizes.move_to_end(digest)
+
+    def recount(self, digest: str) -> None:
+        size, _ = self._dir_size(os.path.join(self.root, digest))
+        self.total += size - self.sizes.get(digest, 0)
+        self.sizes[digest] = size
+        self.sizes.move_to_end(digest)
+
+    def forget(self, digest: str) -> None:
+        self.total -= self.sizes.pop(digest, 0)
+
+    def victims(self, limit: int) -> list:
+        chosen, total = [], self.total
+        for digest, size in self.sizes.items():
+            if total <= limit:
+                break
+            if digest not in _pins:
+                chosen.append(digest)
+                total -= size
+        return chosen
+
+
+_index = _DiskIndex()
+
+
+async def _ensure_index() -> None:
+    root = _cache_root()
+    if _index.root == root:
+        return
+    async with _single_flight("index"):
+        if _index.root != root:
+            await asyncio.to_thread(_index.load, root)
+    await _enforce_budget()
+
+
+def _drop_memory(digest: str) -> None:
+    global _png_memory_bytes
+    for key in [k for k in _png_memory if k[0] == digest]:
+        _png_memory_bytes -= len(_png_memory.pop(key))
+
+
+def _remove_digest(digest: str) -> None:
+    """Synchronous on the event loop: a request for this digest cannot interleave with the removal.
+
+    A partial rmtree (a file locked by an indexer) keeps the index at what is left on disk.
+    """
+    root = _index.root or _cache_root()
+    directory = os.path.join(root, digest)
+    shutil.rmtree(directory, ignore_errors=True)
+    if _index.root == root:
+        if os.path.isdir(directory):
+            _index.recount(digest)
+        else:
+            _index.forget(digest)
+    _drop_memory(digest)
+    _probe_memo.pop(digest, None)
+
+
+async def _enforce_budget() -> None:
+    for digest in _index.victims(int(MEDIA_ANALYSIS_CACHE["max_total_bytes"])):
+        if digest not in _pins:
+            _remove_digest(digest)
+
+
+async def _account(digest: str) -> None:
+    _index.recount(digest)
+    await _enforce_budget()
+
+
+def _write_atomic(path: str, data: bytes) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp-{os.getpid()}-{time.time_ns()}"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+def _valid_digest(value: Optional[str]) -> Optional[str]:
+    return value if isinstance(value, str) and _DIGEST.match(value) else None
+
+
+def _media_kind(image: GeneratedImage) -> str:
+    params = image.parameters or {}
+    ext = os.path.splitext(image.filename or "")[1].lower()
+    if params.get("is_audio") or (not params.get("is_video") and ext in _AUDIO_EXTS):
+        return "audio"
+    if params.get("is_video") or ext in _VIDEO_EXTS:
+        return "video"
+    raise ValidationError("Gallery item is not audio or video", detail=f"image_id: {image.id}")
+
+
+def _media_path(image: GeneratedImage) -> Optional[str]:
+    name = image.filename or ""
+    outputs = os.path.realpath(settings.outputs_dir)
+    path = os.path.realpath(os.path.join(outputs, name))
+    if not name or os.path.basename(name) != name or not path.startswith(outputs + os.sep):
+        return None
+    return path
+
+
+def _digest_sync(path: str) -> str:
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return ""
+    key = (path, st.st_size, st.st_mtime_ns)
+    with _hash_memo_lock:
+        digest = _hash_memo.get(key)
+        if digest is not None:
+            _hash_memo.move_to_end(key)
+            return digest
+    digest = calculate_file_hash(path)
+    if digest:
+        with _hash_memo_lock:
+            _memo_put(_hash_memo, key, digest)
+    return digest
+
+
+class _Item:
+    def __init__(self, image_id: int, path: str, kind: str, digest: str):
+        self.image_id, self.path, self.kind, self.digest = image_id, path, kind, digest
+        self.directory = os.path.join(_cache_root(), digest)
+
+    def file(self, name: str) -> str:
+        return os.path.join(self.directory, name)
+
+
+async def _resolve(image_id: int, db: Session) -> _Item:
+    image = db.query(GeneratedImage).filter(GeneratedImage.id == image_id).first()
+    if image is None:
+        raise NotFoundError("Image not found", detail=f"image_id: {image_id}")
+    kind = _media_kind(image)
+    path = _media_path(image)
+    if path is None or not os.path.isfile(path):
+        raise NotFoundError("Media file not found", detail=f"image_id: {image_id}")
+    # image_hash is the SHA-256 of the saved master; hashing a lossless mkv again costs a full read.
+    digest = _valid_digest(image.image_hash)
+    if digest is None:
+        async with _single_flight(f"hash:{path}"):
+            digest = await asyncio.to_thread(_digest_sync, path)
+    if not digest:
+        raise NotFoundError("Media file not found", detail=f"image_id: {image_id}")
+    await _ensure_index()
+    _index.touch(digest)
+    return _Item(image_id, path, kind, digest)
+
+
+def _soundfile_source(path: str):
+    try:
+        return audio_analysis.SoundFileSource(path)
+    except Exception:
+        return None
+
+
+async def _open_source(item: _Item):
+    """libsndfile when it can decode the file, else ffmpeg on demand (no decoded copy on disk)."""
+    if item.kind == "audio":
+        source = await asyncio.to_thread(_soundfile_source, item.path)
+        if source is not None:
+            return source
+    from utils.video_utils import FfmpegAudioSource, probe_audio_stream
+
+    if item.digest in _probe_memo:
+        probe = _probe_memo[item.digest]
+    else:
+        try:
+            probe = await asyncio.to_thread(probe_audio_stream, item.path)
+        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            raise APIError("Audio probe failed", 500, detail=str(exc))
+        _memo_put(_probe_memo, item.digest, probe)
+    if probe is None:
+        message = "Video has no audio stream" if item.kind == "video" else "Audio file has no decodable audio stream"
+        raise ValidationError(message, detail=f"image_id: {item.image_id}")
+    return FfmpegAudioSource(item.path, *probe, stall_seconds=MEDIA_ANALYSIS_CACHE["ffmpeg_stall_seconds"])
+
+
+def _decode_guard(fn: Callable[[], Any]) -> Any:
+    try:
+        return fn()
+    except (sf.LibsndfileError, RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        raise APIError("Audio decode failed", 500, detail=str(exc))
+
+
+async def _build_once(item: _Item, paths: Tuple[str, ...], build: Callable[[], None]) -> None:
+    """Complete only when every output exists, so a partially deleted entry is rebuilt."""
+    def complete() -> bool:
+        return all(os.path.isfile(p) for p in paths)
+
+    if complete():
+        return
+    async with _single_flight(paths[-1]):
+        if complete():
+            return
+        await asyncio.to_thread(_decode_guard, build)
+    await _account(item.digest)
+
+
+def _peaks_paths(item: _Item) -> Tuple[str, str]:
+    return item.file(f"peaks_base.{_CACHE_VERSION}.npy"), item.file(f"peaks_meta.{_CACHE_VERSION}.json")
+
+
+async def _ensure_base_peaks(item: _Item, source) -> Dict[str, Any]:
+    """Base min/max bins + {sample_rate, channels, frames}; the meta file marks completion."""
+    base_path, meta_path = _peaks_paths(item)
+    bin_frames = int(MEDIA_ANALYSIS_CACHE["base_bin_frames"])
+
+    def build() -> None:
+        block = bin_frames * max(1, audio_analysis.BLOCK_FRAMES // bin_frames)
+        peaks, frames = audio_analysis.build_base_peaks(source.blocks(0, None, block), bin_frames)
+        os.makedirs(item.directory, exist_ok=True)
+        tmp = f"{base_path}.tmp-{os.getpid()}-{time.time_ns()}.npy"
+        np.save(tmp, peaks)
+        os.replace(tmp, base_path)
+        meta = {"sample_rate": source.sample_rate, "channels": source.channels, "frames": int(frames),
+                "bin_frames": bin_frames}
+        _write_atomic(meta_path, json.dumps(meta).encode("utf-8"))
+
+    await _build_once(item, (base_path, meta_path), build)
+    with open(meta_path, "r", encoding="utf-8") as f:
+        meta = json.load(f)
+    source.frames = meta["frames"]
+    return meta
+
+
+def _sample_range(meta: Dict[str, Any], start: float, end: Optional[float]) -> Tuple[int, int]:
+    sr, frames = meta["sample_rate"], meta["frames"]
+    duration = frames / sr
+    if end is None:
+        end = duration
+    if end > duration + 0.5 / sr:
+        raise ValidationError("Invalid range", detail=f"end {end} exceeds the duration {duration:.6f} s")
+    if not start < end:
+        raise ValidationError("Invalid range", detail=f"start {start} must be less than end {end}")
+    s0, s1 = int(round(start * sr)), min(frames, int(round(end * sr)))
+    if s1 <= s0:
+        raise ValidationError("Invalid range", detail="the range is shorter than one sample")
+    return s0, s1
+
+
+@router.get("/images/{image_id}/audio/peaks")
+async def get_audio_peaks(
+    image_id: int,
+    start: float = Query(D["start"], ge=0),
+    end: Optional[float] = Query(D["end"], ge=0),
+    buckets: int = Query(D["buckets"], ge=1, le=L["max_buckets"]),
+    channels: Literal["split", "merged"] = Query(D["channels"]),
+    db: Session = Depends(get_gallery_db),
+):
+    item = await _resolve(image_id, db)
+    with _pinned(item.digest):
+        source = await _open_source(item)
+        meta = await _ensure_base_peaks(item, source)
+        s0, s1 = _sample_range(meta, start, end)
+        bin_frames = meta["bin_frames"]
+
+        def compute() -> np.ndarray:
+            if s1 - s0 >= buckets * bin_frames:
+                base = np.load(_peaks_paths(item)[0], mmap_mode="r")
+                return audio_analysis.reduce_base_peaks(base, bin_frames, s0, s1, buckets)
+            return audio_analysis.segment_peaks(source, s0, s1, buckets)
+
+        peaks = await asyncio.to_thread(_decode_guard, compute)
+    if channels == "merged":
+        peaks = audio_analysis.merge_peak_channels(peaks)
+    sr = meta["sample_rate"]
+    return {
+        "sample_rate": sr,
+        "channels": meta["channels"],
+        "duration": meta["frames"] / sr,
+        "start": s0 / sr,
+        "end": s1 / sr,
+        "buckets": buckets,
+        "peaks": np.round(peaks.astype(np.float64), 4).tolist(),
+    }
+
+
+@router.get("/images/{image_id}/audio/analysis")
+async def get_audio_analysis(image_id: int, db: Session = Depends(get_gallery_db)):
+    item = await _resolve(image_id, db)
+    path = item.file(f"analysis.{_CACHE_VERSION}.json")
+    with _pinned(item.digest):
+        if not os.path.isfile(path):
+            source = await _open_source(item)
+
+            def build() -> None:
+                result = audio_analysis.analyze_source(source)
+                _write_atomic(path, json.dumps(result).encode("utf-8"))
+
+            await _build_once(item, (path,), build)
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+
+def _remember_png(key: tuple, png: bytes) -> None:
+    global _png_memory_bytes
+    budget = int(MEDIA_ANALYSIS_CACHE["spectrogram_memory_bytes"])
+    if len(png) > budget or key in _png_memory:
+        return
+    _png_memory[key] = png
+    _png_memory_bytes += len(png)
+    while _png_memory_bytes > budget:
+        _, old = _png_memory.popitem(last=False)
+        _png_memory_bytes -= len(old)
+
+
+def _png_response(data: bytes) -> Response:
+    return Response(content=data, media_type="image/png",
+                    headers={"Cache-Control": "private, max-age=3600", "Content-Encoding": "identity"})
+
+
+@router.get("/images/{image_id}/audio/spectrogram.png")
+async def get_audio_spectrogram(
+    image_id: int,
+    start: float = Query(D["start"], ge=0),
+    end: Optional[float] = Query(D["end"], ge=0),
+    width: int = Query(D["spectrogram_width"], ge=1, le=L["max_spectrogram_width"]),
+    height: int = Query(D["spectrogram_height"], ge=1, le=L["max_spectrogram_height"]),
+    scale: Literal["log", "linear"] = Query(D["spectrogram_scale"]),
+    min_freq: float = Query(D["spectrogram_min_freq"], ge=0),
+    max_freq: Optional[float] = Query(D["spectrogram_max_freq"], gt=0),
+    db: Session = Depends(get_gallery_db),
+):
+    item = await _resolve(image_id, db)
+    with _pinned(item.digest):
+        source = await _open_source(item)
+        meta = await _ensure_base_peaks(item, source)
+        s0, s1 = _sample_range(meta, start, end)
+        nyquist = meta["sample_rate"] / 2.0
+        top = nyquist if max_freq is None else max_freq
+        if top > nyquist:
+            raise ValidationError("Invalid frequency range", detail=f"max_freq {top} exceeds Nyquist {nyquist}")
+        if not min_freq < top:
+            raise ValidationError("Invalid frequency range", detail=f"min_freq {min_freq} must be below max_freq {top}")
+        if scale == "log" and min_freq <= 0:
+            raise ValidationError("Invalid frequency range", detail="scale=log requires min_freq > 0")
+
+        key = (item.digest, s0, s1, width, height, scale, float(min_freq), float(top))
+        cached = _png_memory.get(key)
+        if cached is not None:
+            _png_memory.move_to_end(key)
+            return _png_response(cached)
+        default_top = nyquist if D["spectrogram_max_freq"] is None else float(D["spectrogram_max_freq"])
+        persisted = (s0 == 0 and s1 == meta["frames"] and width == D["spectrogram_width"]
+                     and height == D["spectrogram_height"] and scale == D["spectrogram_scale"]
+                     and float(min_freq) == float(D["spectrogram_min_freq"]) and float(top) == default_top)
+        disk_path = item.file(f"spectrogram_default.{_CACHE_VERSION}.png")
+
+        def read_or_render() -> Tuple[bytes, bool]:
+            if persisted and os.path.isfile(disk_path):
+                with open(disk_path, "rb") as f:
+                    return f.read(), False
+            png = _decode_guard(lambda: audio_analysis.render_spectrogram(
+                source, s0, s1, width, height, scale, float(min_freq), float(top)))
+            if persisted:
+                _write_atomic(disk_path, png)
+            return png, persisted
+
+        async with _single_flight(f"spectrogram:{key}"):
+            data = _png_memory.get(key)
+            if data is None:
+                data, wrote = await asyncio.to_thread(read_or_render)
+                _remember_png(key, data)
+                if wrote:
+                    await _account(item.digest)
+    return _png_response(data)
+
+
+def media_cache_digest(image: GeneratedImage) -> Optional[str]:
+    """The cache key of a gallery row, if known without hashing; call before its file is removed."""
+    try:
+        digest = _valid_digest(image.image_hash)
+        if digest is not None:
+            return digest
+        path = _media_path(image)
+        st = os.stat(path) if path else None
+        if st is None:
+            return None
+        with _hash_memo_lock:
+            return _hash_memo.get((path, st.st_size, st.st_mtime_ns))
+    except Exception:
+        return None
+
+
+def forget_media_cache(db: Session, digest: Optional[str]) -> None:
+    """Best effort after a gallery row is deleted: drop the cache unless another row has the same file hash."""
+    try:
+        if digest is None or digest in _pins:
+            return
+        if db.query(GeneratedImage).filter(GeneratedImage.image_hash == digest).count():
+            return
+        _remove_digest(digest)
+    except Exception as exc:
+        print(f"[MediaAnalysis] cache cleanup after delete skipped: {exc}")

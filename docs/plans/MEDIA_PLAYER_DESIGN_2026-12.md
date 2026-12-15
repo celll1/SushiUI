@@ -28,6 +28,24 @@ Keyed by gallery id, so no path is accepted from the client. Audio is read from 
 - Errors: 404 unknown id / missing file; 400 for a non-media item or an invalid range; 422 for out-of-range query values.
 - OpenAPI first (schemas + examples); tests on synthetic signals (sine at a known level → known LUFS / true peak; silence; clipped square; stereo out-of-phase → correlation -1).
 
+As implemented (P1, `backend/api/media_analysis_routes.py`, `backend/utils/audio_analysis.py`; `openapi.yaml` is authoritative):
+
+- Query defaults and limits: `MEDIA_ANALYSIS_DEFAULTS` / `MEDIA_ANALYSIS_LIMITS` in `param_defaults.py`, served as `{defaults, limits}` by `GET /schema/media-analysis-defaults`.
+- Peaks: `channels` in the response is the source channel count; `merged` returns one lane. The cache holds one base level (min/max per 256 samples); coarser requests reduce it with bucket edges snapped to the nearest 256-sample edge, so a bucket may extend up to 128 samples past its span.
+- Short-term curve: `values[i]` is the 3 s window centred on `i * hop_seconds`, truncated at the file edges.
+- `clipped_samples` counts samples in runs of >= 3 consecutive |x| >= 0.999. Levels of minus infinity are `null`.
+- Tempo is also `null` when the onset envelope is too weak; a steady tone otherwise autocorrelates as a false tempo.
+- Cache key: the row's `image_hash` (SHA-256 of the saved master) when present, else SHA-256 of the file bytes memoised in-process by (path, size, mtime). `hash_cache.get_cached_file_hash` is not used because it persists to the model hash cache file. A file that vanishes before hashing is 404.
+- Disk, per digest directory: `peaks_base.v1.npy`, `peaks_meta.v1.json`, `analysis.v1.json` and `spectrogram_default.v1.png`. A 120 s 48 kHz stereo song writes about 0.6 MB once (measured in the P1 fix report). Nothing is written on reopen, zoom or scroll.
+- The spectrogram PNG is persisted only for the full-span view with the schema-default width, height, scale and frequency range. Other views live in an in-process LRU bounded by `MEDIA_ANALYSIS_CACHE["spectrogram_memory_bytes"]` (64 MiB) and are lost on restart.
+- Total disk budget `MEDIA_ANALYSIS_CACHE["max_total_bytes"]` (2 GiB). An in-process size index is built by one scan on first use, and least-recently-used digest directories are evicted after each write. Recency is kept in memory only, so reads cause no disk writes. A directory in use by a running request is never evicted.
+- Video rows and audio that libsndfile cannot decode are decoded by ffmpeg on demand (`FfmpegAudioSource`: float32 on a pipe, sample rate and channels from ffprobe). No decoded copy is stored, and the ffprobe result is memoised in-process.
+- Ranges are counted in decoded samples (`asetpts=N/SR/TB,atrim`), so they match a full decode exactly; ffmpeg decodes from the stream start to reach them (0.39 s to 583 s into a 10-minute AAC track here). `-ss` was rejected because MKV's 1 ms timestamps put it up to 23 samples off.
+- ffmpeg's stderr is drained continuously. A decode whose stdout is silent for `MEDIA_ANALYSIS_CACHE["ffmpeg_stall_seconds"]` (30 s) is killed and answered with 500 "Audio decode failed". Without this, a damaged stream filled the 4 KB Windows stderr pipe and blocked the decode, its single-flight and the worker thread forever.
+- A cache entry counts as built only when all its files exist, so a partially deleted entry is rebuilt. After a partial delete the size index keeps what is left on disk.
+- Spectrogram reads are bounded independently of span and width. Frames further apart than the window are read one by one from a seekable source; otherwise the span is streamed and samples between frames are dropped.
+- `DELETE /images/{id}` removes the digest directory when no remaining row has the same `image_hash`. This is best effort; a row without `image_hash` is only handled when its hash is memoised in the running process.
+
 ## 3. Frontend player core (P2)
 
 `frontend/src/components/media/` (shared by gallery, panels, floating gallery, viewer and Studio):
@@ -39,6 +57,15 @@ Keyed by gallery id, so no path is accepted from the client. Audio is read from 
 - `TransportBar`: play/pause, stop, play selection, loop toggle, rate, volume, time readouts (mm:ss.mmm for audio, timecode + frame for video).
 - Keyboard (focus within the player; the gallery's item navigation and swipe yield to it): Space play/pause, Home/End, Left/Right seek 1 s (Shift 10 s) for audio and 1 frame (Shift 10) for video, I / O set selection start / end, L loop, Ctrl+wheel / + / - zoom, Esc clear selection — the Studio bindings where they overlap.
 - Visual language: Tailwind gray scale, violet selection (#a78bfa edges, rgba(139,92,246,.22) fill), emerald playhead, blue waveform (#60a5fa), lucide icons, `Button` / `Card` / `Select` from `components/common`.
+
+As implemented (P2, `frontend/src/components/media/`, pure helpers in `utils/audioWaveform.ts`, `utils/mediaTransport.ts`, `utils/audioAnalysisDisplay.ts`):
+
+- Playback goes through an `<audio>` / `<video>` element, not Web Audio. `AudioWaveformEditor` renders a hidden `<audio>` with the same src and shows its native controls when decoding fails.
+- Loop wrap and the stop at the end of "play selection" are evaluated on every animation frame, on `timeupdate` and by a timer armed for `(target - currentTime) / playbackRate`. The timer is re-armed on play, seek, rate and loop changes and cleared on pause and unmount. The timer and `timeupdate` keep both working in a hidden tab, where rAF is suspended.
+- Precision in the foreground: up to one animation frame, plus the output latency. A loop wrap is a seek, so it leaves a short gap. The previous Web Audio path stopped and looped sample-exactly.
+- Keys are handled inside a `data-media-player` root (`WaveformTimeline` by itself, or `MediaPlayerScope` around timeline, `TransportBar` and lanes). Keys the player acts on are prevented and stopped. ArrowLeft/Right, Home, End and Space that it does not act on are only stopped, so a select, a range input or the native controls keep their default but window handlers (gallery item navigation) never see them.
+- In the panel editor, Space, Home/End, Left/Right, I/O and +/- are now active, and L toggles the selection loop. Esc is not bound there because the panels have no "no selection" state. Dragging in the ruler scrubs the cursor live; a release no longer has to come first.
+- Spectrogram size caps and server peak bucket caps come from `GET /schema/media-analysis-defaults` (`getMediaAnalysisDefaults()`), passed in as props and options. For the full-span view, `SpectrogramLane` requests exactly the schema defaults, which is the only rendering the backend keeps on disk, and lets CSS stretch the image to the lane. Zoomed views request the lane's device-pixel size within the limits. The frequency axis is drawn from the defaults that were sent, with a null `spectrogram_max_freq` drawn as the Nyquist frequency.
 
 ## 4. Gallery integration and range transfer (P3)
 

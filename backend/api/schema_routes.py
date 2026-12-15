@@ -22,6 +22,8 @@ from api.param_defaults import (
     LR_PREVIEW_DEFAULTS,
     LR_RETARGET_DEFAULTS,
     LR_TRIGGER_DEFAULTS,
+    MEDIA_ANALYSIS_DEFAULTS,
+    MEDIA_ANALYSIS_LIMITS,
     MUSIC_LYRICS_ASSIST_DEFAULTS,
     MUSIC_PROMPT_ASSIST_DEFAULTS,
     OUTPAINT_AUDIO_ARCH_OVERLAYS,
@@ -193,6 +195,11 @@ async def get_lr_retarget_defaults():
 @router.get("/schema/lr-trigger-defaults")
 async def get_lr_trigger_defaults():
     return dict(LR_TRIGGER_DEFAULTS)
+
+
+@router.get("/schema/media-analysis-defaults")
+async def get_media_analysis_defaults():
+    return {"defaults": dict(MEDIA_ANALYSIS_DEFAULTS), "limits": dict(MEDIA_ANALYSIS_LIMITS)}
 
 
 @router.get("/schema/timestep-defaults-by-arch")

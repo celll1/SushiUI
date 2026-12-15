@@ -13,7 +13,7 @@
 import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod, seamStructureWasApplied, boundaryRelaxationWasApplied, outpaintReferenceWasApplied, outpaintReferenceCaptureCount, outpaintCommitFrontWasApplied, outpaintResamplingWasApplied, outpaintResamplingVisits, outpaintContinuityWasApplied, outpaintUnpinnedPreviewWasApplied, outpaintReconciliationWasApplied, outpaintEffectivePreserveMode } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
+import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Trash2 } from "lucide-react";
 import { irisDepthDownloadUrl, getImages, getImage, getImageByHash, deleteImage, GeneratedImage, ImageFilters } from "@/utils/api";
 import Card from "../common/Card";
 import Button from "../common/Button";
@@ -32,9 +32,12 @@ import PartitionImage from "../common/PartitionImage";
 import { AceMusicAttribution } from "../generation/AceMusicAudioControls";
 import AudioPlayer, { type AudioPlayerSendContext, type AudioSendContextStore, createAudioSendContextStore, useAudioSendContext } from "../media/AudioPlayer";
 import AudioSendMenu, { type AudioSendMenuProps } from "../media/AudioSendMenu";
-import { type AudioSendTarget, applyGallerySendBoxes, audioSendTargets, buildAudioSend, galleryMediaKind, galleryMediaNumber, txt2imgAudioParams } from "@/utils/mediaSendTargets";
+import VideoPlayer, { type VideoPlayerSendContext, type VideoSendContextStore, createVideoSendContextStore, useVideoSendContext } from "../media/VideoPlayer";
+import VideoSendMenu, { type VideoSendMenuProps } from "../media/VideoSendMenu";
+import { type AudioSendTarget, type VideoSendTarget, applyGallerySendBoxes, audioSendTargets, buildAudioSend, buildVideoSend, galleryMediaKind, galleryMediaNumber, inpaintClipPlan, txt2imgAudioParams, videoFrameCount, videoSendTargets } from "@/utils/mediaSendTargets";
+import type { ArchCapabilities } from "@/utils/api";
 import { deliverPendingMedia } from "@/utils/mediaTransfer";
-import { hostNavigationYields } from "@/utils/mediaTransport";
+import { hostNavigationYields, normalizeFrameRate } from "@/utils/mediaTransport";
 
 // Numeric gallery metadata arrives as strings from GeneratedImage.to_dict.
 function formatMetaNumber(image: GeneratedImage, key: string, maxDigits: number, unit = ""): string {
@@ -49,6 +52,38 @@ const sendSelectionOf = (context: AudioPlayerSendContext | null) => ({
   point: context?.selection.mode === "point" ? context.selection.point : null,
 });
 
+const GALLERY_VIDEO_SEND_NOTE = "Inpaint, outpaint, reference and Studio receive the video and Current frame a captured PNG, whatever the Image box says; Txt2Img receives no media. Prompt and Params follow the boxes.";
+const GALLERY_VIDEO_PROXY_NOTE = "The original is a lossless FFV1 file the browser cannot decode: inpaint and outpaint play its H.264 proxy (same frames, lossy encode) and upload the original when generating; Studio playback and frame capture use the proxy; reference video receives the original.";
+
+/** The range the loaded model's Inpaint would regenerate for sent frames; null when it has no temporal inpaint. */
+function inpaintPreviewFor(targets: VideoSendTarget[], caps: ArchCapabilities | null, arch: string | null | undefined, numFrames: number | null) {
+  const target = targets.find((t) => t.id === "inpaint_range");
+  if (!target?.loadedMatches || !arch || numFrames == null) return undefined;
+  return (frames: { start: number; end: number }) => {
+    const { params } = inpaintClipPlan(numFrames, caps, arch, frames);
+    return { start: params.regenerate_start_frame, end: params.regenerate_end_frame };
+  };
+}
+
+/** Video send menu outside the player; subscribes to the player's context like GalleryAudioSendMenu. */
+function GalleryVideoSendMenu({ store, imageId, onSend, caps, loadedArch, ...menu }: Omit<VideoSendMenuProps, "selection" | "onSend" | "previewInpaint"> & {
+  store: VideoSendContextStore;
+  imageId: number;
+  caps: ArchCapabilities | null;
+  loadedArch: string | null | undefined;
+  onSend: (target: VideoSendTarget, context: VideoPlayerSendContext | null) => void | Promise<void>;
+}) {
+  const context = useVideoSendContext(store, imageId);
+  return (
+    <VideoSendMenu
+      {...menu}
+      selection={{ range: context?.range ?? null, fps: context?.fps ?? null, numFrames: context?.numFrames ?? null }}
+      previewInpaint={inpaintPreviewFor(menu.targets, caps, loadedArch, context?.numFrames ?? null)}
+      onSend={(target) => onSend(target, context)}
+    />
+  );
+}
+
 /** Send menu outside the player; subscribes to the player's context so the grid does not re-render on selection. */
 function GalleryAudioSendMenu({ store, imageId, onSend, ...menu }: Omit<AudioSendMenuProps, "selection" | "onSend" | "note"> & {
   store: AudioSendContextStore;
@@ -61,7 +96,7 @@ function GalleryAudioSendMenu({ store, imageId, onSend, ...menu }: Omit<AudioSen
 
 export default function ImageGrid() {
   const router = useRouter();
-  const { generationDefaults, modelInfo } = useStartup();
+  const { generationDefaults, modelInfo, archCapabilities } = useStartup();
   // SenseNova U1.5 flow-matching time-shift default (schema SSOT); 3.0 fallback
   // only covers the window before /schema/generation-defaults answers.
   const timestepShiftDefault = generationDefaults?.txt2img?.timestep_shift ?? 3.0;
@@ -153,10 +188,8 @@ export default function ImageGrid() {
   // Playback source for the <video> element: prefer preview_filename (a
   // browser-playable H.264 proxy) when set -- selectedImage.filename is then
   // an FFV1-in-mkv master no browser can decode (video_lossless=true rows).
-  // Download/"send to" actions keep using selectedImage.filename directly.
+  // Download and reference-video sends keep the master; see sendVideoTarget.
   const videoPlaybackFilename = selectedImage?.preview_filename || selectedImage?.filename;
-  // Ref to the <video> element in the video detail view, used for frame-grab.
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const selectedMediaKind = selectedImage ? galleryMediaKind(selectedImage) : null;
   const isSelectedVideo = selectedMediaKind === "video";
   const isSelectedAudio = selectedMediaKind === "audio";
@@ -171,6 +204,12 @@ export default function ImageGrid() {
       ? applyGallerySendBoxes(audioSendTargets(selectedImage, modelInfo), { prompt: sendPrompt, params: sendParameters })
       : []),
     [selectedImage, isSelectedAudio, modelInfo, sendPrompt, sendParameters],
+  );
+  // The video player's selection, frame rate and frame capture, read by the send menus outside it.
+  const videoSendStore = useMemo(() => createVideoSendContextStore(), []);
+  const videoTargets = useMemo(
+    () => (isSelectedVideo ? applyGallerySendBoxes(videoSendTargets(modelInfo, archCapabilities), { prompt: sendPrompt, params: sendParameters }, "video") : []),
+    [isSelectedVideo, modelInfo, archCapabilities, sendPrompt, sendParameters],
   );
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [deletingImage, setDeletingImage] = useState(false);
@@ -807,9 +846,8 @@ export default function ImageGrid() {
   const sendToImg2Img = async (image: GeneratedImage) => {
     // Send image/audio if checked. Audio routes to the aud2aud reference clip
     // input (too large for base64/localStorage -- the URL itself is sent,
-    // Img2ImgPanel's receive listener fetches it into a File). Video keeps
-    // its pre-existing (image-path) behavior unchanged -- video->img2img
-    // frame-grab is handled by the Capture-frame buttons, not this one.
+    // Img2ImgPanel's receive listener fetches it into a File). Videos use the
+    // video send menu (sendVideoTarget), including frame capture.
     if (sendImage) {
       if (isSelectedAudio) {
         await sendAudioToImg2Img(`/outputs/${image.filename}`, { galleryId: image.id, lyrics: image.parameters?.lyrics ?? null });
@@ -920,51 +958,44 @@ export default function ImageGrid() {
   };
 
   const sendToInpaint = async (image: GeneratedImage) => {
-    // Send image/video if checked. Video routes to Inpaint's temporal
-    // inpaint clip input (the panel's own receive listener fetches the URL
-    // into a File, same as Send-to-Outpaint) -- it must not be base64-encoded
-    // into inpaint_input_image, which means "a still image".
+    // Videos go through sendVideoTarget (the temporal-inpaint clip input), never inpaint_input_image.
     if (sendImage) {
       const imageUrl = `/outputs/${image.filename}`;
-      if (isSelectedVideo) {
-        try {
-          await sendVideoToInpaint(imageUrl);
-        } catch (error) {
-          console.error("[ImageGrid] Failed to send video to inpaint:", error);
-          alert("Failed to send the video to inpaint");
-          return;
-        }
-      } else {
-        try {
-          const response = await fetch(imageUrl);
-          const blob = await response.blob();
-          const reader = new FileReader();
+      try {
+        const response = await fetch(imageUrl);
+        const blob = await response.blob();
+        const reader = new FileReader();
 
-          await new Promise((resolve, reject) => {
-            reader.onloadend = async () => {
-              try {
-                const base64data = reader.result as string;
-                const tempRef = await saveTempImage(base64data);
-                localStorage.setItem("inpaint_input_image", tempRef);
-                localStorage.removeItem("inpaint_mask_image");
-                window.dispatchEvent(new Event("inpaint_input_updated"));
-                resolve(null);
-              } catch (error) {
-                reject(error);
-              }
-            };
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-          });
-        } catch (error) {
-          console.error("[ImageGrid] Failed to send image to inpaint:", error);
-        }
+        await new Promise((resolve, reject) => {
+          reader.onloadend = async () => {
+            try {
+              const base64data = reader.result as string;
+              const tempRef = await saveTempImage(base64data);
+              localStorage.setItem("inpaint_input_image", tempRef);
+              localStorage.removeItem("inpaint_mask_image");
+              window.dispatchEvent(new Event("inpaint_input_updated"));
+              resolve(null);
+            } catch (error) {
+              reject(error);
+            }
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      } catch (error) {
+        console.error("[ImageGrid] Failed to send image to inpaint:", error);
       }
     }
 
+    writeInpaintParams(image);
+    router.push("/generate?tab=inpaint");
+  };
+
+  // The item's prompt/params into Inpaint's stored params, per the Prompt/Params boxes.
+  const writeInpaintParams = (image: GeneratedImage, options: { skipEmptyPrompt?: boolean } = {}) => {
     const inpaintParams = JSON.parse(localStorage.getItem("inpaint_params") || "{}");
 
-    if (sendPrompt) {
+    if (sendPrompt && !(options.skipEmptyPrompt && !image.prompt?.trim())) {
       inpaintParams.prompt = image.prompt;
       inpaintParams.negative_prompt = image.negative_prompt;
     }
@@ -1026,28 +1057,16 @@ export default function ImageGrid() {
       // Dispatch custom event for same-tab localStorage change detection
       window.dispatchEvent(new Event("inpaint_params_updated"));
     }
-
-    router.push("/generate?tab=inpaint");
   };
 
   const sendToOutpaint = async (image: GeneratedImage) => {
     const imageUrl = `/outputs/${image.filename}`;
-    // Send image/video/audio if checked. Video/audio clips are too large for
-    // the base64/localStorage transport used by images -- the URL itself is
-    // sent, and OutpaintPanel's receive listener fetches it into a File (no
-    // mask either way -- outpaint builds its own canvas/mask server-side from
-    // the placement fields for images, and the video/audio routes have no
-    // mask concept at all).
+    // Send image/audio if checked (videos use sendVideoTarget). Audio is too
+    // large for the base64/localStorage transport used by images -- the URL
+    // itself is sent, and OutpaintPanel's receive listener fetches it into a
+    // File.
     if (sendImage) {
-      if (isSelectedVideo) {
-        try {
-          await sendVideoToOutpaint(imageUrl);
-        } catch (error) {
-          console.error("[ImageGrid] Failed to send video to outpaint:", error);
-          alert("Failed to send the video to outpaint");
-          return;
-        }
-      } else if (isSelectedAudio) {
+      if (isSelectedAudio) {
         await sendAudioToOutpaint(imageUrl, { galleryId: image.id, lyrics: image.parameters?.lyrics ?? null });
       } else {
         try {
@@ -1210,65 +1229,77 @@ export default function ImageGrid() {
     router.push("/generate?tab=img2img");
   };
 
-  // "Use as reference video": whole-clip content conditioning for MiniMax-H3
-  // ref2va (see sendVideoToReference). Distinct from Send to Outpaint/Inpaint,
-  // which condition on one boundary frame / a placement pin -- this conditions
-  // on the entire clip and regenerates everything. Lands in Txt2Img's reference
-  // track (pending-media slot txt2img.reference_video).
-  const sendToReference = async (image: GeneratedImage) => {
-    await sendVideoToReference(`/outputs/${image.filename}`);
-    router.push("/generate?tab=txt2img");
-  };
-
-  // Grab the current frame of the selected video via a canvas. Same-origin
-  // /outputs source means the canvas is not tainted, so toDataURL succeeds.
-  const captureCurrentFrame = (): string | null => {
-    const video = videoRef.current;
-    if (!video) return null;
-    const width = video.videoWidth;
-    const height = video.videoHeight;
-    if (!width || !height) return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.drawImage(video, 0, 0, width, height);
-    try {
-      return canvas.toDataURL("image/png");
-    } catch (error) {
-      console.error("[ImageGrid] Frame capture failed (canvas tainted?):", error);
-      return null;
-    }
-  };
-
-  const captureFrameToImg2Img = async () => {
-    const dataUrl = captureCurrentFrame();
-    if (!dataUrl) {
-      alert("Could not capture the current frame. Wait for the video to load, then try again.");
+  // Video "Send to": routed by utils/mediaSendTargets. The Image box does not apply; Prompt and
+  // Params follow the boxes as for images.
+  const sendVideoTarget = async (image: GeneratedImage, target: VideoSendTarget, context: VideoPlayerSendContext | null) => {
+    if (target.disabledReason) return;
+    const fps = context?.fps ?? normalizeFrameRate(image.fps ?? image.parameters?.fps);
+    const duration = context && context.duration > 0 ? context.duration : galleryMediaNumber(image, "duration");
+    const result = buildVideoSend(target, { range: context?.range ?? null, currentTime: context ? context.getCurrentTime() : null }, {
+      galleryId: image.id,
+      playableUrl: `/outputs/${image.preview_filename || image.filename}`,
+      masterUrl: `/outputs/${image.filename}`,
+      fps,
+      numFrames: context?.numFrames ?? videoFrameCount(galleryMediaNumber(image, "num_frames"), fps, duration),
+      duration,
+    });
+    if (!result.ok) {
+      alert(result.reason);
       return;
     }
-    try {
-      await sendBase64ImageToImg2Img(dataUrl);
-    } catch (error) {
-      console.error("[ImageGrid] Failed to send captured frame to img2img:", error);
+    const { plan } = result;
+    switch (plan.panel) {
+      case "txt2img":
+        sendToTxt2Img(image);
+        return;
+      case "studio":
+        await sendToStudio(image, { sourceRange: plan.range ?? undefined, forceMedia: true });
+        return;
+      case "reference": {
+        // Whole-clip ref2va conditioning, appended to the panel's reference track.
+        const panel = plan.intent === "reference_img2img" ? "img2img" : "txt2img";
+        await sendVideoToReference(plan.url, panel);
+        router.push(`/generate?tab=${panel}`);
+        return;
+      }
+      case "frame": {
+        const captured = context ? await context.captureFrame() : null;
+        if (!captured) {
+          alert("Could not capture the current frame. Wait for the video to load, then try again.");
+          return;
+        }
+        try {
+          if (plan.intent === "frame_img2vid") await sendBase64ImageToImg2Vid(captured.dataUrl);
+          else await sendBase64ImageToImg2Img(captured.dataUrl);
+        } catch (error) {
+          console.error("[ImageGrid] Failed to send the captured frame:", error);
+          alert("The captured frame could not be sent.");
+          return;
+        }
+        // img2vid is part of the img2img panel; the keyframe rides img2vid_input_image.
+        router.push("/generate?tab=img2img");
+        return;
+      }
+      case "inpaint":
+      case "outpaint": {
+        const send = plan.panel === "inpaint" ? sendVideoToInpaint : sendVideoToOutpaint;
+        try {
+          await send(plan.url, {
+            galleryId: plan.galleryId, intent: plan.intent, range: plan.range, params: plan.params,
+            video: { fps: plan.fps, numFrames: plan.numFrames, frames: plan.frames, masterUrl: plan.masterUrl },
+          });
+        } catch (error) {
+          console.error(`[ImageGrid] Failed to queue the video for ${plan.panel}:`, error);
+          alert(`The video could not be queued for ${plan.panel}.`);
+          return;
+        }
+        // Only after the send is queued, so a failed send leaves the panel's params alone.
+        if (plan.panel === "inpaint") writeInpaintParams(image, { skipEmptyPrompt: true });
+        else writeOutpaintParams(image, { skipEmptyPrompt: true });
+        router.push(`/generate?tab=${plan.panel}`);
+        return;
+      }
     }
-    router.push("/generate?tab=img2img");
-  };
-
-  const captureFrameToImg2Vid = async () => {
-    const dataUrl = captureCurrentFrame();
-    if (!dataUrl) {
-      alert("Could not capture the current frame. Wait for the video to load, then try again.");
-      return;
-    }
-    try {
-      await sendBase64ImageToImg2Vid(dataUrl);
-    } catch (error) {
-      console.error("[ImageGrid] Failed to send captured frame to img2vid:", error);
-    }
-    // img2vid merged into img2img panel; keyframe rides img2vid_input_image.
-    router.push("/generate?tab=img2img");
   };
 
   // Swipe gesture handlers for gallery pagination
@@ -2472,6 +2503,17 @@ export default function ImageGrid() {
                           onSend={(target, context) => sendAudioTarget(selectedImage, target, context)}
                           disabled={detailLoading || detailError}
                         />
+                      ) : isSelectedVideo ? (
+                        <GalleryVideoSendMenu
+                          store={videoSendStore}
+                          imageId={selectedImage.id}
+                          targets={videoTargets}
+                          caps={archCapabilities}
+                          loadedArch={modelInfo?.type}
+                          onSend={(target, context) => sendVideoTarget(selectedImage, target, context)}
+                          note={selectedImage.preview_filename ? `${GALLERY_VIDEO_SEND_NOTE} ${GALLERY_VIDEO_PROXY_NOTE}` : GALLERY_VIDEO_SEND_NOTE}
+                          disabled={detailLoading || detailError}
+                        />
                       ) : (
                       <div className="grid grid-cols-3 gap-1.5">
                         <Button
@@ -2487,8 +2529,7 @@ export default function ImageGrid() {
                           onClick={() => sendToImg2Img(selectedImage)}
                           variant="secondary"
                           size="xs"
-                          disabled={(!sendImage && !sendPrompt && !sendParameters) || isSelectedVideo || detailLoading || detailError}
-                          title={isSelectedVideo ? "Use Capture frame for videos" : undefined}
+                          disabled={(!sendImage && !sendPrompt && !sendParameters) || detailLoading || detailError}
                         >
                           img2img
                         </Button>
@@ -2513,8 +2554,7 @@ export default function ImageGrid() {
                           onClick={() => sendToUpscale(selectedImage)}
                           variant="secondary"
                           size="xs"
-                          disabled={isSelectedAudio || isSelectedVideo || detailLoading || detailError}
-                          title={isSelectedVideo ? "Upscale doesn't support video clips" : undefined}
+                          disabled={isSelectedAudio || detailLoading || detailError}
                         >
                           Upscale
                         </Button>
@@ -2522,8 +2562,8 @@ export default function ImageGrid() {
                           onClick={() => sendToImg2Vid(selectedImage)}
                           variant="secondary"
                           size="xs"
-                          disabled={isSelectedVideo || isSelectedAudio || detailLoading || detailError}
-                          title={isSelectedVideo ? "Use Capture frame for videos" : "Send image to img2vid as a keyframe"}
+                          disabled={isSelectedAudio || detailLoading || detailError}
+                          title="Send image to img2vid as a keyframe"
                         >
                           img2vid
                         </Button>
@@ -2537,49 +2577,6 @@ export default function ImageGrid() {
                           Studio
                         </Button>
                       </div>
-                      )}
-
-                      {/* Video: capture the current frame and send it onward.
-                          One grid row -- reference video gets 2 of 4 columns
-                          since its label is longer. Buttons need their own
-                          flex (not just Button's default block layout) or the
-                          icon (Tailwind preflight: svg { display: block })
-                          stacks above the label instead of sitting beside it. */}
-                      {isSelectedVideo && (
-                        <div className="border-t border-gray-700 pt-2 space-y-1.5">
-                          <span className="text-xs font-medium text-gray-300">Capture frame</span>
-                          <div className="grid grid-cols-4 gap-1.5">
-                            <Button
-                              onClick={captureFrameToImg2Img}
-                              variant="secondary"
-                              size="xs"
-                              className="flex items-center justify-center"
-                              title={selectedImage?.preview_filename ? "Captures from the browser-playable H.264 proxy, not the lossless master" : undefined}
-                            >
-                              <Camera className="h-3.5 w-3.5 mr-1" />
-                              img2img
-                            </Button>
-                            <Button
-                              onClick={captureFrameToImg2Vid}
-                              variant="secondary"
-                              size="xs"
-                              className="flex items-center justify-center"
-                              title={selectedImage?.preview_filename ? "Captures from the browser-playable H.264 proxy, not the lossless master" : undefined}
-                            >
-                              <Camera className="h-3.5 w-3.5 mr-1" />
-                              img2vid
-                            </Button>
-                            <Button
-                              onClick={() => sendToReference(selectedImage)}
-                              variant="secondary"
-                              size="xs"
-                              className="col-span-2 flex items-center justify-center"
-                              title="Condition a new generation on this whole clip (MiniMax-H3 ref2va). Regenerates everything; does not extend the clip in place -- that is Send to Outpaint."
-                            >
-                              Use as reference video
-                            </Button>
-                          </div>
-                        </div>
                       )}
                     </div>
 
@@ -2674,24 +2671,35 @@ export default function ImageGrid() {
                 onTouchEnd={handleDetailImageTouchEnd}
               >
                 {isSelectedVideo ? (
-                  // Same-origin /outputs path so the canvas frame-grab is not tainted.
-                  // poster = the native-resolution frame save_video_with_metadata
-                  // writes to outputs_dir, not the 256px gallery thumbnail --
-                  // preload="metadata" never reaches HAVE_CURRENT_DATA before
-                  // playback, so the box sizes off the poster's own intrinsic
-                  // size until then. preload="metadata" itself only fetches the
-                  // moov atom on open; playback/seeking streams incrementally
-                  // via the backend's Range-aware /outputs serving.
-                  <video
-                    ref={videoRef}
-                    src={`/outputs/${videoPlaybackFilename}`}
-                    poster={`/outputs/${selectedImage.filename.replace(/\.[^/.]+$/, "")}.png`}
-                    preload="metadata"
-                    className="max-w-full max-h-full object-contain"
-                    controls
-                    loop
-                    playsInline
-                  />
+                  // Same-origin /outputs source, so frame capture is not tainted. The poster is the
+                  // native-resolution frame saved next to the video, not the 256px thumbnail.
+                  <div className="absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden px-3 pb-44 pt-36 lg:p-4">
+                    <div className="mx-auto w-full max-w-5xl">
+                      <VideoPlayer
+                        key={selectedImage.id}
+                        imageId={selectedImage.id}
+                        src={`/outputs/${videoPlaybackFilename}`}
+                        poster={`/outputs/${selectedImage.filename.replace(/\.[^/.]+$/, "")}.png`}
+                        metadataFps={selectedImage.fps ?? selectedImage.parameters?.fps}
+                        metadataFrames={galleryMediaNumber(selectedImage, "num_frames")}
+                        laneStorageKey="gallery"
+                        onSendContextChange={(context) => videoSendStore.set(selectedImage.id, context)}
+                        renderActions={(context) => (
+                          <VideoSendMenu
+                            presentation="popover"
+                            targets={videoTargets}
+                            selection={{ range: context.range, fps: context.fps, numFrames: context.numFrames }}
+                            previewInpaint={inpaintPreviewFor(videoTargets, archCapabilities, modelInfo?.type, context.numFrames)}
+                            note={selectedImage.preview_filename ? `${GALLERY_VIDEO_SEND_NOTE} ${GALLERY_VIDEO_PROXY_NOTE}` : GALLERY_VIDEO_SEND_NOTE}
+                            onSend={(target) => sendVideoTarget(selectedImage, target, context)}
+                            disabled={detailLoading || detailError}
+                            downloadHref={`/outputs/${selectedImage.filename}`}
+                            downloadName={selectedImage.filename.split("/").pop()}
+                          />
+                        )}
+                      />
+                    </div>
+                  </div>
                 ) : isSelectedAudio ? (
                   // Scrolls vertically on phones; the padding clears the fixed mobile buttons and bottom bar.
                   <div className="absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden px-3 pb-44 pt-36 lg:p-4">
@@ -2815,6 +2823,19 @@ export default function ImageGrid() {
                   presentation="popover"
                   placement="above"
                 />
+              ) : isSelectedVideo ? (
+                <GalleryVideoSendMenu
+                  store={videoSendStore}
+                  imageId={selectedImage.id}
+                  targets={videoTargets}
+                  caps={archCapabilities}
+                  loadedArch={modelInfo?.type}
+                  onSend={(target, context) => sendVideoTarget(selectedImage, target, context)}
+                  note={selectedImage.preview_filename ? `${GALLERY_VIDEO_SEND_NOTE} ${GALLERY_VIDEO_PROXY_NOTE}` : GALLERY_VIDEO_SEND_NOTE}
+                  disabled={detailLoading || detailError}
+                  presentation="popover"
+                  placement="above"
+                />
               ) : (
               <>
               <button
@@ -2827,9 +2848,9 @@ export default function ImageGrid() {
               </button>
               <button
                 onClick={() => sendToImg2Img(selectedImage)}
-                disabled={(!sendImage && !sendPrompt && !sendParameters) || isSelectedVideo}
+                disabled={!sendImage && !sendPrompt && !sendParameters}
                 className="px-3 py-2 text-sm bg-gray-800 hover:bg-gray-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
-                title={isSelectedVideo ? "Use Capture frame for videos" : "Send to img2img"}
+                title="Send to img2img"
               >
                 img2img
               </button>
@@ -2851,9 +2872,9 @@ export default function ImageGrid() {
               </button>
               <button
                 onClick={() => sendToUpscale(selectedImage)}
-                disabled={isSelectedAudio || isSelectedVideo}
+                disabled={isSelectedAudio}
                 className="px-3 py-2 text-sm bg-gray-800 hover:bg-gray-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
-                title={isSelectedVideo ? "Upscale doesn't support video clips" : "Send to upscale"}
+                title="Send to upscale"
               >
                 Upscale
               </button>
@@ -2865,42 +2886,14 @@ export default function ImageGrid() {
               >
                 Studio
               </button>
-              {isSelectedVideo ? (
-                <>
-                  <button
-                    onClick={captureFrameToImg2Img}
-                    className="px-3 py-2 text-sm bg-gray-800 hover:bg-gray-700 text-white rounded flex items-center gap-1"
-                    title="Capture current frame to img2img"
-                  >
-                    <Camera className="h-4 w-4" />
-                    img2img
-                  </button>
-                  <button
-                    onClick={captureFrameToImg2Vid}
-                    className="px-3 py-2 text-sm bg-gray-800 hover:bg-gray-700 text-white rounded flex items-center gap-1"
-                    title="Capture current frame to img2vid"
-                  >
-                    <Camera className="h-4 w-4" />
-                    img2vid
-                  </button>
-                  <button
-                    onClick={() => sendToReference(selectedImage)}
-                    className="px-3 py-2 text-sm bg-gray-800 hover:bg-gray-700 text-white rounded"
-                    title="Condition a new generation on this whole clip (MiniMax-H3 ref2va), regenerating everything"
-                  >
-                    Reference
-                  </button>
-                </>
-              ) : (
-                <button
-                  onClick={() => sendToImg2Vid(selectedImage)}
-                  disabled={isSelectedAudio}
-                  className="px-3 py-2 text-sm bg-gray-800 hover:bg-gray-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
-                  title="Send image to img2vid as a keyframe"
-                >
-                  img2vid
-                </button>
-              )}
+              <button
+                onClick={() => sendToImg2Vid(selectedImage)}
+                disabled={isSelectedAudio}
+                className="px-3 py-2 text-sm bg-gray-800 hover:bg-gray-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Send image to img2vid as a keyframe"
+              >
+                img2vid
+              </button>
               </>
               )}
             </div>

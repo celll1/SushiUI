@@ -107,12 +107,12 @@ import {
   deleteMediaInput,
   loadMediaInput,
   OUTPAINT_VIDEO_INPUT_KEY,
-  OUTPAINT_VIDEO_PENDING_KEY,
   saveMediaInput,
 } from "@/utils/mediaInputStorage";
 import { previewStorageKeys, loadVideoPreview, saveVideoPreview, playbackUrlOf, loadAudioPreview, saveAudioPreview, saveImagePreview, clearVideoPreview, clearAudioPreview, clearImagePreview, outputExists, stripCacheBuster, withCacheBuster, imagePreviewGone } from "@/utils/previewStorage";
 import { sendToPanel, sendImageToImg2Img, sendImageToInpaint, sendImageToUpscale, fetchUrlToFile, sendVideoToOutpaint, sendVideoToInpaint, sendVideoToReference, sendAudioToOutpaint, sendAudioToImg2Img } from "@/utils/sendHelpers";
-import { applyPendingPatch, pendingAudioPatch, pendingPatchReady, usePendingMedia } from "@/utils/mediaTransfer";
+import { OUTPAINT_VIDEO_PLACEMENT_RESET, type HeldOutpaintVideoPatch, type SentVideoSource, readHeldOutpaintVideoPatch, sameClip, writeHeldOutpaintVideoPatch, SENT_VIDEO_SOURCE_STORAGE_KEYS, applyPendingPatch, frameRateMismatchNote, pendingAudioPatch, pendingOutpaintVideoPatch, pendingPatchReady, readSentVideoSource, sentVideoSourceFor, sentVideoSourceForClip, usePendingMedia, videoUploadFor, writeSentVideoSource } from "@/utils/mediaTransfer";
+import { clipSignatureOf } from "@/utils/videoMaskPersistence";
 import { AUDIO_SEND_GRID } from "@/utils/mediaSendTargets";
 import { fixFloatingPointParams } from "@/utils/numberUtils";
 import { useStartup } from "@/contexts/StartupContext";
@@ -632,6 +632,26 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   // handles and the effective-length display (mirrors InpaintPanel's
   // clipFramesOverride).
   const [clipFramesOverride, setClipFramesOverride] = useState<number | null>(null);
+  // A sent clip's trims, applied to that clip after the new-clip reset (see usePendingMedia("outpaint.video")).
+  // Mirrored to localStorage so it outlives an unmount mid-load, a tab switch or a reload.
+  const [queuedVideoPatch, setQueuedVideoPatchState] = useState<HeldOutpaintVideoPatch | null>(null);
+  const setQueuedVideoPatch = useCallback((next: HeldOutpaintVideoPatch | null) => {
+    setQueuedVideoPatchState(next);
+    writeHeldOutpaintVideoPatch(window.localStorage, next);
+  }, []);
+  useEffect(() => {
+    setQueuedVideoPatchState(readHeldOutpaintVideoPatch(window.localStorage));
+  }, []);
+  const [inputVideoExpand, setInputVideoExpand] = useState(0);
+  // The original a sent clip uploads at generation time, and its frame rate.
+  const [sentVideoSource, setSentVideoSourceState] = useState<SentVideoSource | null>(null);
+  const setSentVideoSource = useCallback((next: SentVideoSource | null) => {
+    setSentVideoSourceState(next);
+    writeSentVideoSource(window.localStorage, SENT_VIDEO_SOURCE_STORAGE_KEYS.outpaint, next);
+  }, []);
+  useEffect(() => {
+    setSentVideoSourceState(readSentVideoSource(window.localStorage, SENT_VIDEO_SOURCE_STORAGE_KEYS.outpaint));
+  }, []);
   // BRIDGE placement only (an architecture whose video_constraints
   // .outpaint_placements contains "bridge"): the second clip, preserved at the
   // END of the timeline, with the generated span between the two.
@@ -652,7 +672,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   // Playback source for the <video> element, when it differs from
   // generatedVideo (a video_lossless FFV1-in-mkv master no browser can
   // decode): its H.264 mp4 proxy. generatedVideo itself stays the master
-  // for send-to/reference actions. Falls back to generatedVideo when null.
+  // for reference/Studio actions; inpaint/outpaint sends use this playable
+  // file, which those panels must decode. Falls back to generatedVideo when null.
   const [generatedVideoPlaybackUrl, setGeneratedVideoPlaybackUrl] = useState<string | null>(null);
   const [generatedVideoInfo, setGeneratedVideoInfo] = useState<{ num_frames?: number; fps?: number; duration?: number } | null>(null);
   const [generatedVideoSeed, setGeneratedVideoSeed] = useState<number | null>(null);
@@ -1011,20 +1032,26 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     return () => window.removeEventListener("outpaint_input_updated", handleInputUpdate);
   }, []);
 
-  // Restore the persisted clip on mount and reload it when a sender replaces
-  // the IndexedDB record. The legacy URL path is retained for older tabs.
+  // Restores the persisted clip on mount; a sent clip replaces it. The latest
+  // call wins, so a slow mount restore cannot overwrite a sent clip.
+  const videoInputRunSeqRef = useRef(0);
+  const videoSendSeqRef = useRef(0);
+  const loadVideoInputRef = useRef<(sent?: File) => Promise<boolean>>(async () => false);
   useEffect(() => {
     let cancelled = false;
-    const handleVideoInputUpdate = async () => {
-      const url = localStorage.getItem("outpaint_input_video");
-      const isReplacement = url !== null || localStorage.getItem(OUTPAINT_VIDEO_PENDING_KEY) === "1";
+    const loadVideoInput = async (sent?: File): Promise<boolean> => {
+      const runId = ++videoInputRunSeqRef.current;
+      const isStale = () => cancelled || runId !== videoInputRunSeqRef.current;
       try {
-        const file = url
-          ? await fetchUrlToFile(url)
-          : await loadMediaInput(OUTPAINT_VIDEO_INPUT_KEY);
-        if (!file || cancelled) return;
-        if (url) await saveMediaInput(OUTPAINT_VIDEO_INPUT_KEY, file);
-        preserveVideoSettingsRef.current = !isReplacement;
+        const file = sent ?? await loadMediaInput(OUTPAINT_VIDEO_INPUT_KEY);
+        if (!file || isStale()) return false;
+        if (sent) {
+          await saveMediaInput(OUTPAINT_VIDEO_INPUT_KEY, file).catch((error) => {
+            console.error("[Outpaint] Failed to persist the sent video:", error);
+          });
+          if (isStale()) return false;
+        }
+        preserveVideoSettingsRef.current = !sent;
         setVideoPreviewUrl(prev => {
           if (prev) URL.revokeObjectURL(prev);
           return URL.createObjectURL(file);
@@ -1032,24 +1059,48 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         setVideoFile(file);
         setVideoDurationSec(null);
         setInputVideoSize(null);
-        if (isReplacement) {
+        if (sent) {
           setClipFramesOverride(null);
-          setParams(prev => ({ ...prev, input_offset_frames: 0, input_trim_start_frames: 0, input_trim_end_frames: 0 }));
+          setParams(prev => ({ ...prev, ...OUTPAINT_VIDEO_PLACEMENT_RESET }));
         }
+        return true;
       } catch (error) {
         console.error("[Outpaint] Failed to restore input video:", error);
-      } finally {
-        if (url) localStorage.removeItem("outpaint_input_video");
-        localStorage.removeItem(OUTPAINT_VIDEO_PENDING_KEY);
+        return false;
       }
     };
-    window.addEventListener("outpaint_input_video_updated", handleVideoInputUpdate);
-    void handleVideoInputUpdate();
+    loadVideoInputRef.current = loadVideoInput;
+    void loadVideoInput();
     return () => {
       cancelled = true;
-      window.removeEventListener("outpaint_input_video_updated", handleVideoInputUpdate);
     };
   }, []);
+
+  // Video sent to the outpaint_vid input, taken on mount or on its event. The
+  // sent trims are applied after the new-clip reset above (see queuedVideoPatch).
+  // A later send, an upload or Clear during the fetch supersedes this send; an
+  // unmount puts the record back. The signature-guarded source and patch are
+  // persisted before the load, so an unmount mid-load cannot lose them.
+  usePendingMedia("outpaint.video", async (record, receiver) => {
+    const send = ++videoSendSeqRef.current;
+    const input = videoInputRunSeqRef.current;
+    let file: File;
+    try {
+      file = await fetchUrlToFile(record.url);
+    } catch (error) {
+      if (!receiver.isMounted()) return "restore";
+      console.error("[Outpaint] Failed to load sent video:", error);
+      alert(`The sent video could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (!receiver.isMounted()) return "restore";
+    if (send !== videoSendSeqRef.current || input !== videoInputRunSeqRef.current) return;
+    const clip = clipSignatureOf(file);
+    setSentVideoSource(clip ? sentVideoSourceFor(record, clip) : null);
+    setQueuedVideoPatch(clip ? { clip, ...pendingOutpaintVideoPatch(record), createdAt: Date.now() } : null);
+    if (!(await loadVideoInputRef.current(file))) return receiver.isMounted() ? undefined : "restore";
+    setInputVideoExpand((n) => n + 1);
+  });
 
   // Audio sent to the outpaint_aud input, taken on mount or on its event. A new
   // clip resets offset/trim (as processAudioFile does); the sent kept range is
@@ -1282,8 +1333,17 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     setQueuedAudioPatch(null);
   }, [queuedAudioPatch, isInitialLoad, generationDefaults, isAudio, queuedPatchArch, params.audio_defaults_arch]);
 
+  // Same ordering for a sent video: after the restores and the new-clip reset, and only onto the clip it came with.
+  useEffect(() => {
+    if (!queuedVideoPatch || isInitialLoad || generationDefaults == null || !sameClip(queuedVideoPatch.clip, clipSignatureOf(videoFile))) return;
+    setParams((prev) => applyPendingPatch(prev, OUTPAINT_VIDEO_PLACEMENT_RESET, queuedVideoPatch.params));
+    setClipFramesOverride(queuedVideoPatch.clipFrames);
+    setQueuedVideoPatch(null);
+  }, [queuedVideoPatch, isInitialLoad, generationDefaults, videoFile, setQueuedVideoPatch]);
+
   const resetToDefault = () => {
     setParams(DEFAULT_PARAMS);
+    setQueuedVideoPatch(null);
     localStorage.removeItem(STORAGE_KEY);
   };
 
@@ -1385,6 +1445,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       return;
     }
     preserveVideoSettingsRef.current = false;
+    ++videoInputRunSeqRef.current;
+    setQueuedVideoPatch(null);
+    setSentVideoSource(null);
     setVideoFile(file);
     setVideoDurationSec(null);
     setClipFramesOverride(null);
@@ -1469,6 +1532,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       releaseVideoFrameGrabber(videoPreviewUrl);
       URL.revokeObjectURL(videoPreviewUrl);
     }
+    ++videoInputRunSeqRef.current;
+    setQueuedVideoPatch(null);
+    setSentVideoSource(null);
     setVideoFile(null);
     setVideoPreviewUrl(null);
     setVideoDurationSec(null);
@@ -1603,6 +1669,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     ? Math.max(1, Math.round(videoDurationSec * (params.frame_rate ?? 24.0)))
     : 0;
   const videoRawFrames = clipFramesOverride ?? estimatedVideoRawFrames;
+  const activeSentVideoSource = sentVideoSourceForClip(sentVideoSource, clipSignatureOf(videoFile));
+  const sentVideoRateNote = frameRateMismatchNote(activeSentVideoSource?.fps ?? null, params.frame_rate ?? 24.0, clipFramesOverride != null);
   // The Temporal Placement timeline's synced playhead/seek/loop, against the
   // SAME <video> rendered below -- attachKey is the preview URL so the hook
   // re-attaches whenever a new clip is loaded into that element.
@@ -1952,13 +2020,21 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
   // Outpaint's own outpaint_vid result -> Outpaint again (self-send = iterate
   // an extend, e.g. keep pushing the clip further out).
+  // The result plays from its proxy in the receiving panel and uploads the original.
+  const resultVideoInfo = () => ({
+    fps: generatedVideoInfo?.fps ?? null,
+    numFrames: generatedVideoInfo?.num_frames ?? null,
+    frames: null,
+    masterUrl: generatedVideo,
+  });
+
   const sendVideoResultToOutpaint = async () => {
     if (!generatedVideo) {
       alert("No video to send");
       return;
     }
     try {
-      await sendVideoToOutpaint(generatedVideo);
+      await sendVideoToOutpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() });
     } catch (error) {
       console.error("[Outpaint] Failed to reuse video as outpaint input:", error);
       alert("Failed to send the video to outpaint");
@@ -1974,7 +2050,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       return;
     }
     try {
-      await sendVideoToInpaint(generatedVideo);
+      await sendVideoToInpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() });
     } catch (error) {
       console.error("[Outpaint] Failed to send video to inpaint:", error);
       alert("Failed to send the video to inpaint");
@@ -2248,7 +2324,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         type: "outpaint_vid",
         panel: "outpaint",
         params: videoParams as any,
-        inputVideo: videoFile,
+        inputVideo: videoUploadFor(sentVideoSource, videoFile, clipSignatureOf(videoFile)) ?? videoFile,
         // Bridge placement only; undefined otherwise, and the backend refuses
         // it on an architecture that has no bridge placement.
         bridgeVideo: bridgeVideoFile || undefined,
@@ -3519,6 +3595,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           collapsible={true}
           defaultCollapsed={false}
           storageKey="outpaint_video_input_collapsed"
+          expandSignal={inputVideoExpand}
           collapsedPreview={
             videoPreviewUrl ? (
               <span className="text-green-400 text-sm">✓ Clip loaded</span>
@@ -3585,6 +3662,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   differs from the clip&apos;s real frame count.
                   Non-÷32 resolutions are center-cropped/resized once to width×height; the resized frames become the exact-preserved content.
                 </p>
+                {activeSentVideoSource?.uploadUrl && (
+                  <p className="text-xs text-gray-400">
+                    Plays the browser-playable copy; generation uploads the original file {activeSentVideoSource.uploadUrl.split("/").pop()}.
+                  </p>
+                )}
+                {sentVideoRateNote && <p className="text-xs text-amber-400">{sentVideoRateNote}</p>}
               </div>
             )}
           </div>

@@ -159,7 +159,7 @@ export interface QueueItem {
   // previous step's response.latent_id when its loop_decode was "none").
   inputLatentId?: string;
   inputAudio?: File; // For aud2aud / outpaint_aud (reference clip; a File, unlike inputImage's base64 string)
-  inputVideo?: File; // For outpaint_vid / inpaint_vid (uploaded clip; a File, mirrors inputAudio -- avoids a giant base64 string)
+  inputVideo?: File | string; // For outpaint_vid / inpaint_vid: the clip File, or the URL of a sent original fetched at generation time (never base64)
   // For inpaint_vid spatial mask timelines: the manifest stays in params and
   // the referenced PNG files ride on the queued item by stable id.
   spatialMaskFiles?: Array<{ id: string; file: File }>;

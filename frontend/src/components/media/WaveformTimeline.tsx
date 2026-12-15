@@ -34,9 +34,13 @@ import {
   type PlayerKeyAction,
   isKeyTargetOwnedByControl,
   playerKeyAction,
+  frameBoundaryAt,
+  lastFrameIndex,
   stepFramesTime,
   stepSecondsTime,
+  videoMarkTime,
 } from "@/utils/mediaTransport";
+import { formatTimecode } from "@/utils/timecode";
 import { type MediaKeyHandler, dispatchMediaPlayerKey, useMediaKeyHandler } from "./MediaPlayerScope";
 import type { PeakBlock, PeaksMeta, PeaksSource } from "./peaksSource";
 import type { MediaTransport } from "./useMediaTransport";
@@ -101,6 +105,8 @@ export interface WaveformTimelineProps {
   fallbackDuration?: number;
   onSourceStateChange?: (state: PeaksSourceState) => void;
   onDurationChange?: (seconds: number) => void;
+  /** Time under the pointer over the lanes, null when it leaves or drags. */
+  onHoverTimeChange?: (seconds: number | null) => void;
   keyHandlers?: Partial<WaveformKeyHandlers>;
   /** Controls placed before the zoom controls. */
   toolbarStart?: ReactNode;
@@ -144,17 +150,18 @@ interface DrawInput {
   cursor: number | null;
   regions: WaveformRegion[];
   selectionLabel?: string;
+  formatLabel: (seconds: number) => string;
 }
 
 function drawTimeline(input: DrawInput): void {
-  const { ctx, width, deviceWidth, dpr, lanesHeight, totalHeight, view, blocks, range, point, cursor, regions, selectionLabel } = input;
+  const { ctx, width, deviceWidth, dpr, lanesHeight, totalHeight, view, blocks, range, point, cursor, regions, selectionLabel, formatLabel } = input;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, totalHeight);
   ctx.fillStyle = "#1f2937";
   ctx.fillRect(0, 0, width, RULER_HEIGHT);
   ctx.fillStyle = "#111827";
   ctx.fillRect(0, RULER_HEIGHT, width, lanesHeight);
-  if (!blocks.length || view.span <= 0) return;
+  if (view.span <= 0) return;
 
   const pxPerSec = width / view.span;
   const xOf = (t: number) => (t - view.start) * pxPerSec;
@@ -182,7 +189,7 @@ function drawTimeline(input: DrawInput): void {
       ctx.fillStyle = "rgba(255,255,255,0.05)";
       ctx.fillRect(x - 0.5, RULER_HEIGHT, 1, lanesHeight);
       ctx.fillStyle = "#9ca3af";
-      ctx.fillText(formatTimeMs(t), x + 3, 11);
+      ctx.fillText(formatLabel(t), x + 3, 11);
     }
   }
 
@@ -198,8 +205,8 @@ function drawTimeline(input: DrawInput): void {
   }
 
   const primary = blocks[0];
-  const laneCount = blockLanes(primary);
-  const laneHeight = lanesHeight / laneCount;
+  const laneCount = primary ? blockLanes(primary) : 0;
+  const laneHeight = lanesHeight / Math.max(1, laneCount);
   const inSelection = (t: number) => !!range && t >= range.start && t < range.end;
   const columnBlocks = blocks.filter((b): b is Extract<PeakBlock, { kind: "peaks" }> => b.kind === "peaks" && blockLanes(b) === laneCount);
 
@@ -314,6 +321,7 @@ export default function WaveformTimeline({
   fallbackDuration = 0,
   onSourceStateChange,
   onDurationChange,
+  onHoverTimeChange,
   keyHandlers,
   toolbarStart,
   renderLanes,
@@ -333,6 +341,9 @@ export default function WaveformTimeline({
   const [width, setWidth] = useState(0);
   const [view, setView] = useState<AudioTimeView>({ start: 0, span: 0 });
   const [hoverTime, setHoverTime] = useState<number | null>(null);
+  const onHoverTimeChangeRef = useRef(onHoverTimeChange);
+  onHoverTimeChangeRef.current = onHoverTimeChange;
+  useEffect(() => onHoverTimeChangeRef.current?.(hoverTime), [hoverTime]);
   const [draftRange, setDraftRange] = useState<AudioTimeRange | null>(null);
   const [draftPoint, setDraftPoint] = useState<number | null>(null);
   const [snap, setSnap] = useState(snapSeconds);
@@ -375,6 +386,9 @@ export default function WaveformTimeline({
   const editable = !disabled && selectionMode !== "none";
   const cursor = cursorProp ?? null;
   const showPlayhead = playheadVisible ?? !!transport;
+  // Video with a known rate: frame snapping, frame I/O marks, timecode labels and frame inputs.
+  const fps = mediaKind === "video" && transport?.fps ? transport.fps : null;
+  const formatTime = useCallback((t: number) => (fps ? formatTimecode(t, fps) : formatTimeMs(t)), [fps]);
 
   const propRange = isValidRange(selection) && duration > 0
     ? { start: clamp(selection.start, 0, duration), end: clamp(selection.end, 0, duration) }
@@ -446,9 +460,9 @@ export default function WaveformTimeline({
 
     drawTimeline({
       ctx, width, deviceWidth, dpr, lanesHeight, totalHeight, view, blocks,
-      range: shownRange, point: shownPoint, cursor, regions: regions ?? [], selectionLabel,
+      range: shownRange, point: shownPoint, cursor, regions: regions ?? [], selectionLabel, formatLabel: formatTime,
     });
-  }, [source, ready, blockVersion, view, width, lanesHeight, totalHeight, regionsKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [source, ready, blockVersion, view, width, lanesHeight, totalHeight, regionsKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel, formatTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- playhead -----------------------------------------------------------
   const dragRef = useRef<WaveformDrag | null>(null);
@@ -683,8 +697,9 @@ export default function WaveformTimeline({
       case "markIn":
       case "markOut": {
         if (selectionMode !== "range" || !editable) return false;
-        const at = clamp(snapTime(positionNow(), snap), 0, duration);
-        const range = markRangeEdge(shownRange, action.type === "markIn" ? "start" : "end", at, duration, minLength);
+        const edge = action.type === "markIn" ? "start" : "end";
+        const at = fps ? videoMarkTime(edge, positionNow(), fps, duration) : clamp(snapTime(positionNow(), snap), 0, duration);
+        const range = markRangeEdge(shownRange, edge, at, duration, minLength);
         if (isValidRange(range)) emitRange(range);
         return true;
       }
@@ -760,7 +775,9 @@ export default function WaveformTimeline({
     );
   };
 
-  const snapOptions: number[] = Array.from(new Set<number>([...SNAP_CHOICES_SECONDS, snapSeconds])).sort((a, b) => a - b);
+  const snapOptions: Array<{ value: number; label: string }> = fps
+    ? [{ value: 0, label: "Off" }, { value: 1 / fps, label: "1 frame" }, { value: 10 / fps, label: "10 frames" }]
+    : Array.from(new Set<number>([...SNAP_CHOICES_SECONDS, snapSeconds])).sort((a, b) => a - b).map((value) => ({ value, label: snapLabel(value) }));
   const viewEnd = view.start + view.span;
   const playheadX = xOf(playheadTime);
   const playheadShown = showPlayhead && view.span > 0 && playheadX >= 0 && playheadX <= width;
@@ -798,8 +815,8 @@ export default function WaveformTimeline({
               disabled={disabled}
               className="h-6 rounded border border-gray-700 bg-gray-800 px-1 text-xs text-gray-100 focus:border-violet-500 focus:outline-none"
             >
-              {snapOptions.map((s) => (
-                <option key={s} value={String(s)}>{snapLabel(s)}</option>
+              {snapOptions.map((option) => (
+                <option key={option.value} value={String(option.value)}>{option.label}</option>
               ))}
             </select>
           </label>
@@ -809,7 +826,7 @@ export default function WaveformTimeline({
       <div
         ref={containerRef}
         tabIndex={0}
-        aria-label="Audio waveform"
+        aria-label={mediaKind === "video" ? "Video timeline" : "Audio waveform"}
         className="relative touch-none select-none overflow-hidden rounded border border-gray-700 focus:outline-none focus-visible:ring-1 focus-visible:ring-violet-500"
         style={{ height: totalHeight }}
         onPointerDown={onLanesPointerDown}
@@ -866,14 +883,49 @@ export default function WaveformTimeline({
       {belowScrollbar}
 
       <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-gray-400">
-        <span>Duration {formatTimeMs(duration)}</span>
-        {cursor != null && <span>Cursor {formatTimeMs(cursor)}</span>}
-        {transport && showPlayhead && <span>Playhead {formatTimeMs(playheadTime)}</span>}
-        <span>Pointer {hoverTime != null ? formatTimeMs(hoverTime) : "--:--.---"}</span>
-        <span>View {formatTimeMs(view.start)}–{formatTimeMs(viewEnd)}</span>
+        <span>Duration {formatTime(duration)}</span>
+        {cursor != null && <span>Cursor {formatTime(cursor)}</span>}
+        {transport && showPlayhead && <span>Playhead {formatTime(playheadTime)}</span>}
+        <span>Pointer {hoverTime != null ? formatTime(hoverTime) : "--"}</span>
+        <span>View {formatTime(view.start)}–{formatTime(viewEnd)}</span>
       </div>
 
-      {selectionMode === "range" && (
+      {selectionMode === "range" && fps && (
+        <div className="grid grid-cols-3 items-end gap-2">
+          <div>
+            <label className="mb-1 block text-xs text-gray-400">First frame</label>
+            <NumberInput
+              label="Selection first frame"
+              value={shownRange ? frameBoundaryAt(shownRange.start, fps) : 0}
+              onCommit={(v) => commitTypedEdge("start", Math.max(0, Math.round(v)) / fps)}
+              min={0}
+              max={duration > 0 ? lastFrameIndex(duration, fps) : undefined}
+              step={1}
+              parse="int"
+              disabled={!editable || !ready}
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-gray-400">Last frame</label>
+            <NumberInput
+              label="Selection last frame"
+              value={shownRange ? Math.max(0, frameBoundaryAt(shownRange.end, fps) - 1) : 0}
+              onCommit={(v) => commitTypedEdge("end", (Math.max(0, Math.round(v)) + 1) / fps)}
+              min={0}
+              max={duration > 0 ? lastFrameIndex(duration, fps) : undefined}
+              step={1}
+              parse="int"
+              disabled={!editable || !ready}
+              className="w-full"
+            />
+          </div>
+          <p className="pb-1.5 font-mono text-[11px] tabular-nums text-gray-400">
+            Length {shownRange ? `${frameBoundaryAt(shownRange.end, fps) - frameBoundaryAt(shownRange.start, fps)} frames` : "--"}
+          </p>
+        </div>
+      )}
+      {selectionMode === "range" && !fps && (
         <div className="grid grid-cols-3 items-end gap-2">
           <div>
             <label className="mb-1 block text-xs text-gray-400">Start (s)</label>
@@ -932,6 +984,7 @@ export default function WaveformTimeline({
             ? "Drag to select, drag an edge to resize, drag inside to move; click outside sets the cursor. "
             : "Click or drag to set the position. "}
           Ctrl/Cmd+wheel zooms at the pointer; Shift+wheel scrolls. Arrow keys move a focused handle by one snap step (Shift: 10 steps).
+          {fps ? " I and O mark the first and last frame of the selection at the frame on screen." : ""}
         </p>
       )}
     </div>

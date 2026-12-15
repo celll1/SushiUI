@@ -1,13 +1,7 @@
 import { saveTempImage, deleteTempImageRef } from "./tempImageStorage";
-import {
-  INPAINT_VIDEO_INPUT_KEY,
-  INPAINT_VIDEO_PENDING_KEY,
-  OUTPAINT_VIDEO_INPUT_KEY,
-  OUTPAINT_VIDEO_PENDING_KEY,
-  saveMediaInput,
-} from "./mediaInputStorage";
 import { roundFloat } from "./numberUtils";
-import { type PendingMediaSlot, deliverPendingMedia } from "./mediaTransfer";
+import type { AudioTimeRange } from "./audioWaveform";
+import { type PendingMediaSlot, type PendingVideoInfo, deliverPendingMedia } from "./mediaTransfer";
 
 /**
  * Common parameters that can be sent between panels
@@ -333,29 +327,33 @@ export async function fetchUrlToFile(url: string, filename?: string): Promise<Fi
   return new File([blob], name, { type: blob.type });
 }
 
-/**
- * Sends a video result to the Outpaint panel's outpaint_vid clip input.
- * The File is materialized before navigation so a missed same-tab event is
- * recovered from IndexedDB when the destination panel mounts.
- */
-export async function sendVideoToOutpaint(videoUrl: string): Promise<void> {
-  const file = await fetchUrlToFile(videoUrl);
-  await saveMediaInput(OUTPAINT_VIDEO_INPUT_KEY, file);
-  localStorage.removeItem("outpaint_input_video");
-  localStorage.setItem(OUTPAINT_VIDEO_PENDING_KEY, "1");
-  window.dispatchEvent(new Event("outpaint_input_video_updated"));
+export interface VideoSendOptions {
+  galleryId?: number | null;
+  intent?: string;
+  /** Seconds of `video.frames`. */
+  range?: AudioTimeRange | null;
+  params?: Record<string, unknown>;
+  video?: PendingVideoInfo | null;
+}
+
+function deliverVideo(slot: "inpaint.video" | "outpaint.video", url: string, options: VideoSendOptions): Promise<void> {
+  return deliverPendingMedia({
+    slot, kind: "video", url, galleryId: options.galleryId ?? null, range: options.range ?? null, point: null,
+    intent: options.intent ?? "input", arch: null, params: options.params ?? {}, lyrics: null, video: options.video ?? null,
+  });
 }
 
 /**
- * Sends a video result/clip to the Inpaint panel's temporal inpaint clip
- * input. The File is persisted before the destination panel is notified.
+ * A playable clip to Outpaint's outpaint_vid input, read on Outpaint's mount if it is not mounted now.
+ * Rejects when the send could not be queued.
  */
-export async function sendVideoToInpaint(videoUrl: string): Promise<void> {
-  const file = await fetchUrlToFile(videoUrl);
-  await saveMediaInput(INPAINT_VIDEO_INPUT_KEY, file);
-  localStorage.removeItem("inpaint_input_video");
-  localStorage.setItem(INPAINT_VIDEO_PENDING_KEY, "1");
-  window.dispatchEvent(new Event("inpaint_input_video_updated"));
+export function sendVideoToOutpaint(videoUrl: string, options: VideoSendOptions = {}): Promise<void> {
+  return deliverVideo("outpaint.video", videoUrl, options);
+}
+
+/** A playable clip to Inpaint's temporal-inpaint input; see sendVideoToOutpaint. */
+export function sendVideoToInpaint(videoUrl: string, options: VideoSendOptions = {}): Promise<void> {
+  return deliverVideo("inpaint.video", videoUrl, options);
 }
 
 interface WholeMediaSendOptions {

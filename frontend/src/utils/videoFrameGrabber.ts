@@ -1,3 +1,5 @@
+import { frameAt } from "./mediaTransport";
+
 // Off-DOM frame-grab utility shared by the inpaint/outpaint timelines' hover
 // and drag previews. One hidden <video> + <canvas> pair is kept per source
 // URL (not per call), and every grab for that source shares them, so a drag
@@ -27,6 +29,8 @@ interface GrabberState {
   latestKey: string;
   /** Set once `ensureVideo` fails for this source; further grabs return null immediately instead of creating a fresh detached `<video>` per call. */
   failed: boolean;
+  /** Set by releaseVideoFrameGrabber; a decoder still opening for it is discarded. */
+  released: boolean;
 }
 
 export interface FrameGrabResult {
@@ -49,15 +53,21 @@ const SEEK_EPSILON_SEC = 1 / 120;
 
 const states = new Map<string, GrabberState>();
 
-function quantize(seconds: number): string {
+// A pool keeps its own decoder and supersede order, so a filmstrip does not cancel a hover preview.
+const stateKey = (src: string, pool?: string) => (pool ? `${pool}\n${src}` : src);
+
+// With the clip's frame rate, one key per frame: the 1/30 s grid merges neighbouring frames above 30 fps.
+function quantize(seconds: number, fps?: number): string {
+  if (fps && fps > 0) return `f${frameAt(seconds, fps)}`;
   return (Math.round(Math.max(0, seconds) / QUANTIZE_SEC) * QUANTIZE_SEC).toFixed(3);
 }
 
-function getState(src: string): GrabberState {
-  let state = states.get(src);
+function getState(src: string, pool?: string): GrabberState {
+  const key = stateKey(src, pool);
+  let state = states.get(key);
   if (!state) {
-    state = { video: null, canvas: null, cache: new Map(), cacheOrder: [], chain: Promise.resolve(), latestKey: "", failed: false };
-    states.set(src, state);
+    state = { video: null, canvas: null, cache: new Map(), cacheOrder: [], chain: Promise.resolve(), latestKey: "", failed: false, released: false };
+    states.set(key, state);
   }
   return state;
 }
@@ -100,6 +110,11 @@ async function ensureVideo(state: GrabberState, src: string): Promise<HTMLVideoE
   } catch (error) {
     state.failed = true;
     console.error("[videoFrameGrabber] Failed to open source for frame grabbing (will not retry):", error);
+    return null;
+  }
+  if (state.released) {
+    video.src = "";
+    video.load();
     return null;
   }
   state.video = video;
@@ -152,7 +167,7 @@ async function captureAt(state: GrabberState, video: HTMLVideoElement, time: num
 
 /**
  * Grabs a small thumbnail of `src` (a video object/file URL) at `time`
- * seconds. Cached per (src, time quantized to 1/30s); concurrent/rapid calls
+ * seconds. Cached per (src, frame index at `fps`, else time quantized to 1/30 s); concurrent/rapid calls
  * for the same source share one decoder and are serialized so none hang, but
  * a call superseded by a newer one before its turn comes up resolves from
  * whatever is cached instead of performing its own (by-then-stale) seek --
@@ -162,11 +177,11 @@ async function captureAt(state: GrabberState, video: HTMLVideoElement, time: num
 export async function grabVideoFrame(
   src: string,
   time: number,
-  options?: { maxWidth?: number }
+  options?: { maxWidth?: number; pool?: string; fps?: number | null }
 ): Promise<FrameGrabResult | null> {
   if (!src || !Number.isFinite(time)) return null;
-  const state = getState(src);
-  const key = quantize(time);
+  const state = getState(src, options?.pool);
+  const key = quantize(time, options?.fps ?? undefined);
   state.latestKey = key;
 
   const cached = state.cache.get(key);
@@ -200,14 +215,16 @@ export async function grabVideoFrame(
   return run;
 }
 
-/** Releases the off-DOM <video>/<canvas> and cache kept for `src`. Call on cleanup (e.g. when the input clip is cleared/replaced). */
+/** Releases the off-DOM <video>/<canvas> and cache kept for `src`, in every pool. Call on cleanup (e.g. when the input clip is cleared/replaced). */
 export function releaseVideoFrameGrabber(src: string | null | undefined): void {
   if (!src) return;
-  const state = states.get(src);
-  if (!state) return;
-  if (state.video) {
-    state.video.src = "";
-    state.video.load();
+  for (const [key, state] of [...states]) {
+    if (key !== src && !key.endsWith(`\n${src}`)) continue;
+    state.released = true;
+    if (state.video) {
+      state.video.src = "";
+      state.video.load();
+    }
+    states.delete(key);
   }
-  states.delete(src);
 }

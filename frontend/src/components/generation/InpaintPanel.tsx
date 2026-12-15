@@ -118,10 +118,11 @@ import {
 import {
   deleteMediaInput,
   INPAINT_VIDEO_INPUT_KEY,
-  INPAINT_VIDEO_PENDING_KEY,
   loadMediaInput,
   saveMediaInput,
 } from "@/utils/mediaInputStorage";
+import { type HeldInpaintVideoSend, type SentVideoSource, SENT_VIDEO_SOURCE_STORAGE_KEYS, frameRateMismatchNote, readHeldInpaintVideoSend, readSentVideoSource, sentVideoSourceFor, sentVideoSourceForClip, temporalInpaintSendReady, usePendingMedia, videoUploadFor, writeHeldInpaintVideoSend, writeSentVideoSource } from "@/utils/mediaTransfer";
+import { inpaintClipPlan, resolveInpaintVideoSend } from "@/utils/mediaSendTargets";
 import { previewStorageKeys, saveImagePreview, clearImagePreview, loadVideoPreview, saveVideoPreview, playbackUrlOf, clearVideoPreview, outputExists, stripCacheBuster, withCacheBuster, imagePreviewGone } from "@/utils/previewStorage";
 import { sendToPanel, sendImageToImg2Img, sendImageToUpscale, sendImageToOutpaint, sendVideoToOutpaint, sendVideoToInpaint, sendVideoToReference, fetchUrlToFile } from "@/utils/sendHelpers";
 import { fixFloatingPointParams } from "@/utils/numberUtils";
@@ -688,12 +689,31 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       console.error("[Inpaint] A queued video mask persistence operation failed:", error);
     });
   }, []);
-  // Distinguishes overlapping invocations of the `inpaint_input_video_updated`
-  // handler (mount + a sender's replace event firing again before the first
-  // invocation's awaits have resolved) from one another, since the `cancelled`
-  // flag below only distinguishes "still mounted" from "unmounted" and cannot
-  // tell two in-flight invocations of the SAME still-mounted effect apart.
+  // Advanced by every clip load (mount restore, sent clip), upload and Clear: a
+  // load whose number is no longer current discards its result.
   const videoInputRunSeqRef = useRef(0);
+  const videoSendSeqRef = useRef(0);
+  const loadVideoInputRef = useRef<(sent?: File) => Promise<boolean>>(async () => false);
+  // A sent clip's frames, applied once that clip's metadata and a temporal-inpaint model are in
+  // (temporalInpaintSendReady). Mirrored to localStorage so it outlives a tab switch or reload.
+  const [heldVideoSend, setHeldVideoSendState] = useState<HeldInpaintVideoSend | null>(null);
+  const setHeldVideoSend = useCallback((next: HeldInpaintVideoSend | null) => {
+    setHeldVideoSendState(next);
+    writeHeldInpaintVideoSend(window.localStorage, next);
+  }, []);
+  useEffect(() => {
+    setHeldVideoSendState(readHeldInpaintVideoSend(window.localStorage));
+  }, []);
+  const [inputVideoExpand, setInputVideoExpand] = useState(0);
+  // The original a sent clip uploads at generation time, and its frame rate.
+  const [sentVideoSource, setSentVideoSourceState] = useState<SentVideoSource | null>(null);
+  const setSentVideoSource = useCallback((next: SentVideoSource | null) => {
+    setSentVideoSourceState(next);
+    writeSentVideoSource(window.localStorage, SENT_VIDEO_SOURCE_STORAGE_KEYS.inpaint, next);
+  }, []);
+  useEffect(() => {
+    setSentVideoSourceState(readSentVideoSource(window.localStorage, SENT_VIDEO_SOURCE_STORAGE_KEYS.inpaint));
+  }, []);
   // Local UI state (not a generation param): whether the rasterized mask
   // preview overlay is drawn on top of the input clip, and its opacity.
   // Defaults on -- the whole point of the overlay is to be visible by
@@ -776,7 +796,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // Playback source for the <video> element, when it differs from
   // generatedVideo (a video_lossless FFV1-in-mkv master no browser can
   // decode): its H.264 mp4 proxy. generatedVideo itself stays the master
-  // for send-to/reference actions. Falls back to generatedVideo when null.
+  // for reference/Studio actions; inpaint/outpaint sends use this playable
+  // file, which those panels must decode. Falls back to generatedVideo when null.
   const [generatedVideoPlaybackUrl, setGeneratedVideoPlaybackUrl] = useState<string | null>(null);
   const [generatedVideoInfo, setGeneratedVideoInfo] = useState<{ num_frames?: number; fps?: number; duration?: number } | null>(null);
   const [generatedVideoSeed, setGeneratedVideoSeed] = useState<number | null>(null);
@@ -922,6 +943,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
     ? Math.max(1, Math.round(videoDurationSec * clipFrameRate))
     : 0;
   const videoRawFrames = clipFramesOverride ?? estimatedRawFrames;
+  const activeSentVideoSource = sentVideoSourceForClip(sentVideoSource, clipSignatureOf(videoFile));
+  const sentVideoRateNote = frameRateMismatchNote(activeSentVideoSource?.fps ?? null, clipFrameRate, clipFramesOverride != null);
   // The Regenerate Range timeline's synced playhead/seek/loop, against the
   // SAME <video> rendered above -- attachKey is the preview URL so the hook
   // re-attaches whenever a new clip is loaded into that element.
@@ -1469,7 +1492,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // retry above, but as its OWN effect keyed on `videoFile` (and
   // `videoMaskAbortEpoch`) too: the mount-time restore attempt runs while
   // `videoFile` is still null (the clip is loaded asynchronously by the
-  // separate `inpaint_input_video_updated` handler), so folding this into the
+  // separate `loadVideoInput` effect), so folding this into the
   // `[isBackendReady]`-only effect meant it fired exactly once, at a point
   // `videoFile` was always null, and then never again for the lifetime of the
   // panel -- the one case that most needs a retry (a persisted record whose
@@ -1588,26 +1611,20 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
     };
   }, []);
 
-  // Restore the persisted clip on mount and reload it when a sender replaces
-  // the IndexedDB record. The legacy URL path is retained for older tabs.
+  // Restore the persisted clip on mount; a sent clip (usePendingMedia below)
+  // replaces it through the same path.
   useEffect(() => {
     let cancelled = false;
-    const handleVideoInputUpdate = async () => {
-      // A fresh run id for THIS invocation: mount fires this handler once,
-      // and a sender's replace event can fire it again before that first
-      // invocation's `await`s (loadMediaInput/loadVideoMaskManifest, etc.)
-      // have resolved. `isStale()` lets every await-resumption below tell
-      // "a newer invocation has since started" apart from "I am still the
-      // most recent invocation" -- `cancelled` alone only ever catches
-      // unmount, not this overlap.
+    const loadVideoInput = async (sent?: File): Promise<boolean> => {
+      // A fresh run id for THIS invocation: the mount restore and a sent clip
+      // can overlap, and the latest one wins. `cancelled` alone only ever
+      // catches unmount, not this overlap.
       const runId = ++videoInputRunSeqRef.current;
       const isStale = () => cancelled || runId !== videoInputRunSeqRef.current;
-      const url = localStorage.getItem("inpaint_input_video");
-      const isReplacement = url !== null || localStorage.getItem(INPAINT_VIDEO_PENDING_KEY) === "1";
+      const isReplacement = sent != null;
+      let loaded = false;
       try {
-        const file = url
-          ? await fetchUrlToFile(url)
-          : await loadMediaInput(INPAINT_VIDEO_INPUT_KEY);
+        const file = sent ?? await loadMediaInput(INPAINT_VIDEO_INPUT_KEY);
         if (!file || isStale()) {
           if (!file && !isStale()) {
             // No clip at all -- nothing a persisted mask manifest could
@@ -1629,10 +1646,14 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
               ),
             );
           }
-          return;
+          return false;
         }
-        if (url) await saveMediaInput(INPAINT_VIDEO_INPUT_KEY, file);
-        if (isStale()) return;
+        if (sent) {
+          await saveMediaInput(INPAINT_VIDEO_INPUT_KEY, file).catch((error) => {
+            console.error("[Inpaint] Failed to persist the sent video:", error);
+          });
+        }
+        if (isStale()) return false;
         // Everything that describes the clip must be settled BEFORE its src
         // is attached below: `loadedmetadata` fires once and never again for
         // an unchanged src, so anything landing after it (these used to sit
@@ -1671,6 +1692,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           return URL.createObjectURL(file);
         });
         setVideoFile(file);
+        loaded = true;
         if (isReplacement) {
           setVideoMaskManifest((previous) =>
             createDefaultVideoMaskManifest(previous.canvas.width, previous.canvas.height),
@@ -1724,8 +1746,6 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       } catch (error) {
         console.error("[Inpaint] Failed to restore input video:", error);
       } finally {
-        if (url) localStorage.removeItem("inpaint_input_video");
-        localStorage.removeItem(INPAINT_VIDEO_PENDING_KEY);
         // Always flips, including on the "no clip"/error paths above -- the
         // persist effect below must never fire before this first restore
         // attempt (successful or not) has had its chance to run. Skipped
@@ -1733,14 +1753,41 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         // this itself once IT completes.
         if (!isStale()) setVideoMaskHydrated(true);
       }
+      return loaded;
     };
-    window.addEventListener("inpaint_input_video_updated", handleVideoInputUpdate);
-    void handleVideoInputUpdate();
+    loadVideoInputRef.current = loadVideoInput;
+    void loadVideoInput();
     return () => {
       cancelled = true;
-      window.removeEventListener("inpaint_input_video_updated", handleVideoInputUpdate);
     };
   }, []);
+
+  // Video sent to the temporal-inpaint input, taken on mount or on its event.
+  // A later send, an upload or Clear during the fetch supersedes this send; an
+  // unmount puts the record back. The signature-guarded source and hold are
+  // persisted before the load, so an unmount mid-load cannot lose them.
+  usePendingMedia("inpaint.video", async (record, receiver) => {
+    const send = ++videoSendSeqRef.current;
+    const input = videoInputRunSeqRef.current;
+    let file: File;
+    try {
+      file = await fetchUrlToFile(record.url);
+    } catch (error) {
+      if (!receiver.isMounted()) return "restore";
+      console.error("[Inpaint] Failed to load sent video:", error);
+      alert(`The sent video could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    if (!receiver.isMounted()) return "restore";
+    if (send !== videoSendSeqRef.current || input !== videoInputRunSeqRef.current) return;
+    const clip = clipSignatureOf(file);
+    if (clip) {
+      setSentVideoSource(sentVideoSourceFor(record, clip));
+      setHeldVideoSend({ clip, frames: record.video?.frames ?? null, range: record.range, numFrames: record.video?.numFrames ?? null, createdAt: Date.now() });
+    }
+    if (!(await loadVideoInputRef.current(file))) return receiver.isMounted() ? undefined : "restore";
+    setInputVideoExpand((n) => n + 1);
+  });
 
   useEffect(() => {
     if (inputImagePreview) {
@@ -1929,6 +1976,24 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
     }));
   }, [generationDefaults]);
 
+  // A sent clip's trim and range, after the restores and defaults above and once the
+  // clip's metadata is in (applyClipLength has run for it) on a model with video constraints.
+  useEffect(() => {
+    if (!heldVideoSend || !temporalInpaintSendReady({
+      isInitialLoad,
+      defaultsLoaded: generationDefaults != null,
+      clipMatches: clipSignaturesMatch(heldVideoSend.clip, clipSignatureOf(videoFile)),
+      durationSec: videoDurationSec,
+      temporalInpaint: supportsTemporalInpaint && videoConstraints != null,
+    })) return;
+    const { clipFrames, plan } = resolveInpaintVideoSend(heldVideoSend, { rawFrames: videoRawFrames, clipFrameRate }, archCapabilities, loadedArchType);
+    if (clipFrames != null) setClipFramesOverride(clipFrames);
+    setParams(prev => ({ ...prev, ...plan.params }));
+    setRegenerateRangeReplacedNotice(plan.notice);
+    setHeldVideoSend(null);
+  }, [heldVideoSend, isInitialLoad, generationDefaults, videoFile, videoDurationSec, supportsTemporalInpaint, videoConstraints, videoRawFrames,
+    clipFrameRate, archCapabilities, loadedArchType, setHeldVideoSend]);
+
   // Re-resolve `steps`/`cfg_scale` from the schema API's per-arch IMAGE
   // overlay (backend IMAGE_GEN_ARCH_OVERLAYS -- NOT the merged `inpaint` base
   // above) whenever the LOADED ARCHITECTURE changes -- mirrors Txt2ImgPanel's
@@ -1956,6 +2021,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
 
   const resetToDefault = () => {
     setParams(DEFAULT_PARAMS);
+    setHeldVideoSend(null);
     localStorage.removeItem(STORAGE_KEY);
   };
 
@@ -2486,20 +2552,11 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // Trim (start + end) that brings a clip of `raw` frames to `target`, and the
   // range that fits inside the result. Applied on load and by the "Fit" button,
   // and it mirrors the route's rule so the panel and the route cannot disagree.
-  const applyClipLength = (raw: number, target: number | null) => {
-    const trimEnd = target != null ? Math.max(0, raw - target) : 0;
-    const trimmed = target ?? raw;
-    // A default range: the middle third, snapped to latent-group boundaries.
-    const spans = latentGroupSpans(latentChunkPattern, trimmed, videoConstraints);
-    const snapped = snapRangeToLatentGroups(
-      spans, Math.floor(trimmed / 3), Math.ceil((2 * trimmed) / 3));
-    setParams(prev => ({
-      ...prev,
-      input_trim_start_frames: 0,
-      input_trim_end_frames: trimEnd,
-      regenerate_start_frame: snapped.start,
-      regenerate_end_frame: snapped.end,
-    }));
+  // A default range: the middle third, snapped to latent-group boundaries.
+  // The rule is inpaintClipPlan, shared with clips sent from the gallery.
+  const applyClipLength = (raw: number) => {
+    const { params: clipParams } = inpaintClipPlan(raw, archCapabilities, loadedArchType);
+    setParams(prev => ({ ...prev, ...clipParams }));
   };
 
   const resetVideoMaskTimeline = () => {
@@ -2532,6 +2589,10 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       return;
     }
     preserveVideoSettingsRef.current = false;
+    ++videoInputRunSeqRef.current;
+    setVideoMaskHydrated(true);
+    setHeldVideoSend(null);
+    setSentVideoSource(null);
     resetVideoMaskTimeline();
     setVideoFile(file);
     setVideoDurationSec(null);
@@ -2569,7 +2630,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       setVideoDurationSec(duration);
       const raw = Math.max(1, Math.round(duration * clipFrameRate));
       if (isNewClipSource && !preserveSettings) {
-        applyClipLength(raw, largestValidVideoFrameCount(archCapabilities, loadedArchType, raw));
+        applyClipLength(raw);
       }
     }
     const { videoWidth, videoHeight } = e.currentTarget;
@@ -2608,6 +2669,10 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       releaseVideoFrameGrabber(videoPreviewUrl);
       URL.revokeObjectURL(videoPreviewUrl);
     }
+    ++videoInputRunSeqRef.current;
+    setVideoMaskHydrated(true);
+    setHeldVideoSend(null);
+    setSentVideoSource(null);
     setVideoFile(null);
     setVideoPreviewUrl(null);
     setVideoDurationSec(null);
@@ -2789,13 +2854,21 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   };
 
   // generatedVideo (inpaint_vid) result -> Outpaint's outpaint_vid clip input.
+  // The result plays from its proxy in the receiving panel and uploads the original.
+  const resultVideoInfo = () => ({
+    fps: generatedVideoInfo?.fps ?? null,
+    numFrames: generatedVideoInfo?.num_frames ?? null,
+    frames: null,
+    masterUrl: generatedVideo,
+  });
+
   const sendVideoResultToOutpaint = async () => {
     if (!generatedVideo) {
       alert("No video to send");
       return;
     }
     try {
-      await sendVideoToOutpaint(generatedVideo);
+      await sendVideoToOutpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() });
     } catch (error) {
       console.error("[Inpaint] Failed to send video to outpaint:", error);
       alert("Failed to send the video to outpaint");
@@ -2812,7 +2885,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       return;
     }
     try {
-      await sendVideoToInpaint(generatedVideo);
+      await sendVideoToInpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() });
     } catch (error) {
       console.error("[Inpaint] Failed to reuse video as inpaint input:", error);
       alert("Failed to send the video to inpaint");
@@ -3408,7 +3481,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         type: "inpaint_vid",
         panel: "inpaint",
         params: videoParams as any,
-        inputVideo: videoFile,
+        inputVideo: videoUploadFor(sentVideoSource, videoFile, clipSignatureOf(videoFile)) ?? videoFile,
         ...(spatialMaskFiles ? { spatialMaskFiles } : {}),
         ...(hasH3References ? { references: h3References } : {}),
         prompt: videoParams.prompt,
@@ -5126,6 +5199,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           collapsible={true}
           defaultCollapsed={false}
           storageKey="inpaint_video_input_collapsed"
+          expandSignal={inputVideoExpand}
           collapsedPreview={
             videoPreviewUrl ? (
               <span className="text-green-400 text-sm">✓ Clip loaded</span>
@@ -5315,6 +5389,12 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                     <p>The trimmed length must match a length supported by the model. Generation never trims automatically because that would remove frames selected for preservation.</p>
                   </InlineHelp>
                 </div>
+                {activeSentVideoSource?.uploadUrl && (
+                  <p className="text-xs text-gray-400">
+                    Plays the browser-playable copy; generation uploads the original file {activeSentVideoSource.uploadUrl.split("/").pop()}.
+                  </p>
+                )}
+                {sentVideoRateNote && <p className="text-xs text-amber-400">{sentVideoRateNote}</p>}
                 {videoTrimmedLengthValid ? (
                   <p className="text-xs text-green-400">
                     Trimmed clip: {videoTrimmedFrames} frames — a length this model generates.
@@ -5335,7 +5415,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                     </p>
                     {videoTargetLength != null && (
                       <Button
-                        onClick={() => applyClipLength(videoRawFrames, videoTargetLength)}
+                        onClick={() => applyClipLength(videoRawFrames)}
                         variant="secondary"
                         size="sm"
                       >

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Activity, AudioWaveform, BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Button from "@/components/common/Button";
@@ -15,6 +15,7 @@ import SpectrogramLane from "./SpectrogramLane";
 import TransportBar from "./TransportBar";
 import WaveformTimeline, { type PeaksSourceState } from "./WaveformTimeline";
 import { type PeaksSource, serverPeaksSource } from "./peaksSource";
+import { type SendContextStore, createSendContextStore, useSendContext } from "./sendContextStore";
 import { useAudioAnalysis } from "./useAudioAnalysis";
 import { useMediaTransport } from "./useMediaTransport";
 
@@ -32,36 +33,9 @@ export interface AudioPlayerSendContext {
   duration: number;
 }
 
-/** Holds the player's send context outside the host's state, so a selection change re-renders only subscribers. */
-export interface AudioSendContextStore {
-  get(): { imageId: number; context: AudioPlayerSendContext } | null;
-  set(imageId: number, context: AudioPlayerSendContext): void;
-  subscribe(listener: () => void): () => void;
-}
-
-export function createAudioSendContextStore(): AudioSendContextStore {
-  let value: { imageId: number; context: AudioPlayerSendContext } | null = null;
-  const listeners = new Set<() => void>();
-  return {
-    get: () => value,
-    set(imageId, context) {
-      value = { imageId, context };
-      listeners.forEach((listener) => listener());
-    },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-}
-
-/** The context of the player showing `imageId`, or null. */
-export function useAudioSendContext(store: AudioSendContextStore, imageId: number | null | undefined): AudioPlayerSendContext | null {
-  const value = useSyncExternalStore(store.subscribe, store.get, () => null);
-  return value && value.imageId === imageId ? value.context : null;
-}
+export type AudioSendContextStore = SendContextStore<AudioPlayerSendContext>;
+export const createAudioSendContextStore = (): AudioSendContextStore => createSendContextStore<AudioPlayerSendContext>();
+export const useAudioSendContext = (store: AudioSendContextStore, imageId: number | null | undefined) => useSendContext(store, imageId);
 
 export interface AudioPlayerProps {
   /** Gallery id; peaks, spectrogram and analysis are read through it. */

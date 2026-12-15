@@ -3043,7 +3043,7 @@ test('pending media store delivers once, keeps send order and restores a record 
   await store.restore(taken);
   assert.equal((await store.take('img2img.audio')).url, '/outputs/x.flac');
   assert.deepEqual(Object.keys(t.PENDING_MEDIA_EVENTS).sort(),
-    ['img2img.audio', 'img2img.reference_video', 'outpaint.audio', 'txt2img.reference_video']);
+    ['img2img.audio', 'img2img.reference_video', 'inpaint.video', 'outpaint.audio', 'outpaint.video', 'txt2img.reference_video']);
 
   assert.equal(t.PENDING_MEDIA_MAX_AGE_MS, 15 * 60 * 1000);
   await store.deliver(record({createdAt: 1000}));
@@ -3304,4 +3304,478 @@ test('declared audio values stay separate from the measured analysis', () => {
     {fields: [{label: 'BPM', value: '98', source: 'ACE-Step request'}, {label: 'Key', value: 'A minor', source: 'ACE-Step request'},
       {label: 'Vocal language', value: 'ja', source: 'ACE-Step request'}], lyrics: null});
   assert.deepEqual(d.declaredAudioFields(null), {fields: [], lyrics: null});
+});
+
+// ---- P4: video player, video send targets and receivers ----
+
+const H3_CAPS = {video_constraints: {minimax_h3: {frame_multiple: 17, frame_offset: 5, min_frames: 124, max_frames: null,
+  min_decodable_frames: 22, fps_fixed: 24, latent_chunk_pattern: [1, 4, 4, 4, 4]}}};
+const CAUSAL_CAPS = {video_constraints: {causal: {frame_multiple: 8, frame_offset: 1, min_frames: 9, max_frames: null,
+  min_decodable_frames: 1, fps_fixed: null, latent_frame_policy: 'causal_first_frame_v1', temporal_scale: 8}}};
+
+test('frame rates normalise to exact NTSC values and frame boundaries survive long clips', () => {
+  const m = load('utils/mediaTransport.ts');
+  assert.equal(m.normalizeFrameRate('24'), 24);
+  assert.equal(m.normalizeFrameRate(25), 25);
+  assert.equal(m.normalizeFrameRate('23.976'), 24000 / 1001);
+  assert.equal(m.normalizeFrameRate(23.98), 24000 / 1001);
+  assert.equal(m.normalizeFrameRate('29.97'), 30000 / 1001);
+  assert.equal(m.normalizeFrameRate('30000/1001'), 30000 / 1001);
+  assert.equal(m.normalizeFrameRate(59.94), 60000 / 1001);
+  for (const bad of [null, undefined, '', 'abc', 0, -24, NaN, true]) assert.equal(m.normalizeFrameRate(bad), null, String(bad));
+
+  for (const fps of [24000 / 1001, 30000 / 1001, 24, 25]) {
+    for (const frame of [0, 1, 12, 1001, 9999, 10000, 86399]) {
+      const seconds = Math.round((frame / fps) * 1e6) / 1e6;
+      assert.equal(m.frameBoundaryAt(seconds, fps), frame, `${fps} boundary ${frame}`);
+      assert.equal(m.frameAt(m.frameSeekTime(frame, fps), fps), frame, `${fps} midpoint ${frame}`);
+    }
+  }
+  // A rounded 23.976 drifts by a whole frame within the clip; the normalised rate does not.
+  assert.notEqual(Math.floor((10000 / (24000 / 1001)) * 23.976 + 1e-6), 10000);
+});
+
+test('capture lands on the frame on screen and I/O mark that frame', () => {
+  const m = load('utils/mediaTransport.ts');
+  assert.deepEqual(m.captureFrameTarget(1.02, 24, 5), {frame: 24, time: 24.5 / 24});
+  assert.deepEqual(m.captureFrameTarget(24.5 / 24, 24, 5), {frame: 24, time: 24.5 / 24}, 'already on the midpoint: no move');
+  assert.deepEqual(m.captureFrameTarget(5, 24, 5), {frame: 119, time: 119.5 / 24}, 'End shows the last frame');
+  assert.deepEqual(m.captureFrameTarget(-1, 24, 5), {frame: 0, time: 0.5 / 24});
+  assert.deepEqual(m.captureFrameTarget(2.5, null, 5), {frame: null, time: 2.5}, 'unknown rate: the current time as is');
+  const ntsc = 30000 / 1001;
+  const atBoundary = m.captureFrameTarget(1000 / ntsc, ntsc, 60);
+  assert.equal(atBoundary.frame, 1000);
+  assert.equal(m.frameAt(atBoundary.time, ntsc), 1000);
+
+  assert.equal(m.videoMarkTime('start', 1.02, 24, 5), 24 / 24);
+  assert.equal(m.videoMarkTime('end', 1.02, 24, 5), 25 / 24, 'Out includes the frame on screen');
+  assert.equal(m.videoMarkTime('end', 5, 24, 5), 5, 'never past the end');
+  assert.equal(m.videoMarkTime('start', 5, 24, 5), 119 / 24);
+});
+
+test('a frame rate measured from presented frames ignores jitter and dropped frames', () => {
+  const m = load('utils/mediaTransport.ts');
+  assert.equal(m.estimateFrameRate(Array.from({length: 48}, (_, i) => [0.041, 0.042, 0.042][i % 3])), 24);
+  assert.equal(m.estimateFrameRate([...Array(40).fill(1001 / 24000), 2002 / 24000, 2002 / 24000]), 24000 / 1001);
+  assert.equal(m.estimateFrameRate([...Array(30).fill(0.04), 0.08, 0.08, 0.08]), 25, 'dropped frames are skipped');
+  assert.equal(m.estimateFrameRate(Array(11).fill(0.04)), null, 'too few gaps');
+  assert.equal(m.estimateFrameRate([]), null);
+});
+
+test('video send targets name the model each needs and every target builds its record', () => {
+  const s = loadSendTargets();
+  const notes = (loaded, caps) => Object.fromEntries(s.videoSendTargets(loaded, caps).map(t => [t.id, t.note]));
+  const ids = s.videoSendTargets(null, null).map(t => t.id);
+  assert.deepEqual(ids, ['inpaint_range', 'inpaint_whole', 'outpaint_whole', 'outpaint_range', 'reference_txt2img', 'reference_img2img',
+    'txt2img', 'studio_whole', 'studio_range', 'frame_img2img', 'frame_img2vid']);
+  const none = notes(null, null);
+  assert.match(none.inpaint_range, /temporal inpaint; the loaded model is none/);
+  assert.match(none.outpaint_whole, /Needs a video model/);
+  assert.match(none.reference_txt2img, /ref2va/);
+  for (const id of ['txt2img', 'studio_whole', 'studio_range', 'frame_img2img', 'frame_img2vid']) assert.equal(none[id], null, id);
+  const fl2va = notes({type: 'minimax_h3', variant: 'fl2va', is_video: true}, H3_CAPS);
+  assert.deepEqual([fl2va.inpaint_range, fl2va.outpaint_range], [null, null]);
+  assert.match(fl2va.reference_img2img, /\(fl2va\)/);
+  assert.equal(notes({type: 'minimax_h3', variant: 'ref2va'}, H3_CAPS).reference_txt2img, null);
+  assert.match(notes({type: 'minimax_h3', variant: 'hybrid'}, H3_CAPS).inpaint_whole, /temporal inpaint/);
+  assert.match(notes({type: 'ltx2', is_video: true}, {video_constraints: {ltx2: {}}, unsupported: {ltx2: {temporal_inpaint: 'no'}}}).inpaint_range,
+    /temporal inpaint/);
+  assert.match(notes({type: 'sdxl'}, H3_CAPS).outpaint_whole, /the loaded model is SDXL/);
+
+  const boxes = b => s.applyGallerySendBoxes(s.videoSendTargets(null, null), b, 'video').find(t => t.id === 'txt2img');
+  assert.equal(boxes({prompt: true, params: true}).label, 'Prompt and parameters');
+  assert.equal(boxes({prompt: true, params: false}).label, 'Prompt');
+  assert.match(boxes({prompt: false, params: false}).disabledReason, /Prompt or Params/);
+
+  const fps = 24;
+  const item = {galleryId: 9, playableUrl: '/outputs/v_preview.mp4', masterUrl: '/outputs/v.mkv', fps, numFrames: 121, duration: 121 / fps};
+  const target = id => s.videoSendTargets(null, null).find(t => t.id === id);
+  const sel = {range: {start: 12 / fps, end: 48 / fps}, currentTime: 2.01};
+  const plan = (id, selection = sel, over = {}) => { const r = s.buildVideoSend(target(id), selection, {...item, ...over}); assert.equal(r.ok, true, r.reason); return r.plan; };
+
+  for (const id of ['inpaint_range', 'inpaint_whole', 'outpaint_whole', 'outpaint_range', 'studio_whole', 'studio_range', 'frame_img2img', 'frame_img2vid']) {
+    assert.equal(plan(id).url, '/outputs/v_preview.mp4', `${id} gets the playable file`);
+  }
+  for (const id of ['reference_txt2img', 'reference_img2img', 'txt2img']) assert.equal(plan(id).url, '/outputs/v.mkv', `${id} gets the master`);
+  for (const id of s.videoSendTargets(null, null).map(t => t.id)) {
+    const p = plan(id);
+    assert.deepEqual([p.intent, p.galleryId, p.fps, p.numFrames], [id, 9, 24, 121], id);
+  }
+
+  let p = plan('inpaint_range');
+  assert.deepEqual([p.frames, p.range, p.params], [{start: 12, end: 48}, {start: 0.5, end: 2}, {}], 'frames travel unsnapped; Inpaint snaps');
+  assert.deepEqual([plan('inpaint_whole').frames, plan('inpaint_whole').params], [null, {}]);
+  p = plan('outpaint_range');
+  assert.deepEqual(p.params, {input_offset_frames: 0, input_trim_start_frames: 12, input_trim_end_frames: 121 - 48});
+  assert.deepEqual(plan('outpaint_whole').params, {input_offset_frames: 0, input_trim_start_frames: 0, input_trim_end_frames: 0});
+  assert.deepEqual(plan('studio_range').range, {start: 0.5, end: 2});
+  assert.equal(plan('studio_whole').range, null);
+  assert.deepEqual(plan('frame_img2img').capture, {frame: 48, time: 48.5 / 24});
+  assert.equal(plan('frame_img2vid', {range: null, currentTime: 0}).capture.frame, 0);
+
+  const fail = (id, selection, over = {}) => s.buildVideoSend(target(id), selection, {...item, ...over});
+  assert.match(fail('inpaint_range', {range: null, currentTime: 0}).reason, /Select a range/);
+  assert.match(fail('outpaint_range', sel, {fps: null}).reason, /frame rate is not known/);
+  assert.match(fail('outpaint_range', sel, {numFrames: null}).reason, /frame count/);
+  assert.match(fail('inpaint_range', {range: {start: 0.5, end: 0.51}, currentTime: 0}).reason, /no whole frame/);
+  assert.match(fail('frame_img2img', {range: null, currentTime: null}).reason, /not loaded/);
+  const noRate = fail('studio_range', {range: {start: -1, end: 9}, currentTime: 0}, {fps: null, numFrames: null, duration: 5});
+  assert.deepEqual(noRate.plan.range, {start: 0, end: 5}, 'Studio takes seconds when the rate is unknown');
+  assert.equal(noRate.plan.frames, null);
+  assert.equal(fail('frame_img2img', {range: null, currentTime: 1}, {fps: null}).plan.capture.frame, null);
+  // A selection past the clip is cut at the last frame.
+  assert.deepEqual(plan('outpaint_range', {range: {start: 100 / fps, end: 200 / fps}, currentTime: 0}).params,
+    {input_offset_frames: 0, input_trim_start_frames: 100, input_trim_end_frames: 0});
+});
+
+test('frame selections convert exactly at fractional frame rates', () => {
+  const s = loadSendTargets();
+  const m = load('utils/mediaTransport.ts');
+  const target = id => s.videoSendTargets(null, null).find(t => t.id === id);
+  for (const raw of ['23.976', '29.97', '30000/1001', 59.94]) {
+    const fps = m.normalizeFrameRate(raw);
+    const numFrames = 30000;
+    const item = {galleryId: 1, playableUrl: '/p.mp4', masterUrl: '/m.mkv', fps, numFrames, duration: numFrames / fps};
+    for (const [start, end] of [[0, 1], [1, 2], [9999, 10001], [12345, 29999], [29999, 30000]]) {
+      // What the player selects: frame boundaries in seconds, rounded to microseconds.
+      const range = {start: Math.round((start / fps) * 1e6) / 1e6, end: Math.round((end / fps) * 1e6) / 1e6};
+      const r = s.buildVideoSend(target('outpaint_range'), {range, currentTime: 0}, item);
+      assert.equal(r.ok, true, `${raw} ${start}-${end}`);
+      assert.deepEqual(r.plan.frames, {start, end}, `${raw} ${start}-${end}`);
+      assert.deepEqual(r.plan.params, {input_offset_frames: 0, input_trim_start_frames: start, input_trim_end_frames: numFrames - end});
+      const studio = s.buildVideoSend(target('studio_range'), {range, currentTime: 0}, item).plan;
+      assert.deepEqual(studio.range, range, 'Studio in/out points are the frame boundaries');
+      assert.deepEqual(s.selectionToFrames(s.framesToSeconds({start, end}, fps), fps, numFrames), {start, end}, 'round trip');
+    }
+  }
+  assert.equal(s.videoFrameCount(121, 24, 99), 121, 'the metadata count wins');
+  assert.equal(s.videoFrameCount(null, 30000 / 1001, 10.01), 300);
+  assert.equal(s.videoFrameCount(null, null, 10), null);
+  assert.equal(s.videoFrameCount(0, 24, 1), 24);
+});
+
+test('inpaint sends snap to the model latent groups exactly as the panel does', () => {
+  const s = loadSendTargets();
+  const v = load('utils/videoChainMath.ts');
+  // The panel's own default (applyClipLength): longest valid length, middle third snapped outward.
+  const panelDefault = (raw, caps, arch) => {
+    const c = caps.video_constraints[arch];
+    const target = v.largestValidVideoFrameCount(caps, arch, raw);
+    const trimmed = target ?? raw;
+    const spans = v.latentGroupSpans(c.latent_chunk_pattern ?? [], trimmed, c);
+    const r = v.snapRangeToLatentGroups(spans, Math.floor(trimmed / 3), Math.ceil((2 * trimmed) / 3));
+    return {input_trim_start_frames: 0, input_trim_end_frames: target != null ? raw - target : 0, regenerate_start_frame: r.start, regenerate_end_frame: r.end};
+  };
+  for (const [caps, arch, raw] of [[H3_CAPS, 'minimax_h3', 130], [H3_CAPS, 'minimax_h3', 362], [H3_CAPS, 'minimax_h3', 100],
+    [CAUSAL_CAPS, 'causal', 100], [CAUSAL_CAPS, 'causal', 9]]) {
+    const plan = s.inpaintClipPlan(raw, caps, arch);
+    assert.deepEqual(plan.params, panelDefault(raw, caps, arch), `${arch} ${raw}`);
+    assert.equal(plan.notice, null);
+  }
+
+  let plan = s.inpaintClipPlan(130, H3_CAPS, 'minimax_h3', {start: 10, end: 20});
+  assert.deepEqual(plan.params, {input_trim_start_frames: 0, input_trim_end_frames: 6, regenerate_start_frame: 9, regenerate_end_frame: 22});
+  assert.equal(plan.trimmedFrames, 124);
+  assert.match(plan.notice, /10–19 became 9–21: the range is expanded to whole latent groups/);
+  assert.equal(s.inpaintClipPlan(130, H3_CAPS, 'minimax_h3', {start: 9, end: 22}).notice, null, 'an aligned range is used as sent');
+  plan = s.inpaintClipPlan(130, H3_CAPS, 'minimax_h3', {start: 50, end: 51});
+  assert.deepEqual([plan.params.regenerate_start_frame, plan.params.regenerate_end_frame], [47, 51], 'one frame becomes its whole group');
+  plan = s.inpaintClipPlan(130, H3_CAPS, 'minimax_h3', {start: 0, end: 1});
+  assert.deepEqual([plan.params.regenerate_start_frame, plan.params.regenerate_end_frame], [0, 1], 'the 1-frame first group');
+  plan = s.inpaintClipPlan(130, H3_CAPS, 'minimax_h3', {start: 0, end: 130});
+  assert.deepEqual([plan.params.regenerate_start_frame, plan.params.regenerate_end_frame], [1, 124], 'whole clip keeps the first group');
+  assert.match(plan.notice, /trimmed to 124 frames.*first group is kept/);
+  plan = s.inpaintClipPlan(130, H3_CAPS, 'minimax_h3', {start: 125, end: 129});
+  assert.deepEqual(plan.params, panelDefault(130, H3_CAPS, 'minimax_h3'), 'a range in the trimmed tail falls back to the default');
+  assert.match(plan.notice, /lie in the last 6 frames/);
+  plan = s.inpaintClipPlan(130, H3_CAPS, 'minimax_h3', {start: 120, end: 129});
+  assert.deepEqual([plan.params.regenerate_start_frame, plan.params.regenerate_end_frame], [120, 124], 'cut at the trimmed end, then snapped');
+
+  plan = s.inpaintClipPlan(100, CAUSAL_CAPS, 'causal', {start: 10, end: 20});
+  assert.deepEqual(plan.params, {input_trim_start_frames: 0, input_trim_end_frames: 3, regenerate_start_frame: 9, regenerate_end_frame: 25},
+    'another model, another grid');
+
+  // Unknown count: the sent seconds map onto the panel's own count and rate.
+  const queued = {frames: {start: 24, end: 48}, range: {start: 24 / (24000 / 1001), end: 48 / (24000 / 1001)}, numFrames: null};
+  let resolved = s.resolveInpaintVideoSend(queued, {rawFrames: 130, clipFrameRate: 24}, H3_CAPS, 'minimax_h3');
+  assert.equal(resolved.clipFrames, null);
+  assert.deepEqual([resolved.plan.params.regenerate_start_frame, resolved.plan.params.regenerate_end_frame], [22, 51]);
+  resolved = s.resolveInpaintVideoSend({...queued, numFrames: 140}, {rawFrames: 130, clipFrameRate: 24}, H3_CAPS, 'minimax_h3');
+  assert.equal(resolved.clipFrames, 140, 'the source count replaces the estimate');
+  assert.deepEqual(resolved.plan.params, {input_trim_start_frames: 0, input_trim_end_frames: 16, regenerate_start_frame: 22, regenerate_end_frame: 51});
+  resolved = s.resolveInpaintVideoSend({frames: null, range: null, numFrames: 140}, {rawFrames: 130, clipFrameRate: 24}, H3_CAPS, 'minimax_h3');
+  assert.deepEqual(resolved.plan.params, panelDefault(140, H3_CAPS, 'minimax_h3'), 'whole clip: the default range on the exact count');
+});
+
+test('video receivers apply a sent range after their own reset and only once the clip is measured', async () => {
+  const t = loadTransfer();
+  const record = (over = {}) => ({slot: 'outpaint.video', kind: 'video', url: '/outputs/v.mp4', galleryId: 1, range: {start: 0.5, end: 2}, point: null,
+    intent: 'outpaint_range', arch: null, params: {input_offset_frames: 0, input_trim_start_frames: 12, input_trim_end_frames: 73, prompt: 'x', steps: 9},
+    lyrics: null, video: {fps: 24, numFrames: 121, frames: {start: 12, end: 48}}, createdAt: 1, ...over});
+  let patch = t.pendingOutpaintVideoPatch(record());
+  assert.deepEqual(patch, {params: {input_offset_frames: 0, input_trim_start_frames: 12, input_trim_end_frames: 73}, clipFrames: 121});
+  assert.deepEqual(t.pendingOutpaintVideoPatch(record({params: {input_trim_start_frames: -1, input_trim_end_frames: 2.5}, video: null})),
+    {params: {}, clipFrames: null}, 'only non-negative whole frames');
+  const stale = {total_frames: 200, input_offset_frames: 40, input_trim_start_frames: 5, input_trim_end_frames: 6};
+  assert.deepEqual(t.applyPendingPatch(stale, t.OUTPAINT_VIDEO_PLACEMENT_RESET, patch.params),
+    {total_frames: 200, input_offset_frames: 0, input_trim_start_frames: 12, input_trim_end_frames: 73});
+  assert.deepEqual(t.applyPendingPatch(stale, t.OUTPAINT_VIDEO_PLACEMENT_RESET, {}), {total_frames: 200, input_offset_frames: 0,
+    input_trim_start_frames: 0, input_trim_end_frames: 0}, 'a whole-clip send leaves the reset in place');
+
+  const ready = over => t.temporalInpaintSendReady({isInitialLoad: false, defaultsLoaded: true, clipMatches: true, durationSec: 5, temporalInpaint: true, ...over});
+  assert.equal(ready({}), true);
+  for (const blocked of [{isInitialLoad: true}, {defaultsLoaded: false}, {clipMatches: false}, {durationSec: null}, {durationSec: 0},
+    {temporalInpaint: false}]) assert.equal(ready(blocked), false, JSON.stringify(blocked));
+
+  const storage = new Map();
+  const fake = {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k)};
+  const held = {clip: {name: 'v.mp4', size: 10, lastModified: 3}, frames: {start: 12, end: 48}, range: {start: 0.5, end: 2}, numFrames: 121, createdAt: 5};
+  t.writeHeldInpaintVideoSend(fake, held);
+  assert.deepEqual(t.readHeldInpaintVideoSend(fake), held, 'a held send outlives a reload');
+  t.writeHeldInpaintVideoSend(fake, {...held, frames: null, range: null, numFrames: null});
+  assert.deepEqual(t.readHeldInpaintVideoSend(fake), {...held, frames: null, range: null, numFrames: null});
+  for (const broken of ['{broken', JSON.stringify({...held, frames: {start: 5, end: 5}}), JSON.stringify({...held, clip: {name: 1}}),
+    JSON.stringify({...held, numFrames: 0}), JSON.stringify({...held, range: {start: 2, end: 1}}), JSON.stringify({...held, createdAt: 'x'})]) {
+    storage.set(t.HELD_INPAINT_VIDEO_STORAGE_KEY, broken);
+    assert.equal(t.readHeldInpaintVideoSend(fake), null, broken);
+  }
+  t.writeHeldInpaintVideoSend(fake, null);
+  assert.equal(storage.has(t.HELD_INPAINT_VIDEO_STORAGE_KEY), false);
+
+  const announced = [];
+  const store = t.createPendingMediaStore(t.memoryPendingMediaBackend(), name => announced.push(name), () => 1);
+  await store.deliver(record({slot: 'inpaint.video'}));
+  await store.deliver(record());
+  assert.deepEqual(announced, ['inpaint_input_video_updated', 'outpaint_input_video_updated'], 'the panels keep their event names');
+  assert.deepEqual((await store.take('inpaint.video')).video.frames, {start: 12, end: 48});
+
+  const panel = name => fs.readFileSync(path.join(sourceRoot, `components/generation/${name}.tsx`), 'utf8');
+  const outpaint = panel('OutpaintPanel');
+  assert(outpaint.includes('usePendingMedia("outpaint.video"'));
+  const loader = outpaint.slice(outpaint.indexOf('const loadVideoInput = async'), outpaint.indexOf('loadVideoInputRef.current = loadVideoInput'));
+  assert(loader.includes('...OUTPAINT_VIDEO_PLACEMENT_RESET'), 'a sent clip resets the placement first');
+  const outApply = outpaint.indexOf('applyPendingPatch(prev, OUTPAINT_VIDEO_PLACEMENT_RESET, queuedVideoPatch.params)');
+  assert(outApply > outpaint.indexOf("searchParams.get('tab') === 'outpaint' && isMounted"), 'after the navigation reload');
+  assert(outApply > outpaint.indexOf('applyPendingPatch(prev, OUTPAINT_AUDIO_PLACEMENT_RESET, queuedAudioPatch)'));
+  assert(outpaint.includes('!sameClip(queuedVideoPatch.clip, clipSignatureOf(videoFile))) return;'), 'only onto the clip it came with');
+
+  const inpaint = panel('InpaintPanel');
+  assert(inpaint.includes('usePendingMedia("inpaint.video"'));
+  const applyClip = inpaint.slice(inpaint.indexOf('const applyClipLength = (raw: number) => {'), inpaint.indexOf('const resetVideoMaskTimeline'));
+  assert(applyClip.includes('inpaintClipPlan(raw, archCapabilities, loadedArchType)'), 'one rule for uploads and sends');
+  const inApply = inpaint.indexOf('resolveInpaintVideoSend(heldVideoSend');
+  assert(inApply > inpaint.indexOf("searchParams.get('tab') === 'inpaint' && isMounted"));
+  assert(inApply > inpaint.indexOf('fuse_output_proj: (vid.fuse_output_proj as boolean)'), 'after the schema defaults');
+  for (const handler of ['const processVideoFile', 'const handleClearVideo', 'const resetToDefault']) {
+    const body = inpaint.slice(inpaint.indexOf(handler), inpaint.indexOf('\n  };', inpaint.indexOf(handler)));
+    assert(body.includes('setHeldVideoSend(null)'), handler);
+  }
+  for (const name of ['InpaintPanel', 'OutpaintPanel', 'Txt2ImgPanel', 'Img2ImgPanel']) {
+    const source = panel(name);
+    assert(!/VIDEO_PENDING_KEY|localStorage\.getItem\("(in|out)paint_input_video"\)/.test(source), `${name} reads no legacy video flag`);
+  }
+  for (const name of ['InpaintPanel', 'OutpaintPanel']) {
+    const source = panel(name);
+    assert(source.includes('sendVideoToInpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() })'), `${name} sends a playable clip`);
+    assert(source.includes('sendVideoToOutpaint(generatedVideoPlaybackUrl || generatedVideo, { video: resultVideoInfo() })'), `${name} sends a playable clip`);
+  }
+  const helpers = fs.readFileSync(path.join(sourceRoot, 'utils/sendHelpers.ts'), 'utf8');
+  assert(/function deliverVideo[\s\S]*deliverPendingMedia\(/.test(helpers));
+
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert.equal(viewer.split('<GalleryVideoSendMenu').length - 1, 2, 'desktop card and mobile bar share one video send path');
+  assert(viewer.includes('<VideoPlayer') && viewer.split('\n').every((line) => !line.trimStart().startsWith('<video')), 'the gallery detail uses VideoPlayer');
+  const videoSend = viewer.slice(viewer.indexOf('const sendVideoTarget'), viewer.indexOf('// Swipe gesture handlers'));
+  assert(videoSend.indexOf('await send(plan.url') < videoSend.indexOf('writeInpaintParams(image, { skipEmptyPrompt: true })'),
+    'panel params are written only after the send is queued');
+  assert(videoSend.includes('context.captureFrame()'), 'frames are captured from the player');
+});
+
+test('review fixes: a held inpaint send waits for a model that serves temporal inpaint', () => {
+  const t = loadTransfer();
+  const base = {isInitialLoad: false, defaultsLoaded: true, clipMatches: true, durationSec: 5};
+  // LTX-2.3 declares video constraints but refuses temporal inpaint; the hold must survive it.
+  assert.equal(t.temporalInpaintSendReady({...base, temporalInpaint: false}), false);
+  assert.equal(t.temporalInpaintSendReady({...base, temporalInpaint: true}), true);
+  const inpaint = fs.readFileSync(path.join(sourceRoot, 'components/generation/InpaintPanel.tsx'), 'utf8');
+  assert(inpaint.includes('temporalInpaint: supportsTemporalInpaint && videoConstraints != null'), 'gated on the panel gate incl. the H3 hybrid refusal');
+  const gate = inpaint.indexOf('const supportsTemporalInpaint = archSupportsTemporalInpaint && !h3TemporalInpaintRefused;');
+  assert(gate > 0 && gate < inpaint.indexOf('resolveInpaintVideoSend(heldVideoSend'));
+});
+
+test('review fixes: measured frame rates sample normal-speed playback only and undo display halving', () => {
+  const m = load('utils/mediaTransport.ts');
+  const playing = {paused: false, seeking: false, ended: false, playbackRate: 1};
+  assert.equal(m.frameRateSampleAllowed(playing), true);
+  for (const over of [{paused: true}, {seeking: true}, {ended: true}, {playbackRate: 2}, {playbackRate: 0.5}]) {
+    assert.equal(m.frameRateSampleAllowed({...playing, ...over}), false, JSON.stringify(over));
+  }
+  assert.equal(m.estimateFrameRate(Array(30).fill(1 / 30)), 30);
+  assert.equal(m.estimateFrameRate(Array(30).fill(1 / 30), 59.4), 60, 'a 30 Hz display presenting every 2nd frame of a 60 fps clip');
+  assert.equal(m.estimateFrameRate(Array(30).fill(1001 / 30000), 59.9), 60000 / 1001);
+  assert.equal(m.estimateFrameRate(Array(30).fill(1 / 24), 24.6), 24, 'decoder lookahead does not change k = 1');
+  assert.equal(m.estimateFrameRate(Array(30).fill(1 / 24), 37), null, 'decoded well above the gaps without an integer k: undetermined');
+  const hook = fs.readFileSync(path.join(sourceRoot, 'components/media/useMeasuredFrameRate.ts'), 'utf8');
+  assert(hook.includes('frameRateSampleAllowed({ paused: el.paused, seeking: el.seeking, ended: el.ended, playbackRate: el.playbackRate })'));
+  assert(hook.includes('el.addEventListener("seeking", breakRun)'), 'a seek breaks the run of consecutive frames');
+});
+
+test('review fixes: a sent clip plays its proxy and uploads the original', async () => {
+  const t = loadTransfer();
+  const s = loadSendTargets();
+  const clip = {name: 'v_preview.mp4', size: 10, lastModified: 3};
+  const other = {name: 'mine.mp4', size: 11, lastModified: 4};
+  const file = {name: 'v_preview.mp4'};
+  const lossless = t.sentVideoSourceFor({url: '/outputs/v_preview.mp4', video: {fps: 24, numFrames: 121, frames: null, masterUrl: '/outputs/v.mkv'}}, clip);
+  assert.deepEqual(lossless, {clip, uploadUrl: '/outputs/v.mkv', fps: 24});
+  assert.equal(t.videoUploadFor(lossless, file, clip), '/outputs/v.mkv', 'the request uploads the original');
+  assert.equal(t.videoUploadFor(lossless, file, other), file, 'never for another clip');
+  assert.equal(t.videoUploadFor(null, file, clip), file);
+  assert.equal(t.videoUploadFor(lossless, null, clip), null);
+  const playable = t.sentVideoSourceFor({url: '/outputs/v.mp4', video: {fps: 25, numFrames: 1, frames: null, masterUrl: '/outputs/v.mp4'}}, clip);
+  assert.deepEqual(playable, {clip, uploadUrl: null, fps: 25}, 'a playable original uploads the loaded file');
+  assert.equal(t.videoUploadFor(playable, file, clip), file);
+  assert.deepEqual(t.sentVideoSourceFor({url: '/a.mp4', video: null}, clip), {clip, uploadUrl: null, fps: null});
+  assert.equal(t.sentVideoSourceForClip(lossless, other), null);
+  assert.equal(t.sentVideoSourceForClip(lossless, clip), lossless);
+
+  const storage = new Map();
+  const fake = {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k)};
+  const key = t.SENT_VIDEO_SOURCE_STORAGE_KEYS.inpaint;
+  t.writeSentVideoSource(fake, key, lossless);
+  assert.deepEqual(t.readSentVideoSource(fake, key), lossless, 'survives a reload with the restored clip');
+  t.writeSentVideoSource(fake, key, null);
+  assert.equal(storage.has(key), false);
+  storage.set(key, JSON.stringify({clip: {name: 1}, uploadUrl: 'x'}));
+  assert.equal(t.readSentVideoSource(fake, key), null);
+
+  assert.equal(t.frameRateMismatchNote(24, 24), null);
+  assert.equal(t.frameRateMismatchNote(null, 24), null);
+  assert.match(t.frameRateMismatchNote(30000 / 1001, 24), /runs at 29\.97 fps; this panel converts frames to time at 24 fps/);
+  assert(!t.frameRateMismatchNote(30000 / 1001, 24).includes('Frame numbers'), 'no frame-number claim without the sent frame count');
+  assert.match(t.frameRateMismatchNote(30000 / 1001, 24, true), /Frame numbers are the clip's frames\.$/);
+
+  const target = s.videoSendTargets(null, null).find(x => x.id === 'inpaint_range');
+  const plan = s.buildVideoSend(target, {range: {start: 0.5, end: 2}, currentTime: 0},
+    {galleryId: 1, playableUrl: '/outputs/v_preview.mp4', masterUrl: '/outputs/v.mkv', fps: 24, numFrames: 121, duration: 121 / 24}).plan;
+  assert.deepEqual([plan.url, plan.masterUrl], ['/outputs/v_preview.mp4', '/outputs/v.mkv']);
+
+  const read = name => fs.readFileSync(path.join(sourceRoot, name), 'utf8');
+  const viewer = read('components/viewer/ImageGrid.tsx');
+  assert(viewer.includes('frames: plan.frames, masterUrl: plan.masterUrl'));
+  assert(!viewer.includes('Every target sends the video'), 'the note is factual for Txt2Img and frame targets');
+  for (const [name, key] of [['InpaintPanel', 'inpaint'], ['OutpaintPanel', 'outpaint']]) {
+    const panel = read(`components/generation/${name}.tsx`);
+    assert(panel.includes('inputVideo: videoUploadFor(sentVideoSource, videoFile, clipSignatureOf(videoFile)) ?? videoFile'), name);
+    assert(panel.includes(`SENT_VIDEO_SOURCE_STORAGE_KEYS.${key}`), name);
+    assert(panel.includes('masterUrl: generatedVideo'), `${name} result buttons upload the original`);
+    assert(panel.includes('Plays the browser-playable copy; generation uploads the original file'), name);
+    for (const handler of ['const processVideoFile', 'const handleClearVideo']) {
+      const body = panel.slice(panel.indexOf(handler), panel.indexOf('\n  };', panel.indexOf(handler)));
+      assert(body.includes('++videoInputRunSeqRef.current') && body.includes('setSentVideoSource(null)'), `${name} ${handler}`);
+    }
+    const handler = panel.slice(panel.indexOf(`usePendingMedia("${key}.video"`), panel.indexOf('loadVideoInputRef.current(file)', panel.indexOf(`usePendingMedia("${key}.video"`)));
+    assert(handler.includes('const send = ++videoSendSeqRef.current;') && handler.includes('send !== videoSendSeqRef.current || input !== videoInputRunSeqRef.current'),
+      `${name}: a later send, upload or Clear supersedes a send in flight`);
+  }
+  assert(read('utils/videoFrameGrabber.ts').includes('const key = quantize(time, options?.fps ?? undefined);'), 'one cache key per frame');
+
+  const originalFetch = globalThis.fetch;
+  const sent = [];
+  const client = {get: async () => ({data: {loaded: true, model_info: {type: 'minimax_h3', generation_parameter_architectures: generationPolicyFixture.policy}}}),
+    interceptors: {request: {use() {}}, response: {use() {}}}, async post(url, body) { sent.push(body); return {data: {success: true}}; }};
+  const api = load('utils/api.ts', {axios: {default: {create: () => client}}, './websocket': {},
+    './attentionSettings': {resolveSparseAttention: x => x ?? '', resolveGlobalAttentionType: x => x ?? 'normal',
+      resolveGlobalAttentionImpl: x => x ?? 'conduit', resolveGlobalAttentionMethod: x => x ?? 'normal'}, './trainingCapabilities': {}});
+  try {
+    globalThis.fetch = async () => ({ok: false, status: 404, blob: async () => new Blob(['<html>not found</html>'])});
+    await assert.rejects(api.generateInpaintVideo({prompt: 'x', regenerate_start_frame: 1, regenerate_end_frame: 5}, '/outputs/gone.mkv'), /HTTP 404/);
+    await assert.rejects(api.generateOutpaintVideo({prompt: 'x'}, '/outputs/gone.mkv', undefined, []), /HTTP 404/);
+    assert.equal(sent.length, 0, 'an error page is never uploaded');
+    globalThis.fetch = async () => ({ok: true, status: 200, blob: async () => new Blob(['clip'])});
+    await api.generateInpaintVideo({prompt: 'x', regenerate_start_frame: 1, regenerate_end_frame: 5}, '/outputs/v.mkv');
+    assert.equal(await sent.at(-1).get('video').text(), 'clip');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('re-review: mixed presented-frame gaps leave the rate undetermined', () => {
+  const m = load('utils/mediaTransport.ts');
+  // 120 fps on a 50 Hz display: 2- and 3-frame gaps alternate (the 3-frame ones sit at 1.5x the shortest).
+  const mixed = Array.from({length: 50}, (_, i) => (i % 5 < 3 ? 2 / 120 : 3 / 120 - 1e-9));
+  assert.equal(m.estimateFrameRate(mixed, 119.5), null);
+  assert.equal(m.estimateFrameRate(mixed), 50, 'without a decoded count the gaps are all there is');
+  // 144 fps on 60 Hz with only the 2-frame gaps kept: k = 2 gives 144, not a standard rate.
+  assert.equal(m.estimateFrameRate(Array(30).fill(2 / 144), 143), null);
+  assert.equal(m.estimateFrameRate(Array(30).fill(1 / 30), 59.4), 60, 'a corrected standard rate is still returned');
+});
+
+test('re-review: a video send survives an unmount mid-load and keeps its original and trims', async () => {
+  const {hookHarness} = require('./test-hook-harness.cjs');
+  const originalWindow = global.window;
+  global.window = new EventTarget();
+  try {
+    let t;
+    const make = () => hookHarness(react => {
+      t = loadTransfer(react);
+      return (slot, onRecord, store) => t.usePendingMedia(slot, onRecord, store);
+    });
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    let h = make();
+    const store = t.createPendingMediaStore(t.memoryPendingMediaBackend(), () => {}, () => 1000);
+    const record = {slot: 'inpaint.video', kind: 'video', url: '/outputs/v_preview.mp4', galleryId: 1, range: null, point: null,
+      intent: 'inpaint_whole', arch: null, params: {}, lyrics: null, video: {fps: 24, numFrames: 121, frames: null, masterUrl: '/outputs/v.mkv'}, createdAt: 1};
+    await store.deliver(record);
+    let release;
+    h.render('inpaint.video', (r, receiver) => new Promise(resolve => { release = () => resolve(receiver.isMounted() ? undefined : 'restore'); }), store);
+    await tick();
+    h.unmount();
+    release();
+    await tick();
+    const later = [];
+    h = make();
+    h.render('inpaint.video', r => { later.push(r.url); }, store);
+    await tick();
+    assert.deepEqual(later, ['/outputs/v_preview.mp4'], 'an unmount during the load puts the record back');
+    h.unmount();
+    await store.deliver(record);
+    h = make();
+    h.render('inpaint.video', () => undefined, store);
+    await tick();
+    h.unmount();
+    assert.equal(await store.take('inpaint.video'), null, 'a handled record is consumed');
+  } finally {
+    global.window = originalWindow;
+  }
+
+  const t = loadTransfer();
+  const storage = new Map();
+  const fake = {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k)};
+  const held = {clip: {name: 'v.mp4', size: 1, lastModified: 2}, params: {input_offset_frames: 0, input_trim_start_frames: 12, input_trim_end_frames: 73},
+    clipFrames: 121, createdAt: 3};
+  t.writeHeldOutpaintVideoPatch(fake, held);
+  assert.deepEqual(t.readHeldOutpaintVideoPatch(fake), held, 'the Outpaint patch outlives an unmount or reload');
+  storage.set(t.HELD_OUTPAINT_VIDEO_STORAGE_KEY, JSON.stringify({...held, params: {input_trim_start_frames: -1, prompt: 'x'}}));
+  assert.deepEqual(t.readHeldOutpaintVideoPatch(fake).params, {}, 'only placement keys with whole frames');
+  storage.set(t.HELD_OUTPAINT_VIDEO_STORAGE_KEY, JSON.stringify({...held, clipFrames: 0}));
+  assert.equal(t.readHeldOutpaintVideoPatch(fake), null);
+  t.writeHeldOutpaintVideoPatch(fake, null);
+  assert.equal(storage.has(t.HELD_OUTPAINT_VIDEO_STORAGE_KEY), false);
+  assert.equal(t.sameClip(held.clip, {...held.clip}), true);
+  assert.equal(t.sameClip(held.clip, {...held.clip, lastModified: 9}), false);
+
+  for (const [name, slot, setters] of [['InpaintPanel', 'inpaint.video', ['setSentVideoSource(', 'setHeldVideoSend(']],
+    ['OutpaintPanel', 'outpaint.video', ['setSentVideoSource(', 'setQueuedVideoPatch(']]]) {
+    const panel = fs.readFileSync(path.join(sourceRoot, `components/generation/${name}.tsx`), 'utf8');
+    const start = panel.indexOf(`usePendingMedia("${slot}", async (record, receiver) => {`);
+    assert(start > 0, name);
+    const body = panel.slice(start, panel.indexOf('\n  });', start));
+    const load = body.indexOf('await loadVideoInputRef.current(file)');
+    for (const setter of setters) assert(body.indexOf(setter) > 0 && body.indexOf(setter) < load, `${name}: ${setter} is persisted before the load`);
+    assert(body.includes('return receiver.isMounted() ? undefined : "restore";'), `${name}: an unmount mid-load restores the record`);
+    assert(body.includes('if (!receiver.isMounted()) return "restore";'), `${name}: an unmount during the fetch restores the record`);
+  }
+  const outpaint = fs.readFileSync(path.join(sourceRoot, 'components/generation/OutpaintPanel.tsx'), 'utf8');
+  assert(outpaint.includes('!sameClip(queuedVideoPatch.clip, clipSignatureOf(videoFile))'), 'the patch applies to its clip after a remount too');
 });

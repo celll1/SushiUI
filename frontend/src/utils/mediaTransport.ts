@@ -55,6 +55,101 @@ export function stepFramesTime(current: number, frames: number, fps: number, dur
   return clampSeek(frameSeekTime(target, fps), duration);
 }
 
+/**
+ * Frame rate from metadata ("24", 29.97, "30000/1001"); null when missing or invalid.
+ * Values within 0.01 of an n*1000/1001 rate become that exact rate: a rounded
+ * 23.976 is a whole frame off after ~10,000 frames.
+ */
+export function normalizeFrameRate(value: unknown): number | null {
+  let fps = NaN;
+  if (typeof value === "number") fps = value;
+  else if (typeof value === "string" && value.trim()) {
+    const ratio = value.trim().match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+    fps = ratio ? Number(ratio[1]) / Number(ratio[2]) : Number(value);
+  }
+  if (!Number.isFinite(fps) || !(fps > 0)) return null;
+  for (const base of [24, 30, 48, 60, 120]) {
+    const ntsc = (base * 1000) / 1001;
+    if (Math.abs(fps - ntsc) < 0.01) return ntsc;
+  }
+  return fps;
+}
+
+const STANDARD_FRAME_RATES = [24, 25, 30, 48, 50, 60, 120].flatMap((r) => (r % 6 === 0 ? [r, (r * 1000) / 1001] : [r]));
+
+/**
+ * Frame rate from successive presented-frame timestamps (seconds apart, one
+ * presented frame each). Gaps over 1.5x the shortest are dropped frames and
+ * are skipped; the mean absorbs millisecond-timescale jitter (0.041/0.042 s
+ * at 24 fps). A standard rate within 0.03% is returned exactly (24 and
+ * 23.976 are 0.1% apart). Null with fewer than 12 usable gaps.
+ *
+ * A display slower than the video presents every k-th frame, so the gaps give
+ * rate / k; `decodedFps` (decoded frames per media second, coarse) restores k.
+ * Null (keep sampling) when the decoded rate is well above the gaps without an
+ * integer k (mixed 2- and 3-frame gaps, e.g. 120 fps on a 50 Hz display), or
+ * when a corrected rate is not a standard one.
+ */
+export function estimateFrameRate(gaps: readonly number[], decodedFps?: number | null): number | null {
+  const positive = gaps.filter((g) => Number.isFinite(g) && g > 0);
+  if (!positive.length) return null;
+  const shortest = Math.min(...positive);
+  const usable = positive.filter((g) => g <= shortest * 1.5);
+  if (usable.length < 12) return null;
+  let fps = usable.length / usable.reduce((a, b) => a + b, 0);
+  let corrected = false;
+  if (decodedFps && decodedFps > 0) {
+    const ratio = decodedFps / fps;
+    const k = Math.round(ratio);
+    if (k >= 2 && Math.abs(ratio - k) < 0.15) {
+      fps *= k;
+      corrected = true;
+    } else if (ratio >= 1.15) {
+      return null;
+    }
+  }
+  let nearest = fps;
+  let distance = Infinity;
+  for (const rate of STANDARD_FRAME_RATES) {
+    const d = Math.abs(fps - rate) / rate;
+    if (d < distance) {
+      nearest = rate;
+      distance = d;
+    }
+  }
+  if (distance < 0.0003) return nearest;
+  return corrected ? null : fps;
+}
+
+/** Presented frames are spaced by the frame rate only during normal-speed playback. */
+export function frameRateSampleAllowed(state: { paused: boolean; seeking: boolean; ended: boolean; playbackRate: number }): boolean {
+  return !state.paused && !state.seeking && !state.ended && state.playbackRate === 1;
+}
+
+/** The frame boundary nearest to `seconds`; selection edges and trims sit on boundaries. */
+export function frameBoundaryAt(seconds: number, fps: number): number {
+  if (!(fps > 0) || !Number.isFinite(seconds)) return 0;
+  return Math.max(0, Math.round(seconds * fps));
+}
+
+/**
+ * I / O on video: In = the start of the frame on screen, Out = its end, so
+ * both on one frame select that frame.
+ */
+export function videoMarkTime(edge: "start" | "end", seconds: number, fps: number, duration: number): number {
+  const frame = Math.min(frameAt(seconds, fps), lastFrameIndex(duration, fps));
+  const t = (edge === "start" ? frame : frame + 1) / fps;
+  return Number.isFinite(duration) && duration > 0 ? Math.min(t, duration) : t;
+}
+
+/** The frame on screen at `currentTime` and where to seek so the decoder presents exactly it. */
+export function captureFrameTarget(currentTime: number, fps: number | null, duration: number): { frame: number | null; time: number } {
+  const t = clampSeek(currentTime, duration);
+  if (!fps || !(fps > 0)) return { frame: null, time: t };
+  const frame = Math.min(frameAt(t, fps), lastFrameIndex(duration, fps));
+  return { frame, time: clampSeek(frameSeekTime(frame, fps), duration) };
+}
+
 export function normalizeLoopRange(range: TransportRange | null | undefined, duration: number): TransportRange | null {
   if (!range || !Number.isFinite(range.start) || !Number.isFinite(range.end)) return null;
   const known = Number.isFinite(duration) && duration > 0;

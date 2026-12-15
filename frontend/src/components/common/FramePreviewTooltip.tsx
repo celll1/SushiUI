@@ -13,6 +13,8 @@ export interface FramePreviewTooltipProps {
   /** Text drawn under the thumbnail, e.g. "frame 42 · 00:00:01:18". */
   label: string;
   visible: boolean;
+  /** The clip's frame rate, so each frame gets its own cached preview. */
+  fps?: number | null;
 }
 
 /**
@@ -28,7 +30,7 @@ export interface FramePreviewTooltipProps {
  * to the wrapper's own bounds so it stays fully on screen even when
  * `leftPercent` is 0 or 100.
  */
-export default function FramePreviewTooltip({ videoSrc, timeSec, leftPercent, label, visible }: FramePreviewTooltipProps) {
+export default function FramePreviewTooltip({ videoSrc, timeSec, leftPercent, label, visible, fps = null }: FramePreviewTooltipProps) {
   // The image and its label are only ever updated together, from an `exact`
   // grab -- a superseded grab can resolve with a nearby-but-different
   // frame, and showing that next to the current pointer's label would
@@ -44,14 +46,14 @@ export default function FramePreviewTooltip({ videoSrc, timeSec, leftPercent, la
     if (!visible || !videoSrc) return;
     let cancelled = false;
     const requestedLabel = label;
-    grabVideoFrame(videoSrc, timeSec).then((result) => {
+    grabVideoFrame(videoSrc, timeSec, { fps }).then((result) => {
       if (cancelled || !result || !result.exact) return;
       setConfirmed({ dataUrl: result.dataUrl, label: requestedLabel });
     });
     return () => {
       cancelled = true;
     };
-  }, [visible, videoSrc, timeSec, label]);
+  }, [visible, videoSrc, timeSec, label, fps]);
 
   if (!visible || !videoSrc) return null;
 

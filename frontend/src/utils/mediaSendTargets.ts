@@ -1,7 +1,10 @@
-// Gallery media classification and the audio "Send to" routing table (design doc §4).
+// Gallery media classification and the audio/video "Send to" routing tables (design doc §4, §5).
 // The snap/minimum rules are the receiving panels' own; they import them from here.
+import type { ArchCapabilities } from "./api";
 import { type AudioTimeRange, roundTime, selectionToTrim, snapTime, trimToSelection } from "./audioWaveform";
-import { archDisplayName } from "./archConstraints";
+import { archDisplayName, archSupportsFeature } from "./archConstraints";
+import { captureFrameTarget, frameBoundaryAt } from "./mediaTransport";
+import { largestValidVideoFrameCount, latentGroupSpans, snapRangeToLatentGroups } from "./videoChainMath";
 
 export type AudioArchitecture = "acestep" | "minimax_music3" | "ace_music" | "yue2";
 
@@ -305,12 +308,282 @@ export function txt2imgAudioParams(parameters: Record<string, unknown> | null | 
   return out;
 }
 
-/** The gallery's Prompt/Params boxes applied to the Txt2Img target (the others always send the song). */
-export function applyGallerySendBoxes(targets: AudioSendTarget[], boxes: { prompt: boolean; params: boolean }): AudioSendTarget[] {
+const TXT2IMG_BOX_LABELS = {
+  audio: { both: "Prompt, lyrics and parameters", prompt: "Prompt and lyrics" },
+  video: { both: "Prompt and parameters", prompt: "Prompt" },
+} as const;
+
+/** The gallery's Prompt/Params boxes applied to the Txt2Img target (the others always send the media). */
+export function applyGallerySendBoxes<T extends { id: string; label: string; disabledReason?: string | null }>(
+  targets: T[],
+  boxes: { prompt: boolean; params: boolean },
+  kind: "audio" | "video" = "audio",
+): T[] {
+  const labels = TXT2IMG_BOX_LABELS[kind];
   return targets.map((t) => {
     if (t.id !== "txt2img") return t;
-    const label = boxes.prompt && boxes.params ? "Prompt, lyrics and parameters"
-      : boxes.prompt ? "Prompt and lyrics" : boxes.params ? "Parameters" : t.label;
+    const label = boxes.prompt && boxes.params ? labels.both
+      : boxes.prompt ? labels.prompt : boxes.params ? "Parameters" : t.label;
     return { ...t, label, disabledReason: boxes.prompt || boxes.params ? null : "Enable Prompt or Params to send to Txt2Img" };
   });
+}
+
+// ---- Video (design doc §5) ----
+
+export type VideoSendPanel = "inpaint" | "outpaint" | "reference" | "txt2img" | "studio" | "frame";
+export type VideoSendScope = "whole" | "range" | "frame";
+export type VideoSendTargetId =
+  | "inpaint_range"
+  | "inpaint_whole"
+  | "outpaint_whole"
+  | "outpaint_range"
+  | "reference_txt2img"
+  | "reference_img2img"
+  | "txt2img"
+  | "studio_whole"
+  | "studio_range"
+  | "frame_img2img"
+  | "frame_img2vid";
+
+type VideoRequirement = "temporal_inpaint" | "video" | "ref2va" | null;
+
+const VIDEO_TARGETS: ReadonlyArray<{ id: VideoSendTargetId; panel: VideoSendPanel; scope: VideoSendScope; label: string; requirement: VideoRequirement }> = [
+  { id: "inpaint_range", panel: "inpaint", scope: "range", label: "Regenerate selection", requirement: "temporal_inpaint" },
+  { id: "inpaint_whole", panel: "inpaint", scope: "whole", label: "Whole clip (default range)", requirement: "temporal_inpaint" },
+  { id: "outpaint_whole", panel: "outpaint", scope: "whole", label: "Extend (whole clip as input)", requirement: "video" },
+  { id: "outpaint_range", panel: "outpaint", scope: "range", label: "Extend (selection as input)", requirement: "video" },
+  { id: "reference_txt2img", panel: "reference", scope: "whole", label: "Txt2Img reference track", requirement: "ref2va" },
+  { id: "reference_img2img", panel: "reference", scope: "whole", label: "Img2Img reference track", requirement: "ref2va" },
+  { id: "txt2img", panel: "txt2img", scope: "whole", label: "Prompt and parameters", requirement: null },
+  { id: "studio_whole", panel: "studio", scope: "whole", label: "Whole clip", requirement: null },
+  { id: "studio_range", panel: "studio", scope: "range", label: "Selection (in/out points)", requirement: null },
+  { id: "frame_img2img", panel: "frame", scope: "frame", label: "Img2Img input image", requirement: null },
+  { id: "frame_img2vid", panel: "frame", scope: "frame", label: "Img2Vid keyframe", requirement: null },
+];
+
+export interface VideoSendTarget {
+  id: VideoSendTargetId;
+  panel: VideoSendPanel;
+  scope: VideoSendScope;
+  label: string;
+  /** False when the loaded model cannot run the receiving request; the send still works. */
+  loadedMatches: boolean;
+  note: string | null;
+  disabledReason?: string | null;
+}
+
+export interface LoadedVideoModelLike {
+  type?: string | null;
+  variant?: string | null;
+  is_video?: boolean;
+}
+
+function videoRequirementNote(requirement: VideoRequirement, loaded: LoadedVideoModelLike | null, caps: ArchCapabilities | null | undefined): string | null {
+  if (!requirement) return null;
+  const type = loaded?.type ?? null;
+  const isVideoArch = !!type && (caps?.video_constraints?.[type] != null || loaded?.is_video === true);
+  const name = type ? `${archDisplayName(type)}${loaded?.variant ? ` (${loaded.variant})` : ""}` : "none";
+  if (requirement === "video") return isVideoArch ? null : `Needs a video model; the loaded model is ${name}.`;
+  if (requirement === "ref2va") {
+    return type === "minimax_h3" && loaded?.variant === "ref2va" ? null : `Needs the MiniMax-H3 ref2va transformer; the loaded model is ${name}.`;
+  }
+  const inpaint = isVideoArch && archSupportsFeature(caps, type, "temporal_inpaint") && !(type === "minimax_h3" && loaded?.variant === "hybrid");
+  return inpaint ? null : `Needs a video model with temporal inpaint; the loaded model is ${name}.`;
+}
+
+/** Every video target, with a note when the loaded model cannot run it. */
+export function videoSendTargets(loaded: LoadedVideoModelLike | null, caps: ArchCapabilities | null | undefined): VideoSendTarget[] {
+  return VIDEO_TARGETS.map((t) => {
+    const note = videoRequirementNote(t.requirement, loaded, caps);
+    return { id: t.id, panel: t.panel, scope: t.scope, label: t.label, loadedMatches: note == null, note };
+  });
+}
+
+export interface VideoSendItem {
+  galleryId: number | null;
+  /** A file the receiving panel's <video> can decode (the H.264 proxy of a lossless master). */
+  playableUrl: string;
+  /** The unmodified gallery file. */
+  masterUrl: string;
+  /** From normalizeFrameRate; null when unknown. */
+  fps: number | null;
+  numFrames: number | null;
+  duration: number | null;
+}
+
+export interface VideoSendSelection {
+  /** Seconds on frame boundaries, as the player selects. */
+  range: AudioTimeRange | null;
+  /** Playback position, for the frame targets. */
+  currentTime: number | null;
+}
+
+export interface VideoSendPlan {
+  panel: VideoSendPanel;
+  intent: VideoSendTargetId;
+  url: string;
+  /** The unmodified gallery file; inpaint/outpaint upload it while playing `url`. */
+  masterUrl: string;
+  galleryId: number | null;
+  /** Source frames, half-open; null = the whole clip. */
+  frames: { start: number; end: number } | null;
+  /** `frames` in seconds (frame boundaries); Studio's in/out points. */
+  range: AudioTimeRange | null;
+  fps: number | null;
+  numFrames: number | null;
+  /** Receiver params, applied after the receiver resets its own trims. */
+  params: Record<string, unknown>;
+  /** Frame targets: the frame to capture and where to seek for it. */
+  capture: { frame: number | null; time: number } | null;
+}
+
+export type VideoSendResult = { ok: true; plan: VideoSendPlan } | { ok: false; reason: string };
+
+/** Frame count of a gallery video: the metadata count, else duration × fps; null when neither is known. */
+export function videoFrameCount(metaFrames: number | null, fps: number | null, duration: number | null): number | null {
+  if (metaFrames != null && Number.isFinite(metaFrames) && metaFrames >= 1) return Math.round(metaFrames);
+  if (fps && duration && duration > 0) return Math.max(1, Math.round(duration * fps));
+  return null;
+}
+
+/** A selection in seconds as source frames [start, end), inside [0, numFrames]; null when it covers no frame. */
+export function selectionToFrames(range: AudioTimeRange, fps: number, numFrames: number): { start: number; end: number } | null {
+  const start = clamp(frameBoundaryAt(Math.min(range.start, range.end), fps), 0, numFrames);
+  const end = clamp(frameBoundaryAt(Math.max(range.start, range.end), fps), 0, numFrames);
+  return end > start ? { start, end } : null;
+}
+
+export const framesToSeconds = (frames: { start: number; end: number }, fps: number): AudioTimeRange =>
+  ({ start: roundTime(frames.start / fps), end: roundTime(frames.end / fps) });
+
+/** The record a video target sends; inpaint/outpaint get the playable file, everything else the master. */
+export function buildVideoSend(
+  target: Pick<VideoSendTarget, "id" | "panel" | "scope">,
+  selection: VideoSendSelection | null,
+  item: VideoSendItem,
+): VideoSendResult {
+  const { fps, numFrames } = item;
+  const duration = item.duration != null && item.duration > 0 ? item.duration : null;
+  const base = { panel: target.panel, intent: target.id, galleryId: item.galleryId, masterUrl: item.masterUrl, fps, numFrames };
+  const plan = (url: string, frames: VideoSendPlan["frames"], range: AudioTimeRange | null, params: Record<string, unknown>,
+    capture: VideoSendPlan["capture"] = null): VideoSendResult => ({ ok: true, plan: { ...base, url, frames, range, params, capture } });
+
+  let frames: VideoSendPlan["frames"] = null;
+  if (target.scope === "range") {
+    const raw = selection?.range && selection.range.end > selection.range.start ? selection.range : null;
+    if (!raw) return { ok: false, reason: "Select a range on the timeline first." };
+    if (target.id === "studio_range" && (!fps || numFrames == null)) {
+      if (!duration) return { ok: false, reason: "The clip duration is not known yet." };
+      return plan(item.playableUrl, null, { start: roundTime(clamp(raw.start, 0, duration)), end: roundTime(clamp(raw.end, 0, duration)) }, {});
+    }
+    if (!fps) return { ok: false, reason: "The frame rate is not known, so the selection cannot be converted to frames." };
+    if (numFrames == null) return { ok: false, reason: "The frame count is not known yet." };
+    frames = selectionToFrames(raw, fps, numFrames);
+    if (!frames) return { ok: false, reason: "The selection covers no whole frame." };
+  }
+
+  switch (target.id) {
+    case "inpaint_whole":
+      return plan(item.playableUrl, null, null, {});
+    case "inpaint_range":
+      return plan(item.playableUrl, frames, framesToSeconds(frames!, fps!), {});
+    case "outpaint_whole":
+      return plan(item.playableUrl, null, null, { input_offset_frames: 0, input_trim_start_frames: 0, input_trim_end_frames: 0 });
+    case "outpaint_range":
+      return plan(item.playableUrl, frames, framesToSeconds(frames!, fps!),
+        { input_offset_frames: 0, input_trim_start_frames: frames!.start, input_trim_end_frames: numFrames! - frames!.end });
+    case "reference_txt2img":
+    case "reference_img2img":
+    case "txt2img":
+      return plan(item.masterUrl, null, null, {});
+    case "studio_whole":
+      return plan(item.playableUrl, null, null, {});
+    case "studio_range":
+      return plan(item.playableUrl, frames, framesToSeconds(frames!, fps!), {});
+    case "frame_img2img":
+    case "frame_img2vid": {
+      if (!duration || selection?.currentTime == null) return { ok: false, reason: "The video is not loaded yet." };
+      return plan(item.playableUrl, null, null, {}, captureFrameTarget(selection.currentTime, fps, duration));
+    }
+  }
+}
+
+export interface InpaintClipPlan {
+  params: { input_trim_start_frames: number; input_trim_end_frames: number; regenerate_start_frame: number; regenerate_end_frame: number };
+  trimmedFrames: number;
+  /** Set when a sent range was changed or could not be used. */
+  notice: string | null;
+}
+
+const frameSpan = (r: { start: number; end: number }) => `${r.start}–${r.end - 1}`;
+
+/**
+ * InpaintPanel's clip rule (applyClipLength): the tail is trimmed to the
+ * longest length the model accepts and the range is expanded outward to
+ * latent groups. Without a sent range: the middle third. A sent range that
+ * snaps to the whole clip keeps the first group, as the range timeline does.
+ */
+export function inpaintClipPlan(
+  rawFrames: number,
+  caps: ArchCapabilities | null | undefined,
+  arch: string | null | undefined,
+  sent: { start: number; end: number } | null = null,
+): InpaintClipPlan {
+  const constraints = arch ? caps?.video_constraints?.[arch] : undefined;
+  const target = largestValidVideoFrameCount(caps, arch, rawFrames);
+  const trimEnd = target != null ? Math.max(0, rawFrames - target) : 0;
+  const trimmed = target ?? rawFrames;
+  const spans = latentGroupSpans(constraints?.latent_chunk_pattern ?? [], trimmed, constraints);
+  const middle = snapRangeToLatentGroups(spans, Math.floor(trimmed / 3), Math.ceil((2 * trimmed) / 3));
+  const result = (range: { start: number; end: number }, notice: string | null): InpaintClipPlan => ({
+    params: { input_trim_start_frames: 0, input_trim_end_frames: trimEnd, regenerate_start_frame: range.start, regenerate_end_frame: range.end },
+    trimmedFrames: trimmed,
+    notice,
+  });
+  if (!sent) return result(middle, null);
+  const start = clamp(Math.round(sent.start), 0, trimmed);
+  const end = clamp(Math.round(sent.end), 0, trimmed);
+  if (!(end > start)) {
+    return result(middle, `The sent frames ${frameSpan(sent)} lie in the last ${trimEnd} frames, which are trimmed to reach a length `
+      + `this model accepts (${trimmed} frames); the default range ${frameSpan(middle)} is used instead.`);
+  }
+  const snapped = snapRangeToLatentGroups(spans, start, end);
+  const bounds = spans.length ? [0, ...spans.map(([, hi]) => hi)] : [];
+  const whole = bounds.length > 2 && snapped.start === 0 && snapped.end === bounds[bounds.length - 1];
+  const range = whole ? { start: bounds[1], end: snapped.end } : snapped;
+  if (range.start === sent.start && range.end === sent.end) return result(range, null);
+  const reasons = [
+    end < sent.end ? `the clip is trimmed to ${trimmed} frames` : null,
+    snapped.start !== start || snapped.end !== end ? "the range is expanded to whole latent groups" : null,
+    whole ? "the first group is kept because the whole clip cannot be regenerated" : null,
+  ].filter(Boolean).join("; ") || "rounded to whole frames";
+  return result(range, `Sent frames ${frameSpan(sent)} became ${frameSpan(range)}: ${reasons}.`);
+}
+
+export interface QueuedInpaintVideoSend {
+  frames: { start: number; end: number } | null;
+  /** Seconds of `frames`, used when the frame count is unknown. */
+  range: AudioTimeRange | null;
+  numFrames: number | null;
+}
+
+/**
+ * A sent clip's trims and range once Inpaint has measured it. With the source
+ * frame count known, frames are used as sent and the count replaces the
+ * panel's own frame count; otherwise seconds map onto the panel's count
+ * (`rawFrames`: its correction, else duration × rate).
+ */
+export function resolveInpaintVideoSend(
+  queued: QueuedInpaintVideoSend,
+  measured: { rawFrames: number; clipFrameRate: number },
+  caps: ArchCapabilities | null | undefined,
+  arch: string | null | undefined,
+): { clipFrames: number | null; plan: InpaintClipPlan } {
+  const known = queued.numFrames != null && queued.numFrames >= 1 ? Math.round(queued.numFrames) : null;
+  const raw = known ?? Math.max(1, Math.round(measured.rawFrames));
+  const frames = queued.frames == null ? null
+    : known != null ? queued.frames
+      : queued.range ? { start: frameBoundaryAt(queued.range.start, measured.clipFrameRate), end: frameBoundaryAt(queued.range.end, measured.clipFrameRate) }
+        : null;
+  return { clipFrames: known, plan: inpaintClipPlan(raw, caps, arch, frames) };
 }

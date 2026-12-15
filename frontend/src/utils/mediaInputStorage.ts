@@ -21,8 +21,6 @@ const STORE_NAME = "media";
 
 export const INPAINT_VIDEO_INPUT_KEY = "inpaint_input_video_file";
 export const OUTPAINT_VIDEO_INPUT_KEY = "outpaint_input_video_file";
-export const INPAINT_VIDEO_PENDING_KEY = "inpaint_input_video_pending";
-export const OUTPAINT_VIDEO_PENDING_KEY = "outpaint_input_video_pending";
 
 let dbPromise: Promise<IDBPDatabase<MediaInputDB>> | null = null;
 const pendingOperations = new Map<string, Promise<void>>();

@@ -351,3 +351,51 @@ export function serverPeaksSource(imageId: number, options: ServerPeaksOptions):
     },
   };
 }
+
+/** A timeline of `duration` seconds with no waveform lanes (a video without an audio track). */
+export function durationOnlySource(duration: number): PeaksSource {
+  const meta: PeaksMeta = { duration, sampleRate: 0, channels: 0 };
+  return {
+    origin: "client",
+    maxBuckets: 1,
+    load: () => Promise.resolve(meta),
+    peek: () => null,
+    request: () => Promise.resolve(null),
+    overview: () => null,
+    dispose: () => {},
+  };
+}
+
+/**
+ * `source` on a timeline of `duration` seconds (the video's). Requests are cut
+ * at the audio's own end, which the peaks API refuses to read past. Disposing
+ * the result leaves `source` to its owner.
+ */
+export function withTimelineDuration(source: PeaksSource, duration: number): PeaksSource {
+  let audioEnd = 0;
+  const fit = (request: PeakRequest): PeakRequest | null => {
+    if (!(audioEnd > 0) || request.end <= audioEnd) return request;
+    if (request.start >= audioEnd) return null;
+    const buckets = Math.max(1, Math.round((request.buckets * (audioEnd - request.start)) / (request.end - request.start)));
+    return { ...request, end: audioEnd, buckets };
+  };
+  return {
+    origin: source.origin,
+    maxBuckets: source.maxBuckets,
+    load: async () => {
+      const meta = await source.load();
+      audioEnd = meta.duration;
+      return { ...meta, duration };
+    },
+    peek: (request) => {
+      const fitted = fit(request);
+      return fitted ? source.peek(fitted) : null;
+    },
+    request: (request) => {
+      const fitted = fit(request);
+      return fitted ? source.request(fitted) : Promise.resolve(null);
+    },
+    overview: (channels) => source.overview(channels),
+    dispose: () => {},
+  };
+}

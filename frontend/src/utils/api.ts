@@ -1651,8 +1651,9 @@ export interface GeneratedImage {
   // .mp4, UNLESS this row was generated with video_lossless=true, in which case
   // filename is an FFV1-in-mkv master (byte-exact, not browser-playable) and
   // preview_filename -- when present -- is a browser-playable H.264 mp4 proxy
-  // of it. Playback UI should prefer preview_filename over filename; download/
-  // "send to" actions should always keep using filename (the master).
+  // of it. Playback UI should prefer preview_filename over filename; download
+  // and reference-video sends keep filename (the master). Inpaint/outpaint sends
+  // use the proxy, since those panels must decode the clip in a <video>.
   is_video?: boolean;
   preview_filename?: string;
   num_frames?: number;
@@ -4767,6 +4768,13 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   return response.data;
 };
 
+/** A clip given as a URL, fetched for upload; a failed fetch throws instead of uploading the error page. */
+async function fetchUploadClip(url: string): Promise<Blob> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Could not fetch the input video ${url} (HTTP ${response.status})`);
+  return response.blob();
+}
+
 // Video temporal outpaint (LTX-2.3): multipart POST /generate/outpaint/video
 // with an uploaded `video` clip. Clone of generateImg2Vid's FormData sender
 // (CLAUDE.md param-threading) plus the placement fields; every
@@ -4785,9 +4793,7 @@ export const generateOutpaintVideo = async (
   const formData = new FormData();
 
   if (typeof video === "string") {
-    const response = await fetch(video);
-    const blob = await response.blob();
-    formData.append("video", blob, "input.mp4");
+    formData.append("video", await fetchUploadClip(video), "input.mp4");
   } else {
     formData.append("video", video);
   }
@@ -4799,9 +4805,7 @@ export const generateOutpaintVideo = async (
   // it (ignoring it would silently produce a one-clip result).
   if (bridgeVideo) {
     if (typeof bridgeVideo === "string") {
-      const response = await fetch(bridgeVideo);
-      const blob = await response.blob();
-      formData.append("bridge_video", blob, "bridge.mp4");
+      formData.append("bridge_video", await fetchUploadClip(bridgeVideo), "bridge.mp4");
     } else {
       formData.append("bridge_video", bridgeVideo);
     }
@@ -4987,9 +4991,7 @@ export const generateInpaintVideo = async (
   }
 
   if (typeof video === "string") {
-    const response = await fetch(video);
-    const blob = await response.blob();
-    formData.append("video", blob, "input.mp4");
+    formData.append("video", await fetchUploadClip(video), "input.mp4");
   } else {
     formData.append("video", video);
   }

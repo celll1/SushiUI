@@ -312,6 +312,20 @@ const clampTime = (value: number, duration: number): number =>
 const clampTimelineZoom = (value: number): number =>
   Math.max(8, Math.min(48, Math.round(Number.isFinite(value) ? value : 18)));
 
+type StudioPlacementOutcome = { placed: true; duration: number } | { placed: false; reason: string };
+
+/** Notice for a received transfer, including whether a sent in/out range was placed in full. */
+function transferNotice(name: string, source: string, sourceRange: StudioRange | undefined, placement: StudioPlacementOutcome | null): string {
+  const received = `Received ${name} from ${source}`;
+  if (!sourceRange || !placement) return `${received}.`;
+  const span = `${sourceRange.start.toFixed(3)}–${sourceRange.end.toFixed(3)} s`;
+  if (!placement.placed) return `${received}; the source range ${span} was not placed on the timeline: ${placement.reason}`;
+  const requested = sourceRange.end - sourceRange.start;
+  return placement.duration < requested - 1e-3
+    ? `${received}; placed source ${span} on the timeline, shortened to ${placement.duration.toFixed(3)} s to fit the timeline duration.`
+    : `${received}; placed source ${span} on the timeline.`;
+}
+
 const defaultClipDurationForAsset = (
   asset: StudioAsset,
   fps: number,
@@ -556,6 +570,10 @@ export default function StudioWorkspace() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingTransfer, setPendingTransfer] = useState<StudioTransferPayload | null>(null);
+  const placeAssetOnTimelineRef = useRef<((
+    asset: StudioAsset, start?: number, trackId?: string, holdStill?: boolean, requestedFitMode?: StudioClipFitMode,
+    sourceRange?: StudioRange, report?: (outcome: StudioPlacementOutcome) => void,
+  ) => boolean) | null>(null);
   const [defaultsIdentity, setDefaultsIdentity] = useState<string | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
@@ -848,6 +866,9 @@ export default function StudioWorkspace() {
       }
       if (cancelled) return;
 
+      const sourceRange = pendingTransfer.media?.sourceRange;
+      let placedRange = false;
+      let placement: StudioPlacementOutcome | null = null;
       if (asset) {
         const incoming = asset;
         // `setSelectedAssetId` used to be called from inside the
@@ -859,7 +880,12 @@ export default function StudioWorkspace() {
         // exists.
         const existing = projectRef.current.assets.find((item) => canonicalAssetKey(item) === canonicalAssetKey(incoming));
         setSelectedAssetId((existing || incoming).id);
-        if (!existing) {
+        if (sourceRange && incoming.kind !== "image" && sourceRange.end > sourceRange.start) {
+          // Through the ref: the closure of this effect predates the await above.
+          placedRange = placeAssetOnTimelineRef.current?.(existing || incoming, undefined, undefined, false,
+            incoming.kind === "video" ? "cover" : undefined, sourceRange, (outcome) => { placement = outcome; }) ?? false;
+        }
+        if (!existing && !placedRange) {
           applyProject((current) => ({
             ...current,
             assets: [...current.assets, incoming],
@@ -893,9 +919,9 @@ export default function StudioWorkspace() {
         if (audioEnable !== undefined) next.audioEnable = audioEnable;
         return next;
       });
-      clearClipSelection();
+      if (!placedRange) clearClipSelection();
       setRightPane("generate");
-      setNotice(`Received ${asset?.name || "generation settings"} from ${pendingTransfer.source}.`);
+      setNotice(transferNotice(asset?.name || "generation settings", pendingTransfer.source, sourceRange, placement));
       setPendingTransfer(null);
     };
     void applyTransfer().catch((error) => {
@@ -1097,28 +1123,37 @@ export default function StudioWorkspace() {
     return form.numFrames / form.frameRate;
   }, [form.frameRate, form.numFrames, isVideoModel, range]);
 
-  const placeAssetOnTimeline = useCallback((asset: StudioAsset, start?: number, trackId?: string, holdStill = false, requestedFitMode?: StudioClipFitMode): boolean => {
+  const placeAssetOnTimeline = useCallback((asset: StudioAsset, start?: number, trackId?: string, holdStill = false, requestedFitMode?: StudioClipFitMode, sourceRange?: StudioRange, report?: (outcome: StudioPlacementOutcome) => void): boolean => {
+    const refuse = (reason: string) => {
+      setNotice(reason);
+      report?.({ placed: false, reason });
+      return false;
+    };
     const targetTrack =
       project.tracks.find((track) => track.id === trackId && track.kind === (asset.kind === "audio" ? "audio" : "video")) ||
       project.tracks.find((track) => track.kind === (asset.kind === "audio" ? "audio" : "video"));
-    if (!targetTrack) return false;
-    if (targetTrack.locked) {
-      setNotice(`Unlock ${targetTrack.name} before adding a clip.`);
+    if (!targetTrack) {
+      report?.({ placed: false, reason: `The project has no ${asset.kind === "audio" ? "audio" : "video"} track.` });
       return false;
     }
+    if (targetTrack.locked) return refuse(`Unlock ${targetTrack.name} before adding a clip.`);
 
     const trackEnd = activeClips
       .filter((clip) => clip.trackId === targetTrack.id)
       .reduce((end, clip) => Math.max(end, clip.start + clip.duration), 0);
     const requestedStart = clampTime(start ?? trackEnd, project.duration);
-    const initialDuration = defaultClipDurationForAsset(asset, project.fps, project.duration - requestedStart, holdStill);
+    const sourceIn = asset.kind !== "image" && sourceRange ? Math.max(0, sourceRange.start) : 0;
+    const sourceSpan = asset.kind !== "image" && sourceRange ? Math.max(0, sourceRange.end - sourceIn) : null;
+    const clipDurationFor = (remaining: number) => sourceSpan != null
+      ? Math.min(remaining, Math.max(frameDurationFor(project.fps), sourceSpan))
+      : defaultClipDurationForAsset(asset, project.fps, remaining, holdStill);
+    const initialDuration = clipDurationFor(project.duration - requestedStart);
     const clipStart = clampTime(requestedStart, Math.max(0, project.duration - initialDuration));
-    const duration = defaultClipDurationForAsset(asset, project.fps, project.duration - clipStart, holdStill);
+    const duration = clipDurationFor(project.duration - clipStart);
     // No room for even one frame: refuse rather than create a 0-duration
     // clip, which the backend's manifest validation rejects outright.
     if (duration <= frameDurationFor(project.fps) / 2) {
-      setNotice("There is no room left at the end of the timeline for this clip. Extend the timeline duration first.");
-      return false;
+      return refuse("There is no room left at the end of the timeline for this clip. Extend the timeline duration first.");
     }
     const sourceDuration = sourceDurationForAsset(asset);
     const clip: StudioClip = {
@@ -1128,7 +1163,7 @@ export default function StudioWorkspace() {
       name: asset.name,
       start: clipStart,
       duration,
-      sourceIn: 0,
+      sourceIn,
       presentation: asset.kind === "image" ? (holdStill ? "hold" : "frame") : "clip",
       ...(sourceDuration != null ? { sourceDuration } : {}),
       ...(asset.kind !== "audio" && requestedFitMode ? { fitMode: requestedFitMode } : {}),
@@ -1149,8 +1184,10 @@ export default function StudioWorkspace() {
     setSelectedAssetId(asset.id);
     selectClip(clip.id);
     if (autoFitCanvas) setNotice(`Canvas set to ${autoCanvasWidth}×${autoCanvasHeight} from ${asset.name}.`);
+    report?.({ placed: true, duration });
     return true;
   }, [activeClips, allAssets, commit, project.duration, project.fps, project.tracks]);
+  placeAssetOnTimelineRef.current = placeAssetOnTimeline;
 
   const addAssetToTimeline = useCallback((asset: StudioAsset, start?: number, trackId?: string, holdStill = false, fitMode?: StudioClipFitMode): boolean => {
     const canvasWillAutoFit = asset.kind !== "audio"

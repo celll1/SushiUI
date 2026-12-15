@@ -112,6 +112,8 @@ import {
 } from "@/utils/mediaInputStorage";
 import { previewStorageKeys, loadVideoPreview, saveVideoPreview, playbackUrlOf, loadAudioPreview, saveAudioPreview, saveImagePreview, clearVideoPreview, clearAudioPreview, clearImagePreview, outputExists, stripCacheBuster, withCacheBuster, imagePreviewGone } from "@/utils/previewStorage";
 import { sendToPanel, sendImageToImg2Img, sendImageToInpaint, sendImageToUpscale, fetchUrlToFile, sendVideoToOutpaint, sendVideoToInpaint, sendVideoToReference, sendAudioToOutpaint, sendAudioToImg2Img } from "@/utils/sendHelpers";
+import { applyPendingPatch, pendingAudioPatch, pendingPatchReady, usePendingMedia } from "@/utils/mediaTransfer";
+import { AUDIO_SEND_GRID } from "@/utils/mediaSendTargets";
 import { fixFloatingPointParams } from "@/utils/numberUtils";
 import { useStartup } from "@/contexts/StartupContext";
 import { queueItemBelongsToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
@@ -200,6 +202,9 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   spectrum_max_cache?: number;
 }
 
+// A new input clip starts unplaced and untrimmed.
+const OUTPAINT_AUDIO_PLACEMENT_RESET = { input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0 };
+
 // Mirrors backend OUTPAINT_DEFAULTS (backend/api/param_defaults.py) --
 // derived from the full inpaint parameter set + the placement fields --
 // plus OUTPAINT_VIDEO_DEFAULTS (derived from VIDEO_GEN_DEFAULTS) for the
@@ -208,6 +213,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
 // overridden by generationDefaults.outpaint / .outpaint_vid / .outpaint_aud
 // fetched from GET /schema/generation-defaults (single source of truth),
 // unless the user already has localStorage state.
+
 const DEFAULT_PARAMS: OutpaintPanelParams = {
   prompt: "",
   ming_image_01_layers: undefined,
@@ -664,6 +670,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
   const [audioDurationSec, setAudioDurationSec] = useState<number | null>(null);
+  // Params of a received send (utils/mediaTransfer), applied once the panel's own restores are done.
+  const [queuedAudioPatch, setQueuedAudioPatch] = useState<Record<string, unknown> | null>(null);
+  const [inputAudioExpand, setInputAudioExpand] = useState(0);
   const [generatedAudio, setGeneratedAudio] = useState<string | null>(null);
   const [generatedAudioInfo, setGeneratedAudioInfo] = useState<{ duration?: number; sample_rate?: number } | null>(null);
   const [generatedAudioSeed, setGeneratedAudioSeed] = useState<number | null>(null);
@@ -1042,31 +1051,26 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     };
   }, []);
 
-  // Listen for an audio clip sent from a result's "Send to Outpaint" (e.g.
-  // Txt2Img/Img2Img/Outpaint's own outpaint_aud result). Mirrors the video
-  // listener above (mirrors processAudioFile's reset of the trim/offset fields).
-  useEffect(() => {
-    const handleAudioInputUpdate = async () => {
-      const url = localStorage.getItem("outpaint_input_audio");
-      if (!url) return;
-      try {
-        const file = await fetchUrlToFile(url);
-        setAudioPreviewUrl(prev => {
-          if (prev) URL.revokeObjectURL(prev);
-          return URL.createObjectURL(file);
-        });
-        setAudioFile(file);
-        setAudioDurationSec(null);
-        setParams(prev => ({ ...prev, input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0 }));
-      } catch (error) {
-        console.error("[Outpaint] Failed to load sent audio:", error);
-      } finally {
-        localStorage.removeItem("outpaint_input_audio");
-      }
-    };
-    window.addEventListener("outpaint_input_audio_updated", handleAudioInputUpdate);
-    return () => window.removeEventListener("outpaint_input_audio_updated", handleAudioInputUpdate);
-  }, []);
+  // Audio sent to the outpaint_aud input, taken on mount or on its event. A new
+  // clip resets offset/trim (as processAudioFile does); the sent kept range is
+  // applied after that reset once this panel's own param restores have landed.
+  usePendingMedia("outpaint.audio", async (record) => {
+    try {
+      const file = await fetchUrlToFile(record.url);
+      setAudioPreviewUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(file);
+      });
+      setAudioFile(file);
+      setAudioDurationSec(null);
+      setParams(prev => ({ ...prev, ...OUTPAINT_AUDIO_PLACEMENT_RESET }));
+      setQueuedAudioPatch(pendingAudioPatch(record, "outpaint.audio"));
+      setInputAudioExpand((n) => n + 1);
+    } catch (error) {
+      console.error("[Outpaint] Failed to load sent audio:", error);
+      alert(`The sent audio could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
 
   // Listen for param updates dispatched from the Gallery / other panels
   useEffect(() => {
@@ -1265,6 +1269,18 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       }
     }
   }, [pathname, searchParams, isMounted]);
+
+  // Declared after the initial restore, the defaults, the audio overlay and the
+  // navigation reload effects, which all replace the keys a send sets.
+  const queuedPatchArch = currentModelInfo?.model_info?.type as string | undefined;
+  useEffect(() => {
+    if (!queuedAudioPatch || !pendingPatchReady({
+      isInitialLoad, defaultsLoaded: generationDefaults != null, isAudio, loadedArch: queuedPatchArch,
+      audioDefaultsArch: params.audio_defaults_arch,
+    })) return;
+    setParams((prev) => applyPendingPatch(prev, OUTPAINT_AUDIO_PLACEMENT_RESET, queuedAudioPatch));
+    setQueuedAudioPatch(null);
+  }, [queuedAudioPatch, isInitialLoad, generationDefaults, isAudio, queuedPatchArch, params.audio_defaults_arch]);
 
   const resetToDefault = () => {
     setParams(DEFAULT_PARAMS);
@@ -1804,7 +1820,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     setAudioDurationSec(null);
     // A brand-new clip resets the placement so it doesn't inherit the
     // previous clip's stale offset/trim (mirrors processVideoFile's reset).
-    setParams(prev => ({ ...prev, input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0 }));
+    setParams(prev => ({ ...prev, ...OUTPAINT_AUDIO_PLACEMENT_RESET }));
     setAudioPreviewUrl(URL.createObjectURL(file));
   };
 
@@ -1826,7 +1842,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     setAudioFile(null);
     setAudioPreviewUrl(null);
     setAudioDurationSec(null);
-    setParams(prev => ({ ...prev, input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0 }));
+    setParams(prev => ({ ...prev, ...OUTPAINT_AUDIO_PLACEMENT_RESET }));
   };
 
   // Backend rule: total_duration must be in (0, 240] seconds. A UX nicety
@@ -1835,7 +1851,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   const clampAudioTotalDuration = (n: number): number => Math.min(240, Math.max(0.1, n));
 
   // ACE-Step VAE latent frame; the Temporal Placement timeline's trim grid.
-  const audioTrimGridSec = 1 / 25;
+  const audioTrimGridSec = AUDIO_SEND_GRID.outpaintKept.snap;
 
   // The waveform selection is the kept span [trim_start, duration - trim_end].
   const inputAudioEditorBinding = ((): Omit<AudioWaveformEditorProps, "src"> => {
@@ -1974,7 +1990,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       alert("No video to send");
       return;
     }
-    sendVideoToReference(generatedVideo);
+    void sendVideoToReference(generatedVideo);
     if (onTabChange) onTabChange("txt2img");
   };
 
@@ -1985,7 +2001,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       alert("No audio to send");
       return;
     }
-    sendAudioToOutpaint(generatedAudio);
+    void sendAudioToOutpaint(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("outpaint");
   };
 
@@ -1995,7 +2011,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       alert("No audio to send");
       return;
     }
-    sendAudioToImg2Img(generatedAudio);
+    void sendAudioToImg2Img(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("img2img");
   };
 
@@ -3581,6 +3597,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           collapsible={true}
           defaultCollapsed={false}
           storageKey="outpaint_audio_input_collapsed"
+          expandSignal={inputAudioExpand}
           collapsedPreview={
             audioPreviewUrl ? (
               <span className="text-green-400 text-sm">✓ Audio loaded</span>

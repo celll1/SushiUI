@@ -2877,3 +2877,431 @@ test('a result published in the same commit survives an external generation that
     assert.equal(panel.result,'a-result.png');
   } finally {h.unmount();}
 });
+
+const noIdb = {openDB: () => Promise.reject(new Error('no IndexedDB in node'))};
+const loadSendTargets = () => load('utils/mediaSendTargets.ts');
+const loadTransfer = (react = {useEffect() {}, useRef: v => ({current: v})}) => load('utils/mediaTransfer.ts', {react, idb: noIdb});
+
+test('gallery media kind, numeric metadata and source architecture come from the row fields', () => {
+  const s = loadSendTargets();
+  const kinds = [['a.png', 'txt2img'], ['x.mkv', 'img2img'], ['r.png', 'studio_render'], ['o.png', 'outpaint_vid'],
+    ['i.png', 'inpaint_vid'], ['f.png', 'ref2vid'], ['a.bin', 'repaint'], ['b.bin', 'outpaint_aud'], ['c.bin', 'aud2aud'], ['s.m4a', 'txt2img']]
+    .map(([filename, generation_type]) => s.galleryMediaKind({filename, generation_type}));
+  assert.deepEqual(kinds, ['image', 'video', 'video', 'video', 'video', 'video', 'audio', 'audio', 'audio', 'audio']);
+  assert.equal(s.galleryMediaKind({filename: 'a.png', generation_type: 'txt2img', parameters: {is_audio: true}}), 'audio');
+  assert.equal(s.galleryMediaNumber({duration: '12.5'}, 'duration'), 12.5);
+  assert.equal(s.galleryMediaNumber({fps: '', parameters: {fps: 24}}, 'fps'), 24);
+  assert.equal(s.galleryMediaNumber({sample_rate: 'n/a', parameters: {}}, 'sample_rate'), null);
+  assert.equal(s.galleryMediaNumber({num_frames: 121}, 'num_frames'), 121);
+  assert.equal(s.audioSourceArchitecture({ace_music_plan: '<think>bpm: 120</think>', inference_steps: 8}), 'ace_music');
+  assert.equal(s.audioSourceArchitecture({music3_repaint_mode: 'rerender'}), 'minimax_music3');
+  assert.equal(s.audioSourceArchitecture({flow_guidance_scale: 1.5, num_inference_steps: 10}), 'minimax_music3');
+  assert.equal(s.audioSourceArchitecture({appended_num_frames: 40}), 'minimax_music3');
+  assert.equal(s.audioSourceArchitecture({flow_guidance_scale: 1.5, inference_steps: 8}), 'acestep');
+  assert.equal(s.audioSourceArchitecture({yue2_cot: 'plan'}), 'yue2');
+  assert.equal(s.audioSourceArchitecture({flow_guidance_scale: null, music3_repaint_mode: null}), null);
+  assert.equal(s.audioSourceArchitecture(null), null);
+
+  assert.deepEqual(s.txt2imgAudioParams({audio_duration: 60, inference_steps: 8, guidance_scale: 1, shift: 3, vocal_language: 'ja', lyrics: 'x'}),
+    {audio_duration: 60, inference_steps: 8, shift: 3, vocal_language: 'ja', audio_defaults_arch: 'acestep'});
+  assert.deepEqual(s.txt2imgAudioParams({audio_duration: 90, num_inference_steps: 12, flow_guidance_scale: 1.7}),
+    {audio_duration: 90, music3_num_inference_steps: 12, flow_guidance_scale: 1.7, audio_defaults_arch: 'minimax_music3'});
+  assert.deepEqual(s.txt2imgAudioParams({ace_music_plan: 'p'}), {}, 'ACE Music keeps its own restore');
+});
+
+test('audio send targets offer sidecar edits only for their own songs and name a differing loaded model', () => {
+  const s = loadSendTargets();
+  const ids = (params, type) => s.audioSendTargets({parameters: params}, type ? {type} : null).map(t => t.id);
+  const common = ['aud2aud_cover', 'aud2aud_repaint', 'outpaint_whole', 'outpaint_range', 'txt2img', 'studio_whole', 'studio_range'];
+  assert.deepEqual(ids({inference_steps: 8}, 'acestep'), common);
+  assert.deepEqual(ids({yue2_cot: 'x'}, 'yue2'), common);
+  assert.deepEqual(ids({}, null), common);
+  assert.deepEqual(ids({flow_guidance_scale: 2}, 'minimax_music3'),
+    ['aud2aud_cover', 'aud2aud_repaint', 'music3_rerender', 'music3_regenerate', 'outpaint_whole', 'outpaint_range', 'music3_extend',
+      'txt2img', 'studio_whole', 'studio_range']);
+  assert.deepEqual(ids({ace_music_plan: 'p'}, 'ace_music'),
+    ['aud2aud_cover', 'aud2aud_repaint', 'ace_music_rerender', 'ace_music_retake', 'outpaint_whole', 'outpaint_range', 'ace_music_extend',
+      'txt2img', 'studio_whole', 'studio_range']);
+
+  const targets = s.audioSendTargets({parameters: {music3_repaint_mode: 'regenerate'}}, {type: 'acestep'});
+  const byId = Object.fromEntries(targets.map(t => [t.id, t]));
+  assert.equal(byId.music3_rerender.loadedMatches, false);
+  assert.equal(byId.music3_rerender.note, 'Runs on MiniMax Music 3; the loaded model is ACE-Step 1.5.');
+  assert.equal(byId.aud2aud_cover.loadedMatches, true);
+  assert.equal(byId.aud2aud_cover.note, null);
+  for (const id of ['txt2img', 'studio_whole', 'studio_range']) assert.deepEqual([byId[id].loadedMatches, byId[id].note], [true, null]);
+  const none = s.audioSendTargets({parameters: {ace_music_plan: 'p'}}, null).find(t => t.id === 'ace_music_retake');
+  assert.equal(none.note, 'Runs on ACE Music V1 Flash; the loaded model is none.');
+  for (const t of targets) assert.equal(t.scope, {aud2aud_cover: 'whole', aud2aud_repaint: 'range', music3_rerender: 'range',
+    music3_regenerate: 'point', outpaint_whole: 'whole', outpaint_range: 'range', music3_extend: 'whole', txt2img: 'whole',
+    studio_whole: 'whole', studio_range: 'range'}[t.id], t.id);
+});
+
+test('every audio send keeps the full gallery file and snaps to the receiving panel rule', () => {
+  const s = loadSendTargets();
+  const item = {galleryId: 7, url: '/outputs/song.flac', duration: 30, prompt: 'city pop', parameters: {lyrics: '[verse]\nla la'}};
+  const send = (id, selection, over = {}) => {
+    const target = s.audioSendTargets({parameters: {}}, null).concat(
+      s.audioSendTargets({parameters: {flow_guidance_scale: 1}}, null), s.audioSendTargets({parameters: {ace_music_plan: 'p'}}, null))
+      .find(t => t.id === id);
+    return s.buildAudioSend(target, selection, {...item, ...over});
+  };
+  const plan = (...args) => { const r = send(...args); assert.equal(r.ok, true, r.reason); return r.plan; };
+  const range = (start, end) => ({range: {start, end}, point: null});
+  const point = p => ({range: null, point: p});
+  const onGrid = (v, step) => Math.abs(v / step - Math.round(v / step)) < 1e-6;
+
+  const ids = ['aud2aud_cover', 'aud2aud_repaint', 'music3_rerender', 'music3_regenerate', 'ace_music_rerender', 'ace_music_retake',
+    'outpaint_whole', 'outpaint_range', 'music3_extend', 'ace_music_extend', 'txt2img', 'studio_whole', 'studio_range'];
+  for (const id of ids) {
+    const selection = {range: {start: 4.013, end: 9.987}, point: 12.345};
+    const p = plan(id, selection);
+    assert.equal(p.url, '/outputs/song.flac', `${id} sends the unmodified file`);
+    assert.equal(p.galleryId, 7);
+    assert.equal(p.intent, id);
+    assert.equal(p.lyrics, '[verse]\nla la', `${id} carries the lyrics`);
+  }
+
+  assert.deepEqual(plan('aud2aud_cover', null).params, {prompt: 'city pop', mode: 'cover'});
+  let p = plan('aud2aud_repaint', range(1.013, 2.031));
+  assert.deepEqual(p.params, {prompt: 'city pop', mode: 'repaint', repaint_start: 1, repaint_end: 2.04});
+  assert.deepEqual(plan('aud2aud_repaint', range(1.001, 1.01)).range, {start: 1, end: 1.04}, 'ACE-Step minimum 0.04 s');
+
+  p = plan('music3_rerender', range(3.33, 3.35));
+  assert.deepEqual(p.params, {prompt: 'city pop', music3_repaint_mode: 'rerender', repaint_start: 3.33, repaint_end: 3.43});
+  assert.deepEqual(plan('music3_rerender', range(29.98, 30)).range, {start: 29.9, end: 30}, 'minimum kept inside the song');
+  p = plan('music3_regenerate', point(12.345));
+  assert.deepEqual(p.params, {prompt: 'city pop', music3_repaint_mode: 'regenerate', repaint_start: 12.345, repaint_end: 30});
+  assert.equal(plan('music3_regenerate', point(29.95)).params.repaint_end, 30.05, 'the upper bound stays above the point');
+  assert.equal(send('music3_regenerate', point(30)).ok, false);
+
+  p = plan('ace_music_rerender', range(1.013, 1.05));
+  assert.deepEqual(p.params, {prompt: 'city pop', ace_music_repaint_mode: 'rerender', repaint_start: 1, repaint_end: 1.08});
+  for (const [raw, snapped] of [[0.01, 0.08], [5.05, 5.04], [29.99, 29.92], [12.345, 12.32]]) {
+    assert.deepEqual(plan('ace_music_retake', point(raw)).params, {prompt: 'city pop', ace_music_repaint_mode: 'retake', repaint_start: snapped});
+  }
+  assert.equal(plan('ace_music_retake', point(1), {duration: 0.1}).point, 0.08);
+  assert.equal(send('ace_music_retake', point(0.05), {duration: 0.08}).ok, false, 'no 80 ms frame before the end');
+
+  p = plan('outpaint_range', range(1.01, 8.99), {duration: 10});
+  assert.deepEqual(p.params, {prompt: 'city pop', input_offset_sec: 0, input_trim_start_sec: 1, input_trim_end_sec: 1});
+  assert.deepEqual(p.range, {start: 1, end: 9});
+  for (const id of ['outpaint_whole', 'music3_extend', 'ace_music_extend']) {
+    assert.deepEqual(plan(id, range(2, 3)).params, {prompt: 'city pop', input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0}, id);
+    assert.equal(plan(id, range(2, 3)).range, null, `${id} sends the whole song`);
+  }
+  assert.deepEqual(plan('txt2img', null).params, {prompt: 'city pop'});
+  assert.deepEqual(plan('studio_range', range(-1, 4.5)).range, {start: 0, end: 4.5});
+  assert.equal(plan('studio_whole', range(1, 2)).range, null);
+
+  const rules = {aud2aud_repaint: [0.04, 0.04], music3_rerender: [0, 0.1], ace_music_rerender: [0.04, 0.08]};
+  for (const [id, [snap, min]] of Object.entries(rules)) {
+    for (const [a, b] of [[0, 0.001], [7.777, 7.79], [0.3, 25.123], [29.99, 30]]) {
+      const r = plan(id, range(a, b)).range;
+      assert(r.end - r.start >= min - 1e-9, `${id} ${a}-${b} length`);
+      assert(r.start >= 0 && r.end <= 30, `${id} inside the song`);
+      if (snap) assert(onGrid(r.start, snap) && (onGrid(r.end, snap) || r.end === 30), `${id} ${a}-${b} grid`);
+    }
+  }
+  for (const [a, b] of [[0, 0.001], [3.333, 9.99], [9.98, 10]]) {
+    const {input_trim_start_sec: ts, input_trim_end_sec: te} = plan('outpaint_range', range(a, b), {duration: 10}).params;
+    assert(onGrid(ts, 1 / 25) && onGrid(te, 1 / 25) && 10 - ts - te >= 1 / 25 - 1e-9, `outpaint ${a}-${b}`);
+  }
+
+  assert.match(send('aud2aud_repaint', null).reason, /range/);
+  assert.match(send('ace_music_retake', range(1, 2)).reason, /point/);
+  assert.match(send('aud2aud_cover', null, {duration: null}).reason, /duration/);
+  assert.equal(plan('aud2aud_cover', null, {parameters: {}}).lyrics, null);
+});
+
+test('pending media store delivers once, keeps send order and restores a record taken after unmount', async () => {
+  const t = loadTransfer();
+  const announced = [];
+  let clock = 1000;
+  const store = t.createPendingMediaStore(t.memoryPendingMediaBackend(), name => announced.push(name), () => clock);
+  const record = (over = {}) => ({slot: 'outpaint.audio', kind: 'audio', url: '/outputs/a.flac', galleryId: 1, range: null, point: null,
+    intent: 'outpaint_range', params: {input_trim_start_sec: 1}, lyrics: 'la', createdAt: 1, ...over});
+
+  const delivered = store.deliver(record());
+  const takenRightAway = store.take('outpaint.audio');
+  assert.equal((await takenRightAway)?.url, '/outputs/a.flac', 'a take started after deliver sees it');
+  await delivered;
+  assert.deepEqual(announced, ['outpaint_input_audio_updated']);
+  assert.equal(await store.take('outpaint.audio'), null, 'consumed once');
+
+  await store.deliver(record({url: '/outputs/old.flac'}));
+  await store.deliver(record({url: '/outputs/new.flac'}));
+  const both = await Promise.all([store.take('outpaint.audio'), store.take('outpaint.audio')]);
+  assert.deepEqual(both.map(r => r?.url ?? null), ['/outputs/new.flac', null], 'one record per slot, the latest send wins');
+
+  await store.deliver(record({slot: 'img2img.audio', url: '/outputs/x.flac'}));
+  assert.equal(await store.take('outpaint.audio'), null, 'slots are independent');
+  const taken = await store.take('img2img.audio');
+  await store.deliver(record({slot: 'img2img.audio', url: '/outputs/newer.flac'}));
+  await store.restore(taken);
+  assert.equal((await store.take('img2img.audio')).url, '/outputs/newer.flac', 'restore never overwrites a newer send');
+  await store.restore(taken);
+  assert.equal((await store.take('img2img.audio')).url, '/outputs/x.flac');
+  assert.deepEqual(Object.keys(t.PENDING_MEDIA_EVENTS).sort(),
+    ['img2img.audio', 'img2img.reference_video', 'outpaint.audio', 'txt2img.reference_video']);
+
+  assert.equal(t.PENDING_MEDIA_MAX_AGE_MS, 15 * 60 * 1000);
+  await store.deliver(record({createdAt: 1000}));
+  clock = 1000 + t.PENDING_MEDIA_MAX_AGE_MS;
+  assert.equal((await store.take('outpaint.audio'))?.url, '/outputs/a.flac', 'at the limit it still applies');
+  await store.deliver(record({createdAt: 1000}));
+  clock = 1001 + t.PENDING_MEDIA_MAX_AGE_MS;
+  assert.equal(await store.take('outpaint.audio'), null, 'an expired send is discarded');
+  clock = 1000;
+  assert.equal(await store.take('outpaint.audio'), null, 'and not kept for a later take');
+});
+
+test('audio sends follow the gallery Prompt and Params boxes and never blank a prompt', () => {
+  const s = loadSendTargets();
+  const targets = s.audioSendTargets({parameters: {}}, null);
+  const cover = targets.find(t => t.id === 'aud2aud_cover');
+  const item = {galleryId: 1, url: '/outputs/i.flac', duration: 30, prompt: 'pad', parameters: {lyrics: '[verse] a'}};
+  const plan = (over, options) => s.buildAudioSend(cover, null, {...item, ...over}, options).plan;
+  assert.deepEqual([plan({}, {includePrompt: false}).params, plan({}, {includePrompt: false}).lyrics], [{mode: 'cover'}, null]);
+  assert.deepEqual(plan({prompt: '  '}).params, {mode: 'cover'}, 'an empty prompt is not sent');
+  assert.deepEqual(plan({prompt: null}).params, {mode: 'cover'});
+  assert.equal(plan({parameters: {lyrics: ''}}).lyrics, '', 'an instrumental row clears the receiver lyrics');
+  assert.equal(plan({parameters: {}}).lyrics, null);
+  const t = loadTransfer();
+  assert.deepEqual(t.pendingAudioPatch({params: {}, lyrics: ''}, 'outpaint.audio'), {lyrics: ''});
+
+  const txt = boxes => s.applyGallerySendBoxes(targets, boxes).find(t => t.id === 'txt2img');
+  assert.deepEqual([txt({prompt: true, params: true}).label, txt({prompt: true, params: true}).disabledReason], ['Prompt, lyrics and parameters', null]);
+  assert.equal(txt({prompt: true, params: false}).label, 'Prompt and lyrics');
+  assert.equal(txt({prompt: false, params: true}).label, 'Parameters');
+  assert.match(txt({prompt: false, params: false}).disabledReason, /Prompt or Params/);
+  const others = s.applyGallerySendBoxes(targets, {prompt: false, params: false}).filter(t => t.id !== 'txt2img');
+  assert(others.every(t => !t.disabledReason), 'the song targets stay available');
+});
+
+test('a sent repaint mode survives the target model loading after the send', () => {
+  const t = loadTransfer();
+  const s = loadSendTargets();
+  // The panel's per-architecture overlay effect, reduced to the keys it rewrites.
+  const overlay = (params, arch, values) => params.audio_defaults_arch === arch ? params : {...params, audio_defaults_arch: arch, ...values};
+  const item = {galleryId: 1, url: '/outputs/m.flac', duration: 60, prompt: 'p', parameters: {}};
+  const target = (id, parameters) => s.audioSendTargets({parameters}, {type: 'acestep'}).find(x => x.id === id);
+  const receive = (plan, slot = 'img2img.audio') => {
+    const record = {slot, kind: 'audio', url: plan.url, galleryId: 1, range: plan.range, point: plan.point, intent: plan.intent,
+      arch: plan.arch, params: plan.params, lyrics: plan.lyrics, createdAt: 1};
+    return {patch: t.pendingAudioPatch(record, slot), held: t.holdAudioMode(record, slot)};
+  };
+
+  for (const [id, parameters, arch, overlayValues, key, sent] of [
+    ['music3_rerender', {music3_repaint_mode: 'rerender'}, 'minimax_music3', {music3_repaint_mode: 'regenerate'}, 'music3_repaint_mode', 'rerender'],
+    ['ace_music_retake', {ace_music_plan: 'x'}, 'ace_music', {ace_music_repaint_mode: 'rerender'}, 'ace_music_repaint_mode', 'retake'],
+  ]) {
+    const selection = id === 'music3_rerender' ? {range: {start: 10, end: 20}, point: null} : {range: null, point: 12.5};
+    const result = s.buildAudioSend(target(id, parameters), selection, item);
+    assert.equal(result.plan.arch, arch);
+    const {patch, held} = receive(result.plan);
+    assert.deepEqual(held, {arch, keys: {[key]: sent}});
+    let params = t.applyPendingPatch({audio_defaults_arch: 'acestep', repaint_start: 0, repaint_end: 0}, {}, patch);
+    params = overlay(params, arch, overlayValues);
+    assert.equal(params[key], overlayValues[key], `${id}: negative control, the overlay replaces the sent mode`);
+    assert.equal(t.heldModeValue(held, arch, key), sent, `${id}: dispatch before the re-apply uses the held mode`);
+    assert.equal(t.heldModeValue(held, 'acestep', key), undefined);
+    const step = t.reapplyHeldAudioMode(params, held);
+    assert.equal(step.params[key], sent, `${id}: re-applied after the overlay`);
+    assert.equal(step.held, null);
+    assert.equal(step.params.repaint_start, patch.repaint_start);
+    if (id === 'music3_rerender') assert.equal(step.params.repaint_end, 20, 'the range is untouched');
+    const notYet = t.reapplyHeldAudioMode({audio_defaults_arch: 'acestep'}, held);
+    assert.deepEqual(notYet, {params: {audio_defaults_arch: 'acestep'}, held}, 'held until that overlay has run');
+  }
+  // Stale audio_defaults_arch: the last audio model was Music 3, an image model is loaded at send time.
+  const sent = s.buildAudioSend(target('music3_rerender', {music3_repaint_mode: 'rerender'}),
+    {range: {start: 10, end: 20}, point: null}, item).plan;
+  const {patch, held} = receive(sent);
+  let params = t.applyPendingPatch({audio_defaults_arch: 'minimax_music3', music3_repaint_mode: 'regenerate'}, {}, patch);
+  let current = held;
+  const settle = (isAudio, loadedArch) => {
+    if (t.heldModeReady(current, {isAudio, loadedArch, audioDefaultsArch: params.audio_defaults_arch})) {
+      ({params, held: current} = t.reapplyHeldAudioMode(params, current));
+    }
+  };
+  settle(false, 'sdxl');
+  assert.deepEqual(current, held, 'not consumed while no audio model is loaded');
+  settle(true, 'acestep');
+  assert.deepEqual(current, held, 'a stale audio_defaults_arch alone does not consume it');
+  params = overlay(params, 'acestep', {});
+  settle(true, 'acestep');
+  assert.deepEqual(current, held, 'not consumed by another architecture');
+  params = overlay(params, 'minimax_music3', {music3_repaint_mode: 'regenerate'});
+  settle(true, 'minimax_music3');
+  assert.equal(current, null);
+  assert.deepEqual([params.music3_repaint_mode, params.repaint_start, params.repaint_end], ['rerender', 10, 20]);
+
+  const both = {arch: 'minimax_music3', keys: {music3_repaint_mode: 'rerender', mode: 'repaint'}};
+  assert.deepEqual(t.dropHeldModeKey(both, 'mode'), {arch: 'minimax_music3', keys: {music3_repaint_mode: 'rerender'}});
+  assert.equal(t.dropHeldModeKey(t.dropHeldModeKey(both, 'mode'), 'music3_repaint_mode'), null);
+  assert.equal(t.dropHeldModeKey(both, 'ace_music_repaint_mode'), both, 'other keys stay held');
+
+  const storage = new Map();
+  const fake = {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k)};
+  t.writeHeldAudioMode(fake, both);
+  assert.deepEqual(t.readHeldAudioMode(fake), both, 'restored after a tab switch or reload');
+  t.writeHeldAudioMode(fake, null);
+  assert.equal(storage.has(t.HELD_AUDIO_MODE_STORAGE_KEY), false);
+  storage.set(t.HELD_AUDIO_MODE_STORAGE_KEY, JSON.stringify({arch: 'x', keys: {prompt: 'y', mode: 3}}));
+  assert.equal(t.readHeldAudioMode(fake), null, 'only string mode keys are restored');
+  storage.set(t.HELD_AUDIO_MODE_STORAGE_KEY, '{broken');
+  assert.equal(t.readHeldAudioMode(fake), null);
+  const throwing = {getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, removeItem() { throw new Error('denied'); }};
+  assert.equal(t.readHeldAudioMode(throwing), null);
+  t.writeHeldAudioMode(throwing, both);
+
+  const whole = s.buildAudioSend(target('outpaint_whole', {}), null, item);
+  assert.equal(receive(whole.plan, 'outpaint.audio').held, null, 'outpaint has no mode keys');
+  assert.equal(t.holdAudioMode({params: {mode: 'cover'}, arch: null}, 'img2img.audio'), null, 'whole-clip sends hold nothing');
+});
+
+test('receivers apply a sent range after their own reset and only once their params have settled', () => {
+  const t = loadTransfer();
+  const record = {slot: 'outpaint.audio', kind: 'audio', url: '/o.flac', galleryId: 1, range: {start: 1, end: 9}, point: null,
+    intent: 'outpaint_range', params: {prompt: 'p', input_offset_sec: 0, input_trim_start_sec: 1, input_trim_end_sec: 1,
+      mode: 'repaint', unknown_key: 5}, lyrics: 'la', createdAt: 1};
+  const patch = t.pendingAudioPatch(record, 'outpaint.audio');
+  assert.deepEqual(patch, {prompt: 'p', input_offset_sec: 0, input_trim_start_sec: 1, input_trim_end_sec: 1, lyrics: 'la'});
+  assert.deepEqual(t.pendingAudioPatch({...record, params: {mode: 'repaint', repaint_start: 2, repaint_end: 3, input_trim_start_sec: 9}, lyrics: null},
+    'img2img.audio'), {mode: 'repaint', repaint_start: 2, repaint_end: 3});
+
+  const reset = {input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0};
+  const stale = {steps: 8, input_offset_sec: 4, input_trim_start_sec: 5, input_trim_end_sec: 6, lyrics: 'old'};
+  assert.deepEqual(t.applyPendingPatch(stale, reset, patch),
+    {steps: 8, prompt: 'p', input_offset_sec: 0, input_trim_start_sec: 1, input_trim_end_sec: 1, lyrics: 'la'});
+  assert.deepEqual(t.applyPendingPatch(stale, reset, {}), {...stale, ...reset}, 'a whole-song send leaves the reset in place');
+
+  const ready = over => t.pendingPatchReady({isInitialLoad: false, defaultsLoaded: true, isAudio: true, loadedArch: 'acestep',
+    audioDefaultsArch: 'acestep', ...over});
+  assert.equal(ready({}), true);
+  assert.equal(ready({isInitialLoad: true}), false);
+  assert.equal(ready({defaultsLoaded: false}), false);
+  assert.equal(ready({audioDefaultsArch: undefined}), false, 'waits for the per-architecture overlay');
+  assert.equal(ready({isAudio: false, audioDefaultsArch: undefined}), true, 'an image model has no audio overlay');
+  assert.equal(ready({loadedArch: null, audioDefaultsArch: undefined}), true);
+});
+
+test('a pending send is delivered when the target panel mounts, once, and survives an unmount mid-take', async () => {
+  const {hookHarness} = require('./test-hook-harness.cjs');
+  const originalWindow = global.window;
+  global.window = new EventTarget();
+  try {
+    let t;
+    const make = () => hookHarness(react => {
+      t = loadTransfer(react);
+      return (slot, onRecord, store) => t.usePendingMedia(slot, onRecord, store);
+    });
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    let h = make();
+    const store = t.createPendingMediaStore(t.memoryPendingMediaBackend(), name => window.dispatchEvent(new Event(name)), () => 1000);
+    const record = {slot: 'img2img.audio', kind: 'audio', url: '/outputs/s.flac', galleryId: 3, range: null, point: 4,
+      intent: 'ace_music_retake', params: {repaint_start: 4}, lyrics: null, createdAt: 1};
+    const received = [];
+    h.unmount();
+
+    await store.deliver(record);
+    h = make();
+    h.render('img2img.audio', r => received.push(r.url), store);
+    await tick();
+    assert.deepEqual(received, ['/outputs/s.flac'], 'read on mount without an event');
+    window.dispatchEvent(new Event('img2img_input_audio_updated'));
+    await tick();
+    assert.equal(received.length, 1, 'not delivered twice');
+
+    await store.deliver({...record, url: '/outputs/t.flac'});
+    await tick();
+    assert.deepEqual(received, ['/outputs/s.flac', '/outputs/t.flac'], 'delivered by event while mounted');
+
+    const otherSlot = [];
+    const other = make();
+    other.render('outpaint.audio', r => otherSlot.push(r), store);
+    await store.deliver({...record, url: '/outputs/u.flac'});
+    await tick();
+    assert.deepEqual(otherSlot, [], 'another slot does not take it');
+    other.unmount();
+
+    h.unmount();
+    await store.deliver({...record, url: '/outputs/v.flac'});
+    await tick();
+    assert.equal(received.length, 3, 'no delivery after unmount');
+    const later = [];
+    h = make();
+    h.render('img2img.audio', r => later.push(r.url), store);
+    await tick();
+    assert.deepEqual(later, ['/outputs/v.flac'], 'a send made while unmounted is read on the next mount');
+    h.unmount();
+
+    await store.deliver({...record, url: '/outputs/w.flac'});
+    let releaseTake;
+    const slowStore = {...store, take: slot => new Promise(resolve => { releaseTake = () => resolve(store.take(slot)); }), restore: store.restore};
+    const gone = make();
+    gone.render('img2img.audio', () => { throw new Error('unmounted receiver must not run'); }, slowStore);
+    gone.unmount();
+    releaseTake();
+    await tick();
+    h = make();
+    h.render('img2img.audio', r => later.push(r.url), store);
+    await tick();
+    assert.deepEqual(later, ['/outputs/v.flac', '/outputs/w.flac'], 'restored for the next mount');
+    h.unmount();
+  } finally {
+    global.window = originalWindow;
+  }
+});
+
+test('gallery item navigation yields to the media player and to handled events', () => {
+  const m = load('utils/mediaTransport.ts');
+  const selectors = [];
+  const inside = {closest: sel => { selectors.push(sel); return {}; }};
+  const outside = {closest: () => null};
+  assert.equal(m.hostNavigationYields({defaultPrevented: false, target: inside}), true);
+  assert.deepEqual(selectors, ['[data-media-player]']);
+  assert.equal(m.hostNavigationYields({defaultPrevented: false, target: outside}), false);
+  assert.equal(m.hostNavigationYields({defaultPrevented: true, target: outside}), true);
+  assert.equal(m.hostNavigationYields({defaultPrevented: false, target: null}), false);
+  assert.equal(m.hostNavigationYields({defaultPrevented: false, target: {}}), false, 'window/document targets have no closest');
+
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  const keydown = viewer.slice(viewer.indexOf('const handleKeyDown = (e: KeyboardEvent)'), viewer.indexOf("window.addEventListener('keydown'"));
+  assert(keydown.includes('if (hostNavigationYields(e)) return;'));
+  const touch = viewer.slice(viewer.indexOf('const handleDetailImageTouchStart'), viewer.indexOf('const handleDetailImageTouchMove'));
+  assert(touch.includes('hostNavigationYields(e)'));
+  assert(viewer.includes('types.push("studio_render")'));
+  assert.equal(viewer.split('<GalleryAudioSendMenu').length - 1, 2, 'desktop card and mobile bar share one send path');
+  const audioSend = viewer.slice(viewer.indexOf('const sendAudioTarget'), viewer.indexOf('const applyAccelParams'));
+  assert(audioSend.indexOf('await deliverPendingMedia(') < audioSend.indexOf('writeImg2ImgParams(image, { skipEmptyPrompt: true })'),
+    'panel params are written only after the send is queued');
+  const img2img = fs.readFileSync(path.join(sourceRoot, 'components/generation/Img2ImgPanel.tsx'), 'utf8');
+  for (const handler of ['const handleReferenceAudioUpload', 'const handleClearReferenceAudio', 'const resetToDefault']) {
+    const body = img2img.slice(img2img.indexOf(handler), img2img.indexOf('};', img2img.indexOf(handler)));
+    assert(body.includes('setQueuedAudioPatch(null)') && body.includes('setHeldAudioMode(null)'), handler);
+  }
+  assert(viewer.includes('placement="above"'));
+  assert(/isSelectedStill && \(\s*<PostEditControls/.test(viewer), 'post-edit controls only for images');
+  assert(viewer.includes('galleryMediaKind(image) === "image" && !isNeutral(postEdit)'));
+  for (const [panel, slots] of [['Img2ImgPanel', ['img2img.audio', 'img2img.reference_video']], ['OutpaintPanel', ['outpaint.audio']],
+    ['Txt2ImgPanel', ['txt2img.reference_video']]]) {
+    const source = fs.readFileSync(path.join(sourceRoot, `components/generation/${panel}.tsx`), 'utf8');
+    for (const slot of slots) assert(source.includes(`usePendingMedia("${slot}"`), `${panel} ${slot}`);
+    for (const key of ['img2img_input_audio"', 'outpaint_input_audio"', 'h3_reference_video"']) assert(!source.includes(`localStorage.getItem("${key}`), `${panel} ${key}`);
+  }
+});
+
+test('declared audio values stay separate from the measured analysis', () => {
+  const d = load('utils/audioAnalysisDisplay.ts');
+  assert.deepEqual(d.declaredAudioFields({ace_music_metadata: {bpm: 120, keyscale: 'C major', timesignature: '4', language: 'en', duration: 95},
+    lyrics: '[chorus]'}), {fields: [
+    {label: 'BPM', value: '120', source: 'ACE Music plan'}, {label: 'Key', value: 'C major', source: 'ACE Music plan'},
+    {label: 'Time signature', value: '4', source: 'ACE Music plan'}, {label: 'Language', value: 'en', source: 'ACE Music plan'},
+    {label: 'Duration', value: '95 s', source: 'ACE Music plan'}], lyrics: '[chorus]'});
+  assert.deepEqual(d.declaredAudioFields({bpm: 98, key_scale: 'A minor', time_signature: null, vocal_language: 'ja', lyrics: '  '}),
+    {fields: [{label: 'BPM', value: '98', source: 'ACE-Step request'}, {label: 'Key', value: 'A minor', source: 'ACE-Step request'},
+      {label: 'Vocal language', value: 'ja', source: 'ACE-Step request'}], lyrics: null});
+  assert.deepEqual(d.declaredAudioFields(null), {fields: [], lyrics: null});
+});

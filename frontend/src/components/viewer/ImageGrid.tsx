@@ -30,10 +30,38 @@ import { mossImageOptionsFromMetadata } from "@/utils/mossImageOptions";
 import ImageViewer from "../common/ImageViewer";
 import PartitionImage from "../common/PartitionImage";
 import { AceMusicAttribution } from "../generation/AceMusicAudioControls";
+import AudioPlayer, { type AudioPlayerSendContext, type AudioSendContextStore, createAudioSendContextStore, useAudioSendContext } from "../media/AudioPlayer";
+import AudioSendMenu, { type AudioSendMenuProps } from "../media/AudioSendMenu";
+import { type AudioSendTarget, applyGallerySendBoxes, audioSendTargets, buildAudioSend, galleryMediaKind, galleryMediaNumber, txt2imgAudioParams } from "@/utils/mediaSendTargets";
+import { deliverPendingMedia } from "@/utils/mediaTransfer";
+import { hostNavigationYields } from "@/utils/mediaTransport";
+
+// Numeric gallery metadata arrives as strings from GeneratedImage.to_dict.
+function formatMetaNumber(image: GeneratedImage, key: string, maxDigits: number, unit = ""): string {
+  const value = galleryMediaNumber(image, key);
+  return value == null ? "—" : `${Number(value.toFixed(maxDigits))}${unit}`;
+}
+
+const GALLERY_AUDIO_SEND_NOTE = "Every target sends the song; the Image box does not apply. Prompt and Params follow the boxes, Studio included.";
+
+const sendSelectionOf = (context: AudioPlayerSendContext | null) => ({
+  range: context?.selection.mode === "range" ? context.selection.range : null,
+  point: context?.selection.mode === "point" ? context.selection.point : null,
+});
+
+/** Send menu outside the player; subscribes to the player's context so the grid does not re-render on selection. */
+function GalleryAudioSendMenu({ store, imageId, onSend, ...menu }: Omit<AudioSendMenuProps, "selection" | "onSend" | "note"> & {
+  store: AudioSendContextStore;
+  imageId: number;
+  onSend: (target: AudioSendTarget, context: AudioPlayerSendContext | null) => void | Promise<void>;
+}) {
+  const context = useAudioSendContext(store, imageId);
+  return <AudioSendMenu {...menu} selection={sendSelectionOf(context)} onSend={(target) => onSend(target, context)} note={GALLERY_AUDIO_SEND_NOTE} />;
+}
 
 export default function ImageGrid() {
   const router = useRouter();
-  const { generationDefaults } = useStartup();
+  const { generationDefaults, modelInfo } = useStartup();
   // SenseNova U1.5 flow-matching time-shift default (schema SSOT); 3.0 fallback
   // only covers the window before /schema/generation-defaults answers.
   const timestepShiftDefault = generationDefaults?.txt2img?.timestep_shift ?? 3.0;
@@ -129,23 +157,21 @@ export default function ImageGrid() {
   const videoPlaybackFilename = selectedImage?.preview_filename || selectedImage?.filename;
   // Ref to the <video> element in the video detail view, used for frame-grab.
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  // Whether the selected item is a video (mp4/webm/mkv or is_video flag / video type).
-  const isSelectedVideo = !!selectedImage && (
-    selectedImage.is_video === true ||
-    /\.(mp4|webm|mkv)$/i.test(selectedImage.filename) ||
-    selectedImage.generation_type === "txt2vid" ||
-    selectedImage.generation_type === "img2vid"
-  );
-  // Whether the selected item is audio (flac/wav/mp3/ogg or is_audio flag / audio type).
-  const isSelectedAudio = !!selectedImage && (
-    selectedImage.is_audio === true ||
-    /\.(flac|wav|mp3|ogg)$/i.test(selectedImage.filename) ||
-    selectedImage.generation_type === "txt2aud" ||
-    selectedImage.generation_type === "aud2aud"
-  );
+  const selectedMediaKind = selectedImage ? galleryMediaKind(selectedImage) : null;
+  const isSelectedVideo = selectedMediaKind === "video";
+  const isSelectedAudio = selectedMediaKind === "audio";
+  const isSelectedStill = selectedMediaKind === "image";
   const [sendImage, setSendImage] = useState(true);
   const [sendPrompt, setSendPrompt] = useState(true);
   const [sendParameters, setSendParameters] = useState(true);
+  // The audio player's selection and duration, read by the send menus outside it.
+  const audioSendStore = useMemo(() => createAudioSendContextStore(), []);
+  const audioTargets = useMemo(
+    () => (selectedImage && isSelectedAudio
+      ? applyGallerySendBoxes(audioSendTargets(selectedImage, modelInfo), { prompt: sendPrompt, params: sendParameters })
+      : []),
+    [selectedImage, isSelectedAudio, modelInfo, sendPrompt, sendParameters],
+  );
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [deletingImage, setDeletingImage] = useState(false);
 
@@ -163,6 +189,7 @@ export default function ImageGrid() {
   // consistent with all the other type checkboxes above.
   const [filterAudio, setFilterAudio] = useState(true);
   const [filterUpscale, setFilterUpscale] = useState(true);
+  const [filterStudio, setFilterStudio] = useState(true);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [widthRange, setWidthRange] = useState<[number, number]>([0, 2048]);
@@ -216,6 +243,7 @@ export default function ImageGrid() {
       // pre-existing image/video checkboxes.
       if (filterAudio) types.push("txt2aud", "aud2aud", "repaint");
       if (filterUpscale) types.push("upscale");
+      if (filterStudio) types.push("studio_render");
 
       const filters: ImageFilters = {
         skip: (currentPage - 1) * imagesPerPage,
@@ -237,11 +265,11 @@ export default function ImageGrid() {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, filterTxt2Img, filterImg2Img, filterInpaint, filterOutpaint, filterTxt2Vid, filterImg2Vid, filterAudio, filterUpscale, dateFrom, dateTo, committedWidthRange, committedHeightRange]);
+  }, [currentPage, filterTxt2Img, filterImg2Img, filterInpaint, filterOutpaint, filterTxt2Vid, filterImg2Vid, filterAudio, filterUpscale, filterStudio, dateFrom, dateTo, committedWidthRange, committedHeightRange]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterTxt2Img, filterImg2Img, filterInpaint, filterOutpaint, filterTxt2Vid, filterImg2Vid, filterAudio, filterUpscale, dateFrom, dateTo, committedWidthRange, committedHeightRange]);
+  }, [filterTxt2Img, filterImg2Img, filterInpaint, filterOutpaint, filterTxt2Vid, filterImg2Vid, filterAudio, filterUpscale, filterStudio, dateFrom, dateTo, committedWidthRange, committedHeightRange]);
 
   useEffect(() => {
     loadImages();
@@ -351,6 +379,7 @@ export default function ImageGrid() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
       }
+      if (hostNavigationYields(e)) return;
 
       // If viewing a single image, handle image navigation
       if (selectedImage) {
@@ -447,7 +476,7 @@ export default function ImageGrid() {
       // Bake post-edit adjustments only when non-neutral. Neutral -> original
       // blob unchanged (metadata preserved). Baking re-encodes the PNG and
       // loses embedded metadata (see postEdit.ts).
-      if (!isNeutral(postEdit)) {
+      if (galleryMediaKind(image) === "image" && !isNeutral(postEdit)) {
         blob = await applyPostEdit(blob, postEdit);
         downloadName = editedFilename(image.filename);
       }
@@ -501,12 +530,14 @@ export default function ImageGrid() {
     }
   };
 
-  const sendToStudio = async (image: GeneratedImage) => {
-    const kind = isSelectedVideo ? "video" : isSelectedAudio ? "audio" : "image";
+  // Audio targets pass forceMedia: they send the song regardless of the Image box.
+  const sendToStudio = async (image: GeneratedImage, options: { sourceRange?: { start: number; end: number }; forceMedia?: boolean } = {}) => {
+    const { sourceRange, forceMedia = false } = options;
+    const kind = galleryMediaKind(image);
     try {
       await queueStudioTransfer({
         source: "gallery",
-        media: sendImage ? {
+        media: sendImage || forceMedia ? {
           galleryId: image.id,
           kind,
           name: image.filename,
@@ -519,11 +550,12 @@ export default function ImageGrid() {
               : undefined,
           width: image.width,
           height: image.height,
-          duration: image.duration,
+          duration: galleryMediaNumber(image, "duration") ?? undefined,
           createdAt: image.created_at,
           generationType: image.generation_type,
           modelName: image.model_name,
           seed: image.seed,
+          ...(sourceRange ? { sourceRange } : {}),
         } : undefined,
         prompt: sendPrompt ? image.prompt : undefined,
         negativePrompt: sendPrompt ? image.negative_prompt : undefined,
@@ -542,6 +574,51 @@ export default function ImageGrid() {
       console.error("Failed to send Gallery item to Studio", error);
       alert("Failed to send this Gallery item to Studio.");
     }
+  };
+
+  // Audio "Send to": routed by utils/mediaSendTargets. Every target sends the song
+  // (the Image box does not apply); Prompt and Params follow the boxes as for images.
+  const sendAudioTarget = async (image: GeneratedImage, target: AudioSendTarget, context: AudioPlayerSendContext | null) => {
+    if (target.disabledReason) return;
+    const selection = context?.selection;
+    const result = buildAudioSend(target, selection ? {
+      range: selection.mode === "range" ? selection.range : null,
+      point: selection.mode === "point" ? selection.point : null,
+    } : null, {
+      galleryId: image.id,
+      url: `/outputs/${image.filename}`,
+      duration: context && context.duration > 0 ? context.duration : galleryMediaNumber(image, "duration"),
+      prompt: image.prompt,
+      parameters: image.parameters ?? null,
+    }, { includePrompt: sendPrompt });
+    if (!result.ok) {
+      alert(result.reason);
+      return;
+    }
+    const { plan } = result;
+    if (plan.panel === "txt2img") {
+      sendToTxt2Img(image);
+      return;
+    }
+    if (plan.panel === "studio") {
+      await sendToStudio(image, { sourceRange: plan.range ?? undefined, forceMedia: true });
+      return;
+    }
+    try {
+      await deliverPendingMedia({
+        slot: plan.panel === "img2img" ? "img2img.audio" : "outpaint.audio",
+        kind: "audio", url: plan.url, galleryId: plan.galleryId, range: plan.range, point: plan.point,
+        intent: plan.intent, arch: plan.arch, params: plan.params, lyrics: plan.lyrics,
+      });
+    } catch (error) {
+      console.error("[ImageGrid] Failed to queue the audio send:", error);
+      alert("The audio could not be queued for the target panel.");
+      return;
+    }
+    // Only after the send is queued, so a failed send leaves the panel's params alone.
+    if (plan.panel === "img2img") writeImg2ImgParams(image, { skipEmptyPrompt: true });
+    else writeOutpaintParams(image, { skipEmptyPrompt: true });
+    router.push(`/generate?tab=${plan.panel}`);
   };
 
   // Carry acceleration / determinism-affecting settings from a stored image
@@ -695,6 +772,7 @@ export default function ImageGrid() {
 
       // Restore acceleration / determinism-affecting settings
       applyAccelParams(txt2imgParams, image);
+      if (galleryMediaKind(image) === "audio") Object.assign(txt2imgParams, txt2imgAudioParams(image.parameters));
       if (image.parameters?.yue2_cot) {
         const p = image.parameters;
         for (const key of ["audio_duration", "yue2_nar_kv_cache", "yue2_cot", "yue2_abc", "yue2_abc_max_tokens",
@@ -734,7 +812,7 @@ export default function ImageGrid() {
     // frame-grab is handled by the Capture-frame buttons, not this one.
     if (sendImage) {
       if (isSelectedAudio) {
-        sendAudioToImg2Img(`/outputs/${image.filename}`);
+        await sendAudioToImg2Img(`/outputs/${image.filename}`, { galleryId: image.id, lyrics: image.parameters?.lyrics ?? null });
       } else {
         try {
           const imageUrl = `/outputs/${image.filename}`;
@@ -763,11 +841,18 @@ export default function ImageGrid() {
       }
     }
 
+    writeImg2ImgParams(image);
+    router.push("/generate?tab=img2img");
+  };
+
+  // The item's prompt/params into Img2Img's stored params, per the Prompt/Params boxes.
+  // skipEmptyPrompt (audio sends): an empty prompt would blank the receiver's prompt.
+  const writeImg2ImgParams = (image: GeneratedImage, options: { skipEmptyPrompt?: boolean } = {}) => {
     const img2imgParams = JSON.parse(localStorage.getItem("img2img_params") || "{}");
     console.log("[ImageGrid] sendToImg2Img - sendPrompt:", sendPrompt, "sendParameters:", sendParameters);
     console.log("[ImageGrid] sendToImg2Img - image.prompt:", image.prompt);
 
-    if (sendPrompt) {
+    if (sendPrompt && !(options.skipEmptyPrompt && !image.prompt?.trim())) {
       img2imgParams.prompt = image.prompt;
       img2imgParams.negative_prompt = image.negative_prompt;
       console.log("[ImageGrid] sendToImg2Img - Set prompt to:", img2imgParams.prompt);
@@ -832,8 +917,6 @@ export default function ImageGrid() {
       window.dispatchEvent(new Event("img2img_params_updated"));
       console.log("[ImageGrid] sendToImg2Img - Dispatched img2img_params_updated event");
     }
-
-    router.push("/generate?tab=img2img");
   };
 
   const sendToInpaint = async (image: GeneratedImage) => {
@@ -965,7 +1048,7 @@ export default function ImageGrid() {
           return;
         }
       } else if (isSelectedAudio) {
-        sendAudioToOutpaint(imageUrl);
+        await sendAudioToOutpaint(imageUrl, { galleryId: image.id, lyrics: image.parameters?.lyrics ?? null });
       } else {
         try {
           const response = await fetch(imageUrl);
@@ -993,9 +1076,15 @@ export default function ImageGrid() {
       }
     }
 
+    writeOutpaintParams(image);
+    router.push("/generate?tab=outpaint");
+  };
+
+  // The item's prompt/params into Outpaint's stored params, per the Prompt/Params boxes.
+  const writeOutpaintParams = (image: GeneratedImage, options: { skipEmptyPrompt?: boolean } = {}) => {
     const outpaintParams = JSON.parse(localStorage.getItem("outpaint_params") || "{}");
 
-    if (sendPrompt) {
+    if (sendPrompt && !(options.skipEmptyPrompt && !image.prompt?.trim())) {
       outpaintParams.prompt = image.prompt;
       outpaintParams.negative_prompt = image.negative_prompt;
     }
@@ -1054,8 +1143,6 @@ export default function ImageGrid() {
       // Dispatch custom event for same-tab localStorage change detection
       window.dispatchEvent(new Event("outpaint_params_updated"));
     }
-
-    router.push("/generate?tab=outpaint");
   };
 
   const sendToUpscale = async (image: GeneratedImage) => {
@@ -1126,10 +1213,10 @@ export default function ImageGrid() {
   // "Use as reference video": whole-clip content conditioning for MiniMax-H3
   // ref2va (see sendVideoToReference). Distinct from Send to Outpaint/Inpaint,
   // which condition on one boundary frame / a placement pin -- this conditions
-  // on the entire clip and regenerates everything. Lands in Txt2ImgPanel's
-  // reference track, which both Txt2Img and Img2Img read from.
-  const sendToReference = (image: GeneratedImage) => {
-    sendVideoToReference(`/outputs/${image.filename}`);
+  // on the entire clip and regenerates everything. Lands in Txt2Img's reference
+  // track (pending-media slot txt2img.reference_video).
+  const sendToReference = async (image: GeneratedImage) => {
+    await sendVideoToReference(`/outputs/${image.filename}`);
     router.push("/generate?tab=txt2img");
   };
 
@@ -1217,6 +1304,11 @@ export default function ImageGrid() {
 
   // Image detail view swipe handlers
   const handleDetailImageTouchStart = (e: React.TouchEvent) => {
+    if (hostNavigationYields(e)) {
+      setTouchStart(null);
+      setTouchEnd(null);
+      return;
+    }
     if (e.touches.length === 1) {
       setTouchStart(e.touches[0].clientX);
       setTouchEnd(null);
@@ -1342,17 +1434,17 @@ export default function ImageGrid() {
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <span className="text-gray-400">Frames:</span>{' '}
-                          {selectedImage.num_frames ?? selectedImage.parameters?.num_frames}
+                          {formatMetaNumber(selectedImage, "num_frames", 0)}
                         </div>
                         <div>
                           <span className="text-gray-400">FPS:</span>{' '}
-                          {selectedImage.fps ?? selectedImage.parameters?.fps}
+                          {formatMetaNumber(selectedImage, "fps", 3)}
                         </div>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <span className="text-gray-400">Duration:</span>{' '}
-                          {selectedImage.duration ?? selectedImage.parameters?.duration}s
+                          {formatMetaNumber(selectedImage, "duration", 3, " s")}
                         </div>
                         <div>
                           <span className="text-gray-400">Audio:</span>{' '}
@@ -1413,11 +1505,11 @@ export default function ImageGrid() {
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <span className="text-gray-400">Duration:</span>{' '}
-                          {selectedImage.duration ?? selectedImage.parameters?.duration}s
+                          {formatMetaNumber(selectedImage, "duration", 3, " s")}
                         </div>
                         <div>
                           <span className="text-gray-400">Sample Rate:</span>{' '}
-                          {selectedImage.sample_rate ?? selectedImage.parameters?.sample_rate} Hz
+                          {formatMetaNumber(selectedImage, "sample_rate", 0, " Hz")}
                         </div>
                       </div>
                       {selectedImage.parameters?.lyrics && (
@@ -2372,6 +2464,15 @@ export default function ImageGrid() {
                           <span className="text-gray-300">Params</span>
                         </label>
                       </div>
+                      {isSelectedAudio ? (
+                        <GalleryAudioSendMenu
+                          store={audioSendStore}
+                          imageId={selectedImage.id}
+                          targets={audioTargets}
+                          onSend={(target, context) => sendAudioTarget(selectedImage, target, context)}
+                          disabled={detailLoading || detailError}
+                        />
+                      ) : (
                       <div className="grid grid-cols-3 gap-1.5">
                         <Button
                           onClick={() => sendToTxt2Img(selectedImage)}
@@ -2436,6 +2537,7 @@ export default function ImageGrid() {
                           Studio
                         </Button>
                       </div>
+                      )}
 
                       {/* Video: capture the current frame and send it onward.
                           One grid row -- reference video gets 2 of 4 columns
@@ -2481,21 +2583,23 @@ export default function ImageGrid() {
                       )}
                     </div>
 
-                    {/* Post-edit section (Download bakes these edits into the file) */}
+                    {/* Post-edit (images only; Download bakes these edits into the file) */}
                     <div className="border-t border-gray-700 pt-2 space-y-2">
-                      <PostEditControls
-                        value={postEdit}
-                        onChange={setPostEdit}
-                        variant="stacked"
-                        collapsed={postEditCollapsed}
-                        onToggleCollapsed={togglePostEditCollapsed}
-                      />
+                      {isSelectedStill && (
+                        <PostEditControls
+                          value={postEdit}
+                          onChange={setPostEdit}
+                          variant="stacked"
+                          collapsed={postEditCollapsed}
+                          onToggleCollapsed={togglePostEditCollapsed}
+                        />
+                      )}
                       <Button
                         onClick={() => handleDownload(selectedImage)}
                         variant="primary"
                         size="sm"
                         className="w-full flex items-center justify-center"
-                        title="Download the image with the post-edit adjustments baked in"
+                        title={isSelectedStill ? "Download the image with the post-edit adjustments baked in" : "Download the original file"}
                       >
                         <Download className="h-4 w-4 mr-2" />
                         Download
@@ -2589,19 +2693,31 @@ export default function ImageGrid() {
                     playsInline
                   />
                 ) : isSelectedAudio ? (
-                  <div className="w-full max-w-xl flex flex-col items-center gap-4 p-8">
-                    <img
-                      src={`/thumbnails/${selectedImage.filename.replace(/\.[^/.]+$/, "")}.png`}
-                      alt="Waveform"
-                      className="max-w-full rounded-lg"
-                    />
-                    <audio
-                      src={`/outputs/${selectedImage.filename}`}
-                      preload="metadata"
-                      className="w-full"
-                      controls
-                    />
-                    {selectedImage.parameters?.ace_music_plan && <AceMusicAttribution />}
+                  // Scrolls vertically on phones; the padding clears the fixed mobile buttons and bottom bar.
+                  <div className="absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden px-3 pb-44 pt-36 lg:p-4">
+                    <div className="mx-auto w-full max-w-5xl">
+                      <AudioPlayer
+                        key={selectedImage.id}
+                        imageId={selectedImage.id}
+                        src={`/outputs/${selectedImage.filename}`}
+                        parameters={selectedImage.parameters ?? null}
+                        laneStorageKey="gallery"
+                        onSendContextChange={(context) => audioSendStore.set(selectedImage.id, context)}
+                        renderActions={(context) => (
+                          <AudioSendMenu
+                            presentation="popover"
+                            targets={audioTargets}
+                            selection={sendSelectionOf(context)}
+                            note={GALLERY_AUDIO_SEND_NOTE}
+                            onSend={(target) => sendAudioTarget(selectedImage, target, context)}
+                            disabled={detailLoading || detailError}
+                            downloadHref={`/outputs/${selectedImage.filename}`}
+                            downloadName={selectedImage.filename.split("/").pop()}
+                          />
+                        )}
+                        footer={selectedImage.parameters?.ace_music_plan ? <AceMusicAttribution /> : null}
+                      />
+                    </div>
                   </div>
                 ) : (
                   // Sized WebP preview when there's no post-edit flatten in progress;
@@ -2689,6 +2805,18 @@ export default function ImageGrid() {
               >
                 <Download className="h-4 w-4" />
               </button>
+              {isSelectedAudio ? (
+                <GalleryAudioSendMenu
+                  store={audioSendStore}
+                  imageId={selectedImage.id}
+                  targets={audioTargets}
+                  onSend={(target, context) => sendAudioTarget(selectedImage, target, context)}
+                  disabled={detailLoading || detailError}
+                  presentation="popover"
+                  placement="above"
+                />
+              ) : (
+              <>
               <button
                 onClick={() => sendToTxt2Img(selectedImage)}
                 disabled={!sendPrompt && !sendParameters}
@@ -2773,6 +2901,8 @@ export default function ImageGrid() {
                   img2vid
                 </button>
               )}
+              </>
+              )}
             </div>
           </div>
         </div>
@@ -2822,6 +2952,8 @@ export default function ImageGrid() {
             setFilterAudio={setFilterAudio}
             filterUpscale={filterUpscale}
             setFilterUpscale={setFilterUpscale}
+            filterStudio={filterStudio}
+            setFilterStudio={setFilterStudio}
             dateFrom={dateFrom}
             setDateFrom={setDateFrom}
             dateTo={dateTo}

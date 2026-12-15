@@ -100,6 +100,7 @@ import VramInspector from "../common/VramInspector";
 import { saveTempImage, loadTempImage, tempImageDataUrlToFile } from "@/utils/tempImageStorage";
 import { previewStorageKeys, loadVideoPreview, saveVideoPreview, loadAudioPreview, saveAudioPreview, saveImagePreview, clearVideoPreview, clearAudioPreview, clearImagePreview, outputExists, stripCacheBuster, withCacheBuster, imagePreviewGone } from "@/utils/previewStorage";
 import { sendToPanel, sendImageToImg2Img, sendBase64ImageToInpaint, sendBase64ImageToUpscale, sendBase64ImageToOutpaint, sendVideoToOutpaint, sendVideoToInpaint, sendVideoToReference, sendAudioToOutpaint, sendAudioToImg2Img, fetchUrlToFile } from "@/utils/sendHelpers";
+import { usePendingMedia } from "@/utils/mediaTransfer";
 import { useStartup } from "@/contexts/StartupContext";
 import { useGenerationQueue, queueItemBelongsToPanel } from "@/contexts/GenerationQueueContext";
 import { clearForExternal } from "@/utils/externalGenerations";
@@ -1094,31 +1095,22 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
     };
   }, []);
 
-  // "Use as reference video" (gallery, video results): appends the clip to the
-  // ref2va reference track. Whole-clip content conditioning, not a placement
-  // anchor -- see sendVideoToReference in sendHelpers.ts.
-  useEffect(() => {
-    const handleReferenceVideoUpdate = async () => {
-      const url = localStorage.getItem("h3_reference_video");
-      if (!url) return;
-      try {
-        const file = await fetchUrlToFile(url);
-        setH3References(prev => {
-          if (prev.videos.length >= MAX_VIDEOS || countMiniMaxH3References(prev) >= MAX_TOTAL) {
-            console.warn("[Txt2Img] Reference video not added: track is full");
-            return prev;
-          }
-          return { ...prev, videos: [...prev.videos, file], videoAudios: [...prev.videoAudios, null] };
-        });
-      } catch (error) {
-        console.error("[Txt2Img] Failed to load sent reference video:", error);
-      } finally {
-        localStorage.removeItem("h3_reference_video");
-      }
-    };
-    window.addEventListener("h3_reference_video_updated", handleReferenceVideoUpdate);
-    return () => window.removeEventListener("h3_reference_video_updated", handleReferenceVideoUpdate);
-  }, []);
+  // "Use as reference video": appends the clip to the ref2va reference track,
+  // taken on mount or on its event. Whole-clip content conditioning, not a placement anchor.
+  usePendingMedia("txt2img.reference_video", async (record) => {
+    try {
+      const file = await fetchUrlToFile(record.url);
+      setH3References(prev => {
+        if (prev.videos.length >= MAX_VIDEOS || countMiniMaxH3References(prev) >= MAX_TOTAL) {
+          console.warn("[Txt2Img] Reference video not added: track is full");
+          return prev;
+        }
+        return { ...prev, videos: [...prev.videos, file], videoAudios: [...prev.videoAudios, null] };
+      });
+    } catch (error) {
+      console.error("[Txt2Img] Failed to load sent reference video:", error);
+    }
+  });
 
   // Reload params from localStorage when navigating to /generate (from Gallery)
   useEffect(() => {
@@ -1480,7 +1472,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
       alert("No video to send");
       return;
     }
-    sendVideoToReference(generatedVideo);
+    void sendVideoToReference(generatedVideo);
   };
 
   // generatedAudio (Txt2Aud) result -> Outpaint's outpaint_aud clip input.
@@ -1489,7 +1481,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
       alert("No audio to send");
       return;
     }
-    sendAudioToOutpaint(generatedAudio);
+    void sendAudioToOutpaint(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("outpaint");
   };
 
@@ -1499,7 +1491,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
       alert("No audio to send");
       return;
     }
-    sendAudioToImg2Img(generatedAudio);
+    void sendAudioToImg2Img(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("img2img");
   };
 

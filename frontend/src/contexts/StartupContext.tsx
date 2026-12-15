@@ -14,7 +14,9 @@ import {
   fetchArchCapabilities,
   fetchGenerationSettings,
   getCurrentModel,
+  getMediaAnalysisDefaults,
   GenerationDefaultsResponse,
+  MediaAnalysisDefaults,
   ArchCapabilities,
   VideoConstraints,
   LrRetargetDefaults,
@@ -98,6 +100,9 @@ interface StartupContextType {
   // null until fetched; archSupportsFeature() treats null as "supported" so a
   // control is never hidden just because the matrix has not arrived.
   archCapabilities: ArchCapabilities | null;
+  // GET /schema/media-analysis-defaults ({defaults, limits}); undefined until fetched,
+  // null when the request failed. Players read query defaults and caps only here.
+  mediaAnalysisDefaults: MediaAnalysisDefaults | null | undefined;
   // Upper bound for the video frame-count SLIDER TRACK (backend UserSettings.
   // video_frame_slider_max, GET /settings/generation). null = unset = the
   // slider's own built-in track reach (VideoFrameCountSlider's constants).
@@ -144,6 +149,7 @@ const StartupContext = createContext<StartupContextType>({
   timestepDefaultsByArch: null,
   bundleVaeDefaultsByArch: null,
   archCapabilities: null,
+  mediaAnalysisDefaults: undefined,
   videoFrameSliderMax: null,
   setVideoFrameSliderMax: () => {},
   sliderBounds: {},
@@ -195,6 +201,7 @@ export function StartupProvider({ children }: StartupProviderProps) {
   const [timestepDefaultsByArch, setTimestepDefaultsByArch] = useState<Record<string, Record<string, unknown>> | null>(null);
   const [bundleVaeDefaultsByArch, setBundleVaeDefaultsByArch] = useState<Record<string, boolean> | null>(null);
   const [archCapabilities, setArchCapabilities] = useState<ArchCapabilities | null>(null);
+  const [mediaAnalysisDefaults, setMediaAnalysisDefaults] = useState<MediaAnalysisDefaults | null | undefined>(undefined);
   const [videoFrameSliderMax, setVideoFrameSliderMax] = useState<number | null>(null);
   const [sliderBounds, setSliderBounds] = useState<Record<string, number>>({});
 
@@ -219,7 +226,7 @@ export function StartupProvider({ children }: StartupProviderProps) {
 
     const inFlight = (async () => {
       try {
-        const [genDef, trainDef, taggerDef, styleDef, vaeDef, lrRetargetDef, lrTriggerDef, tsByArch, bvByArch, archCaps, genSettings] = await Promise.all([
+        const [genDef, trainDef, taggerDef, styleDef, vaeDef, lrRetargetDef, lrTriggerDef, tsByArch, bvByArch, archCaps, genSettings, mediaDef] = await Promise.all([
           fetchGenerationDefaults(),
           fetchTrainingDefaults(),
           fetchTaggerTrainingDefaults(),
@@ -235,6 +242,7 @@ export function StartupProvider({ children }: StartupProviderProps) {
           fetchBundleVaeDefaultsByArch(),
           fetchArchCapabilities(),
           fetchGenerationSettings(),
+          getMediaAnalysisDefaults().catch(() => null),
         ]);
         setGenerationDefaults(genDef);
         const { _sample_defaults_by_arch: sampleByArch,
@@ -255,6 +263,7 @@ export function StartupProvider({ children }: StartupProviderProps) {
         setTimestepDefaultsByArch(tsByArch);
         setBundleVaeDefaultsByArch(bvByArch);
         setArchCapabilities(archCaps);
+        setMediaAnalysisDefaults(mediaDef);
         setVideoFrameSliderMax(genSettings.video_frame_slider_max ?? null);
         setSliderBounds(genSettings.slider_bounds ?? {});
         payloadsLoadedRef.current = true;
@@ -426,6 +435,7 @@ export function StartupProvider({ children }: StartupProviderProps) {
       timestepDefaultsByArch,
       bundleVaeDefaultsByArch,
       archCapabilities: effectiveArchCapabilities,
+      mediaAnalysisDefaults,
       videoFrameSliderMax,
       setVideoFrameSliderMax,
       sliderBounds,

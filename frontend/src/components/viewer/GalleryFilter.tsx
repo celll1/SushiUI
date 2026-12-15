@@ -31,6 +31,8 @@ interface GalleryFilterProps {
   setFilterAudio: (value: boolean) => void;
   filterUpscale: boolean;
   setFilterUpscale: (value: boolean) => void;
+  filterStudio: boolean;
+  setFilterStudio: (value: boolean) => void;
   dateFrom: string;
   setDateFrom: (value: string) => void;
   dateTo: string;
@@ -89,6 +91,8 @@ const GalleryFilter: React.FC<GalleryFilterProps> = memo(({
   setFilterAudio,
   filterUpscale,
   setFilterUpscale,
+  filterStudio,
+  setFilterStudio,
   dateFrom,
   setDateFrom,
   dateTo,
@@ -204,6 +208,15 @@ const GalleryFilter: React.FC<GalleryFilterProps> = memo(({
                   className="rounded"
                 />
                 <span className="text-sm text-gray-300">upscale</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={filterStudio}
+                  onChange={(e) => setFilterStudio(e.target.checked)}
+                  className="rounded"
+                />
+                <span className="text-sm text-gray-300">Studio render</span>
               </label>
             </div>
           </div>

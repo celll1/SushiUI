@@ -18,6 +18,8 @@ export interface StudioTransferMedia {
   generationType?: string;
   modelName?: string;
   seed?: number;
+  /** In/out points in source seconds; Studio places a clip of this span. */
+  sourceRange?: { start: number; end: number };
 }
 
 export interface StudioTransferPayload {

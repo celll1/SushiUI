@@ -7,6 +7,7 @@ import {
   saveMediaInput,
 } from "./mediaInputStorage";
 import { roundFloat } from "./numberUtils";
+import { type PendingMediaSlot, deliverPendingMedia } from "./mediaTransfer";
 
 /**
  * Common parameters that can be sent between panels
@@ -357,32 +358,36 @@ export async function sendVideoToInpaint(videoUrl: string): Promise<void> {
   window.dispatchEvent(new Event("inpaint_input_video_updated"));
 }
 
-/**
- * Sends an audio result to the Outpaint panel's outpaint_aud clip input.
- * Transport is the plain URL (not base64) -- see fetchUrlToFile.
- */
-export function sendAudioToOutpaint(audioUrl: string): void {
-  localStorage.setItem("outpaint_input_audio", audioUrl);
-  window.dispatchEvent(new Event("outpaint_input_audio_updated"));
+interface WholeMediaSendOptions {
+  galleryId?: number | null;
+  lyrics?: string | null;
+}
+
+async function deliverWholeMedia(slot: PendingMediaSlot, kind: "audio" | "video", url: string, options: WholeMediaSendOptions): Promise<void> {
+  try {
+    await deliverPendingMedia({
+      slot, kind, url, galleryId: options.galleryId ?? null, range: null, point: null,
+      intent: "input", arch: null, params: {}, lyrics: options.lyrics ?? null,
+    });
+  } catch (error) {
+    console.error(`[sendHelpers] Failed to queue ${slot}:`, error);
+  }
+}
+
+/** Whole clip to Outpaint's outpaint_aud input; read on Outpaint's mount if it is not mounted now. */
+export function sendAudioToOutpaint(audioUrl: string, options: WholeMediaSendOptions = {}): Promise<void> {
+  return deliverWholeMedia("outpaint.audio", "audio", audioUrl, options);
+}
+
+/** Whole clip to Img2Img's aud2aud reference input; read on Img2Img's mount if it is not mounted now. */
+export function sendAudioToImg2Img(audioUrl: string, options: WholeMediaSendOptions = {}): Promise<void> {
+  return deliverWholeMedia("img2img.audio", "audio", audioUrl, options);
 }
 
 /**
- * Sends an audio result to the Img2Img panel's aud2aud reference clip input.
- * Transport is the plain URL (not base64) -- see fetchUrlToFile.
+ * Appends a video to the MiniMax-H3 ref2va reference track (`h3References.videos`)
+ * of `target` -- whole-clip conditioning, not a placement anchor.
  */
-export function sendAudioToImg2Img(audioUrl: string): void {
-  localStorage.setItem("img2img_input_audio", audioUrl);
-  window.dispatchEvent(new Event("img2img_input_audio_updated"));
-}
-
-/**
- * Sends a video result into the MiniMax-H3 ref2va reference track
- * (`h3References.videos`) -- whole-clip conditioning, not a placement anchor.
- * Both Txt2ImgPanel and Img2ImgPanel host the reference selector and listen
- * for this event; the clip is appended to whichever panel's list is mounted.
- * Transport is the plain URL (not base64) -- see fetchUrlToFile.
- */
-export function sendVideoToReference(videoUrl: string): void {
-  localStorage.setItem("h3_reference_video", videoUrl);
-  window.dispatchEvent(new Event("h3_reference_video_updated"));
+export function sendVideoToReference(videoUrl: string, target: "txt2img" | "img2img" = "txt2img"): Promise<void> {
+  return deliverWholeMedia(`${target}.reference_video`, "video", videoUrl, {});
 }

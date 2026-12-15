@@ -9,6 +9,8 @@ interface CardProps {
   defaultCollapsed?: boolean;
   collapsedPreview?: ReactNode;
   storageKey?: string;
+  /** Expands the card whenever this changes to a new non-zero value. */
+  expandSignal?: number;
 }
 
 export default function Card({
@@ -18,7 +20,8 @@ export default function Card({
   collapsible = false,
   defaultCollapsed = false,
   collapsedPreview,
-  storageKey
+  storageKey,
+  expandSignal = 0,
 }: CardProps) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [isMounted, setIsMounted] = useState(false);
@@ -32,6 +35,10 @@ export default function Card({
       }
     }
   }, [storageKey]);
+
+  useEffect(() => {
+    if (expandSignal) setCollapsed(false);
+  }, [expandSignal]);
 
   useEffect(() => {
     if (isMounted && storageKey && typeof window !== "undefined") {

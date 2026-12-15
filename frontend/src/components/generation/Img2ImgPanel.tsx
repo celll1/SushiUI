@@ -99,6 +99,8 @@ import CFGMetricsGraph from "../common/CFGMetricsGraph";
 import { saveTempImage, loadTempImage, deleteTempImageRef, tempImageDataUrlToFile } from "@/utils/tempImageStorage";
 import { previewStorageKeys, loadVideoPreview, saveVideoPreview, loadAudioPreview, saveAudioPreview, saveImagePreview, clearVideoPreview, clearAudioPreview, clearImagePreview, outputExists, stripCacheBuster, withCacheBuster, imagePreviewGone } from "@/utils/previewStorage";
 import { sendToPanel, sendImageToImg2Img, sendImageToInpaint, sendImageToUpscale, sendImageToOutpaint, fetchUrlToFile, sendVideoToOutpaint, sendVideoToInpaint, sendVideoToReference, sendAudioToOutpaint, sendAudioToImg2Img } from "@/utils/sendHelpers";
+import { type HeldAudioMode, applyPendingPatch, dropHeldModeKey, heldModeReady, heldModeValue, holdAudioMode, pendingAudioPatch, pendingPatchReady, reapplyHeldAudioMode, readHeldAudioMode, usePendingMedia, writeHeldAudioMode } from "@/utils/mediaTransfer";
+import { AUDIO_SEND_GRID } from "@/utils/mediaSendTargets";
 import { useStartup } from "@/contexts/StartupContext";
 import { queueItemBelongsToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import { clearForExternal } from "@/utils/externalGenerations";
@@ -562,6 +564,22 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   // File (not base64) so it can carry through the queue as `inputAudio`.
   const [referenceAudioFile, setReferenceAudioFile] = useState<File | null>(null);
   const [referenceAudioPreview, setReferenceAudioPreview] = useState<string | null>(null);
+  // Params of a received send (utils/mediaTransfer), applied once the panel's own restores are done.
+  const [queuedAudioPatch, setQueuedAudioPatch] = useState<Record<string, unknown> | null>(null);
+  // Sent mode keys, re-applied once their architecture's overlay has run (it would replace them).
+  // Mirrored to localStorage so they outlive a tab switch or reload like the params do.
+  const [heldAudioMode, setHeldAudioModeState] = useState<HeldAudioMode | null>(null);
+  const setHeldAudioMode = useCallback((next: HeldAudioMode | null | ((prev: HeldAudioMode | null) => HeldAudioMode | null)) => {
+    setHeldAudioModeState((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      writeHeldAudioMode(window.localStorage, value);
+      return value;
+    });
+  }, []);
+  useEffect(() => {
+    setHeldAudioModeState(readHeldAudioMode(window.localStorage));
+  }, []);
+  const [referenceAudioExpand, setReferenceAudioExpand] = useState(0);
   // Read here rather than from the waveform editor, which is unmounted while its card is collapsed.
   const [referenceAudioSeconds, setReferenceAudioSeconds] = useState<number | null>(null);
   useEffect(() => {
@@ -1272,59 +1290,42 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     };
   }, []);
 
-  // Accept an audio reference clip sent from a result's "Send to Img2Img"
-  // (aud2aud reference, e.g. Txt2Img/Outpaint's generatedAudio). Transport is
-  // the plain `/outputs/<filename>` URL (too large for base64/localStorage) --
-  // fetch it into a real File so it flows through the same referenceAudioFile
-  // path an upload does (mirrors handleReferenceAudioUpload).
-  useEffect(() => {
-    const handleAudioInputUpdate = async () => {
-      const url = localStorage.getItem("img2img_input_audio");
-      if (!url) return;
-      try {
-        const file = await fetchUrlToFile(url);
-        setReferenceAudioPreview(prev => {
-          if (prev) URL.revokeObjectURL(prev);
-          return URL.createObjectURL(file);
-        });
-        setReferenceAudioFile(file);
-      } catch (error) {
-        console.error("[Img2Img] Failed to load sent audio:", error);
-      } finally {
-        localStorage.removeItem("img2img_input_audio");
-      }
-    };
-    window.addEventListener("img2img_input_audio_updated", handleAudioInputUpdate);
-    return () => {
-      window.removeEventListener("img2img_input_audio_updated", handleAudioInputUpdate);
-    };
-  }, []);
+  // Audio sent to the aud2aud reference input (gallery or a result), taken on
+  // mount or on its event. Its range/mode params wait in queuedAudioPatch until
+  // this panel's own param restores have landed (applied further below).
+  usePendingMedia("img2img.audio", async (record) => {
+    try {
+      const file = await fetchUrlToFile(record.url);
+      setReferenceAudioPreview(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(file);
+      });
+      setReferenceAudioFile(file);
+      setQueuedAudioPatch(pendingAudioPatch(record, "img2img.audio"));
+      setHeldAudioMode(holdAudioMode(record, "img2img.audio"));
+      setReferenceAudioExpand((n) => n + 1);
+    } catch (error) {
+      console.error("[Img2Img] Failed to load sent audio:", error);
+      alert(`The sent audio could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
 
-  // "Use as reference video" (gallery, video results): appends the clip to the
-  // ref2va reference track. Whole-clip content conditioning, not a placement
-  // anchor -- see sendVideoToReference in sendHelpers.ts.
-  useEffect(() => {
-    const handleReferenceVideoUpdate = async () => {
-      const url = localStorage.getItem("h3_reference_video");
-      if (!url) return;
-      try {
-        const file = await fetchUrlToFile(url);
-        setH3References(prev => {
-          if (prev.videos.length >= MAX_VIDEOS || countMiniMaxH3References(prev) >= MAX_TOTAL) {
-            console.warn("[Img2Img] Reference video not added: track is full");
-            return prev;
-          }
-          return { ...prev, videos: [...prev.videos, file], videoAudios: [...prev.videoAudios, null] };
-        });
-      } catch (error) {
-        console.error("[Img2Img] Failed to load sent reference video:", error);
-      } finally {
-        localStorage.removeItem("h3_reference_video");
-      }
-    };
-    window.addEventListener("h3_reference_video_updated", handleReferenceVideoUpdate);
-    return () => window.removeEventListener("h3_reference_video_updated", handleReferenceVideoUpdate);
-  }, []);
+  // "Use as reference video": appends the clip to the ref2va reference track.
+  // Whole-clip content conditioning, not a placement anchor.
+  usePendingMedia("img2img.reference_video", async (record) => {
+    try {
+      const file = await fetchUrlToFile(record.url);
+      setH3References(prev => {
+        if (prev.videos.length >= MAX_VIDEOS || countMiniMaxH3References(prev) >= MAX_TOTAL) {
+          console.warn("[Img2Img] Reference video not added: track is full");
+          return prev;
+        }
+        return { ...prev, videos: [...prev.videos, file], videoAudios: [...prev.videoAudios, null] };
+      });
+    } catch (error) {
+      console.error("[Img2Img] Failed to load sent reference video:", error);
+    }
+  });
 
   // Save params to localStorage whenever they change (but only after mounted and initial load complete)
   useEffect(() => {
@@ -1526,6 +1527,23 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     });
   }, [isAudio, loadedArch, generationDefaults, params.audio_defaults_arch]);
 
+  // Declared after the initial restore, the navigation reload, the defaults and the
+  // audio overlay effects, which all replace the keys a send sets.
+  useEffect(() => {
+    if (!queuedAudioPatch || !pendingPatchReady({
+      isInitialLoad, defaultsLoaded: generationDefaults != null, isAudio, loadedArch,
+      audioDefaultsArch: params.audio_defaults_arch,
+    })) return;
+    setParams((prev) => applyPendingPatch(prev, {}, queuedAudioPatch));
+    setQueuedAudioPatch(null);
+  }, [queuedAudioPatch, isInitialLoad, generationDefaults, isAudio, loadedArch, params.audio_defaults_arch]);
+
+  useEffect(() => {
+    if (queuedAudioPatch || !heldModeReady(heldAudioMode, { isAudio, loadedArch, audioDefaultsArch: params.audio_defaults_arch })) return;
+    setParams((prev) => reapplyHeldAudioMode(prev, heldAudioMode).params);
+    setHeldAudioMode(null);
+  }, [heldAudioMode, queuedAudioPatch, isAudio, loadedArch, params.audio_defaults_arch, setHeldAudioMode]);
+
   // Re-resolve `steps`/`cfg_scale` from the schema API's per-arch IMAGE
   // overlay (backend IMAGE_GEN_ARCH_OVERLAYS -- NOT the merged `img2img` base)
   // whenever the LOADED ARCHITECTURE changes -- mirrors Txt2ImgPanel's
@@ -1567,6 +1585,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   // thing, ACE-Step's own cover/repaint choice, for every architecture.
 
   const resetToDefault = () => {
+    setQueuedAudioPatch(null);
+    setHeldAudioMode(null);
     setParams(DEFAULT_PARAMS);
     localStorage.removeItem(STORAGE_KEY);
   };
@@ -1776,6 +1796,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       if (referenceAudioPreview) URL.revokeObjectURL(referenceAudioPreview);
       setReferenceAudioFile(file);
       setReferenceAudioPreview(URL.createObjectURL(file));
+      setQueuedAudioPatch(null);
+      setHeldAudioMode(null);
     }
   };
 
@@ -1783,6 +1805,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     if (referenceAudioPreview) URL.revokeObjectURL(referenceAudioPreview);
     setReferenceAudioFile(null);
     setReferenceAudioPreview(null);
+    setQueuedAudioPatch(null);
+    setHeldAudioMode(null);
   };
 
   // Waveform binding for the reference clip; each branch applies the same
@@ -1796,7 +1820,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           selectionMode: "point",
           point: start,
           // The server snaps the retake point down to an even 40 ms frame.
-          snapSeconds: 0.08,
+          snapSeconds: AUDIO_SEND_GRID.aceMusicRetake.snap,
           onPointChange: (v) => setParams((prev) => ({ ...prev, repaint_start: v })),
           regions: [
             { start: 0, end: start, kind: "keep", label: "Preserved" },
@@ -1807,13 +1831,13 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       return {
         selectionMode: "range",
         selection: { start, end },
-        snapSeconds: 0.04,
-        minLength: 0.08,
+        snapSeconds: AUDIO_SEND_GRID.aceMusicRerender.snap,
+        minLength: AUDIO_SEND_GRID.aceMusicRerender.minLength,
         selectionLabel: "Re-render range",
         onSelectionChange: (range) => setParams((prev) => ({
           ...prev,
           repaint_start: range.start,
-          repaint_end: range.end <= range.start ? range.start + 0.08 : range.end,
+          repaint_end: range.end <= range.start ? range.start + AUDIO_SEND_GRID.aceMusicRerender.minLength : range.end,
         })),
       };
     }
@@ -1833,12 +1857,12 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       return {
         selectionMode: "range",
         selection: { start, end },
-        minLength: 0.1,
+        minLength: AUDIO_SEND_GRID.music3Rerender.minLength,
         selectionLabel: "Re-render range",
         onSelectionChange: (range) => setParams((prev) => ({
           ...prev,
           repaint_start: range.start,
-          repaint_end: range.end <= range.start ? range.start + 0.1 : range.end,
+          repaint_end: range.end <= range.start ? range.start + AUDIO_SEND_GRID.music3Rerender.minLength : range.end,
         })),
       };
     }
@@ -1847,8 +1871,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         selectionMode: "range",
         selection: { start, end },
         // ACE-Step's 25 Hz latent frame (acestep.py _acestep_repaint_frame_range).
-        snapSeconds: 0.04,
-        minLength: 0.04,
+        snapSeconds: AUDIO_SEND_GRID.acestepRepaint.snap,
+        minLength: AUDIO_SEND_GRID.acestepRepaint.minLength,
         selectionLabel: "Repaint range",
         onSelectionChange: (range) => setParams((prev) => ({
           ...prev,
@@ -2070,7 +2094,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       alert("No video to send");
       return;
     }
-    sendVideoToReference(generatedVideo);
+    void sendVideoToReference(generatedVideo, "img2img");
   };
 
   // generatedAudio (aud2aud) result -> Outpaint's outpaint_aud clip input.
@@ -2079,7 +2103,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       alert("No audio to send");
       return;
     }
-    sendAudioToOutpaint(generatedAudio);
+    void sendAudioToOutpaint(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("outpaint");
   };
 
@@ -2090,7 +2114,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       alert("No audio to send");
       return;
     }
-    sendAudioToImg2Img(generatedAudio);
+    void sendAudioToImg2Img(generatedAudio, { lyrics: generatedAudioParams?.lyrics ?? null });
     if (onTabChange) onTabChange("img2img");
   };
 
@@ -2434,11 +2458,15 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     // requests).
     const freshIsMusic3 = modality.modelInfo?.type === "minimax_music3";
     const freshIsAceMusic = modality.modelInfo?.type === "ace_music";
-    // Not yet resolved for this arch (out-of-band model switch): use its overlay, as the effect would.
-    const aceMusicRepaintMode = (params.audio_defaults_arch === "ace_music"
-      ? params.ace_music_repaint_mode
-      : generationDefaults?.aud2aud_arch_overlays?.ace_music?.ace_music_repaint_mode as Img2ImgParams["ace_music_repaint_mode"]
-    ) ?? DEFAULT_PARAMS.ace_music_repaint_mode;
+    // A held sent mode wins; otherwise, not yet resolved for this arch (out-of-band
+    // model switch): use its overlay, as the effect would.
+    const aceMusicRepaintMode = (heldModeValue(heldAudioMode, "ace_music", "ace_music_repaint_mode") as Img2ImgParams["ace_music_repaint_mode"])
+      ?? (params.audio_defaults_arch === "ace_music"
+        ? params.ace_music_repaint_mode
+        : generationDefaults?.aud2aud_arch_overlays?.ace_music?.ace_music_repaint_mode as Img2ImgParams["ace_music_repaint_mode"]
+      ) ?? DEFAULT_PARAMS.ace_music_repaint_mode;
+    const music3RepaintMode = (heldModeValue(heldAudioMode, "minimax_music3", "music3_repaint_mode") as Img2ImgParams["music3_repaint_mode"])
+      ?? params.music3_repaint_mode;
 
     if (videoMode && modality.modelInfo?.type === "minimax_h3" && modality.modelInfo?.variant === "hybrid") {
       alert("A merged MiniMax-H3 checkpoint is released for text-to-video only, which is the Txt2Img tab with this model loaded. Keyframe conditioning is refused: it was not part of the comparison that released the merge.");
@@ -2661,7 +2689,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         // explicit null/undefined key still lands in FastAPI's bound value
         // and can defeat the backend's own per-arch default resolution).
         ...(freshIsMusic3 ? {
-          music3_repaint_mode: params.music3_repaint_mode,
+          music3_repaint_mode: music3RepaintMode,
           num_inference_steps: params.music3_num_inference_steps,
           flow_guidance_scale: params.flow_guidance_scale,
         } : {}),
@@ -4770,6 +4798,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             collapsible={true}
             defaultCollapsed={true}
             storageKey="img2img_reference_audio_collapsed"
+            expandSignal={referenceAudioExpand}
             collapsedPreview={
               referenceAudioPreview ? (
                 <span className="text-green-400 text-sm">✓ Audio loaded</span>
@@ -5318,7 +5347,10 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             <Select
               label="Mode"
               value={params.mode ?? "cover"}
-              onChange={(e) => setParams({ ...params, mode: e.target.value as "cover" | "repaint" })}
+              onChange={(e) => {
+                setHeldAudioMode((held) => dropHeldModeKey(held, "mode"));
+                setParams({ ...params, mode: e.target.value as "cover" | "repaint" });
+              }}
               options={[
                 { value: "cover", label: "Cover" },
                 { value: "repaint", label: "Repaint" },
@@ -5466,7 +5498,10 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               <Select
                 label="Repaint mechanism"
                 value={params.music3_repaint_mode ?? "regenerate"}
-                onChange={(e) => setParams({ ...params, music3_repaint_mode: e.target.value as "regenerate" | "rerender" })}
+                onChange={(e) => {
+                  setHeldAudioMode((held) => dropHeldModeKey(held, "music3_repaint_mode"));
+                  setParams({ ...params, music3_repaint_mode: e.target.value as "regenerate" | "rerender" });
+                }}
                 options={aud2audMusic3RepaintModes(archCapabilities, loadedArch).map((m) => ({
                   value: m,
                   label: m === "regenerate"
@@ -5647,7 +5682,10 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             <Select
               label="Repaint mode"
               value={params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode}
-              onChange={(e) => setParams({ ...params, ace_music_repaint_mode: e.target.value as "rerender" | "retake" })}
+              onChange={(e) => {
+                setHeldAudioMode((held) => dropHeldModeKey(held, "ace_music_repaint_mode"));
+                setParams({ ...params, ace_music_repaint_mode: e.target.value as "rerender" | "retake" });
+              }}
               options={[
                 { value: "rerender", label: "Re-render range" },
                 { value: "retake", label: "Retake from start" },

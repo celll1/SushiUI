@@ -146,3 +146,43 @@ export function shortTermIndexRange(viewStart: number, viewSpan: number, hopSeco
   if (!(hopSeconds > 0) || count <= 0) return [0, -1];
   return [Math.max(0, Math.floor(viewStart / hopSeconds) - 1), Math.min(count - 1, Math.ceil((viewStart + viewSpan) / hopSeconds) + 1)];
 }
+
+export interface DeclaredAudioField {
+  label: string;
+  value: string;
+  /** Where the value was declared: "ACE Music plan", "ACE-Step request", ... */
+  source: string;
+}
+
+const declaredText = (value: unknown): string | null => {
+  if (value == null || value === "" || typeof value === "object") return null;
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : null;
+  return String(value).trim() || null;
+};
+
+/** Values the generation declared (not measured): the ACE Music plan's metadata, ACE-Step's request fields, lyrics. */
+export function declaredAudioFields(parameters: Record<string, unknown> | null | undefined): { fields: DeclaredAudioField[]; lyrics: string | null } {
+  const p = parameters ?? {};
+  const fields: DeclaredAudioField[] = [];
+  const add = (label: string, raw: unknown, source: string, unit = "") => {
+    const text = declaredText(raw);
+    if (text != null) fields.push({ label, value: unit ? `${text} ${unit}` : text, source });
+  };
+  const plan = p.ace_music_metadata;
+  if (plan && typeof plan === "object" && !Array.isArray(plan)) {
+    const m = plan as Record<string, unknown>;
+    const source = "ACE Music plan";
+    add("BPM", m.bpm, source);
+    add("Key", m.keyscale, source);
+    add("Time signature", m.timesignature, source);
+    add("Language", m.language, source);
+    add("Duration", m.duration, source, "s");
+  }
+  const request = "ACE-Step request";
+  add("BPM", p.bpm, request);
+  add("Key", p.key_scale, request);
+  add("Time signature", p.time_signature, request);
+  add("Vocal language", p.vocal_language, request);
+  const lyrics = typeof p.lyrics === "string" && p.lyrics.trim() ? p.lyrics : null;
+  return { fields, lyrics };
+}

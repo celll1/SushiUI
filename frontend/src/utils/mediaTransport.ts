@@ -181,3 +181,10 @@ export function isKeyTargetOwnedByControl(target: { tagName?: string; isContentE
   if ((tag === "AUDIO" || tag === "VIDEO") && target.controls) return true;
   return tag === "BUTTON" && (key === " " || key === "Spacebar" || key === "Enter");
 }
+
+/** Host navigation (gallery arrows, swipe) skips events a player handled or that started inside one. */
+export function hostNavigationYields(event: { defaultPrevented: boolean; target: unknown }): boolean {
+  if (event.defaultPrevented) return true;
+  const target = event.target as { closest?: (selector: string) => unknown } | null;
+  return !!target && typeof target.closest === "function" && target.closest(`[${MEDIA_PLAYER_ATTRIBUTE}]`) != null;
+}

@@ -1610,6 +1610,8 @@ paths:
                         ace_music_render_mode: windowed
                         ace_music_redo: 16
                         ace_music_loop_depth: 2
+                        ace_music_end_allowance_sec: 10.0
+                        ace_music_end_fade_sec: 2.0
                         temperature: 1.0
                         top_p: 0.95
                         top_k: 100
@@ -1628,6 +1630,8 @@ paths:
                         flow_guidance_scale: 1.7
                       ace_music:
                         ace_music_repaint_mode: rerender
+                        ace_music_end_allowance_sec: 10.0
+                        ace_music_end_fade_sec: 2.0
                   outpaint_audio_arch_overlays:
                     type: object
                     description: Architecture name -> the outpaint-audio-only default keys that differ from the base ones
@@ -1642,6 +1646,7 @@ paths:
                         flow_guidance_scale: 1.7
                       ace_music:
                         extend_duration_sec: 30.0
+                        ace_music_extend_from_sec: null
                   image_arch_overlays:
                     type: object
                     description: Architecture name -> the image default keys (`steps`, `cfg_scale`) that differ from the shared
@@ -27394,9 +27399,11 @@ components:
         ace_music_listening_master:
           type: boolean
           nullable: true
-          description: ACE Music only. Apply the release listening master (BS.1770 gain to -16 LUFS and an oversampled
-            soft knee below 0 dBFS) to the saved audio; false saves the decoder output clipped to [-1, 1]. The applied gain is
-            saved in the sidecar. Omitted resolves to true.
+          description: ACE Music only. Apply the release listening master (acemusic/audio_output.py, reproduced bit for
+            bit) to the saved audio; false saves the decoder output clipped to [-1, 1]. The master applies one BS.1770 gain
+            to -16 LUFS, an exponential soft knee from -2 dBFS toward -0.01 dBFS on the 4x-oversampled signal, and clips the
+            48 kHz samples to [-1, 1]. Sample peaks therefore stay at or below 0 dBFS; inter-sample (true) peaks can exceed
+            0 dBTP. The applied gain is saved in the sidecar. Omitted resolves to true.
           example: true
         ace_music_penalty_window:
           type: integer
@@ -27405,6 +27412,31 @@ components:
           maximum: 100
           description: ACE Music only. Music-stage repetition-penalty window in tokens; 0 disables it. Omitted resolves to 50.
           example: 50
+        ace_music_end_allowance_sec:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 60
+          description: ACE Music only, fixed-duration songs. Seconds the music-token budget runs past `audio_duration`,
+            capped at 600 s in total; 0 is the release budget of floor(duration x 25) tokens. The plan keeps the requested
+            duration, so the song can be up to this much longer when the language model has not ended it by then. With
+            `ace_music_auto_duration`, `audio_duration` is a maximum and the release budget is kept (a supplied value
+            other than the default is refused with 400). Omitted resolves to 10.0.
+          example: 10.0
+        ace_music_end_fade_sec:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10
+          description: ACE Music only. When the language model is stopped by the budget or by the 24,576-token context
+            limit rather than its own stop token, a raised-cosine fade over the last seconds of the saved audio (after the
+            listening master); 0 leaves that ending cut. Every song also starts with a fixed 5 ms raised-cosine fade-in.
+            `effective_config.ending` records "model", "faded_at_budget", "cut_at_budget", "faded_at_context" or
+            "cut_at_context", with `music_stop_reason` (stop, length or context; context also adds a warning),
+            `end_fade_sec`, `end_allowance_sec`, `music_budget_tokens` and `fade_in_sec`. Edits of a song whose end fade
+            is recorded replace any reused part of that fade with audio re-decoded from the stored latents (same gain);
+            `effective_config.edit.end_fade_removed_sec` records it. Omitted resolves to 2.0.
+          example: 2.0
         yue2_cot:
           type: string
           nullable: true
@@ -27909,7 +27941,11 @@ components:
 
             the re-rendered range (also snapped to the nearest chunk-window
 
-            boundary). Must be greater than repaint_start (otherwise 400).
+            boundary). Must be greater than repaint_start (otherwise 400), except
+
+            for an ACE Music V1 Flash retake, which ignores it and records the
+
+            song''s length.
 
             '
           example: 7.0
@@ -27940,9 +27976,31 @@ components:
             by content hash; its .acemusic sidecar supplies the tokens and latents). rerender redraws [repaint_start,
             repaint_end) with the DiT and keeps the music tokens; audio outside the range is unchanged sample for sample.
             retake keeps everything before repaint_start (snapped down to an even 40 ms frame) and the language model writes
-            a new continuation with the request seed, crossfaded over up to 256 frames. null resolves to rerender. Audio
-            covers are refused (the release ships no audio encoder).
+            a new continuation with the request seed, crossfaded over up to 256 frames. Its budget covers the larger of the
+            generation's fixed duration and the song's planned duration (an extended song plans past it), plus
+            `ace_music_end_allowance_sec`; an auto-duration song whose ceiling covers its plan keeps that ceiling without
+            allowance. retake ignores repaint_end (it need not exceed repaint_start) and records the song's length there.
+            A rerender that reaches the song's first or last samples re-applies the song's own fade-in and end fade
+            there. null resolves to rerender. Audio covers are refused (the release ships no audio encoder).
           example: rerender
+        ace_music_end_allowance_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          maximum: 60
+          description: ACE Music V1 Flash retake only. Seconds the music-token budget runs past the song's planned duration
+            (600 s at most in total); 0 is the release budget. Same meaning as in `Txt2AudRequest`. null resolves to 10.0.
+          example: 10.0
+        ace_music_end_fade_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          maximum: 10
+          description: ACE Music V1 Flash retake only. When the budget, not the language model's stop token, ends the new
+            continuation, a raised-cosine fade over its last seconds (inside the new audio); 0 = off. null resolves to 2.0.
+          example: 2.0
         vocal_language:
           type: string
           default: en
@@ -28221,11 +28279,17 @@ components:
 
             `"extend_forward"`: it continues a song this server generated with ACE
 
-            Music (matched by content hash, read from its .acemusic sidecar),
+            Music (matched by content hash, read from its .acemusic sidecar) from
 
-            growing the plan duration by `extend_duration_sec`; the original
+            the join point chosen by `ace_music_extend_from_sec`; the plan duration
 
-            audio is kept sample for sample up to a 0.1 s crossfade before its end.
+            becomes the song''s length plus `extend_duration_sec`. Audio before the
+
+            join is kept sample for sample up to a 0.1 s crossfade before the join,
+
+            with the DiT locked to the 256 frames before it; the old audio after
+
+            the join is not used.
 
             '
           example: extend_forward
@@ -28251,10 +28315,53 @@ components:
 
             (30.0s) at request time (see `GET /schema/generation-defaults`''s
 
-            `outpaint_audio_arch_overlays`).
+            `outpaint_audio_arch_overlays`). ACE Music V1 Flash uses it too: the
+
+            new plan duration is the song''s length plus this, the language model
+
+            cannot emit its stop token before half of the tokens that plan puts
+
+            after the join, and the music-token budget is the new plan duration
+
+            plus `ace_music_end_allowance_sec` (null resolves to 30.0).
 
             '
           example: 30.0
+        ace_music_extend_from_sec:
+          type: number
+          nullable: true
+          default: null
+          exclusiveMinimum: true
+          minimum: 0
+          description: ACE Music V1 Flash only. Where the kept audio ends and the continuation starts, in seconds (0 <
+            value <= song length; floored to an even 40 ms frame inside the song, the exact length means the song's end).
+            null (automatic) resumes at the start of the song's ending when the saved music stage ended with the language
+            model's stop token, otherwise at the song's end. The ending starts after the last 40 ms frame whose next 3 s
+            (fewer at the end) have a mean power within 12 dB of the song's median such level, floored to an even frame;
+            when that frame is the last one or more than 20 s before the end, the song's end is used. The audio after the
+            join is regenerated. A join at the song's end keeps a trailing silence, so on a song that ends in silence
+            the new music starts after it. `effective_config.edit` records `join_seconds`, `join_source` (ending_start,
+            song_end, requested_point or requested_end), `source_ended_with_stop`, `stop_masked_new_tokens`,
+            `end_fade_removed_sec` and `lm_reason`.
+          example: 42.5
+        ace_music_end_allowance_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          maximum: 60
+          description: ACE Music V1 Flash only. Seconds the music-token budget runs past the new plan duration (600 s at
+            most in total); 0 is the release budget. Same meaning as in `Txt2AudRequest`. null resolves to 10.0.
+          example: 10.0
+        ace_music_end_fade_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          maximum: 10
+          description: ACE Music V1 Flash only. When the budget, not the language model's stop token, ends the
+            continuation, a raised-cosine fade over its last seconds (inside the new audio); 0 = off. null resolves to 2.0.
+          example: 2.0
         num_inference_steps:
           type: integer
           nullable: true

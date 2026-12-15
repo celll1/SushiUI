@@ -2164,6 +2164,15 @@ TXT2AUD_DEFAULTS: Dict[str, Any] = dict(AUDIO_GEN_DEFAULTS)
 # resolved defaults to the fields a request OMITS (Pydantic's
 # `model_fields_set`), mirroring exactly how the video routes apply
 # `video_defaults_for_arch`.
+# ACE Music V1 Flash song endings, shared by txt2aud, retake and extend.
+ACE_MUSIC_ENDING_DEFAULTS: Dict[str, Any] = {
+    # Seconds the music-token budget runs past the planned duration (600 s at most in total);
+    # 0 = the release budget, floor(duration * 25) tokens.
+    "ace_music_end_allowance_sec": 10.0,
+    # Raised-cosine fade over the last seconds of a song whose language model was stopped by the budget; 0 = off.
+    "ace_music_end_fade_sec": 2.0,
+}
+
 AUDIO_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
     "yue2": {
         "audio_duration": 360.0,
@@ -2202,6 +2211,7 @@ AUDIO_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         # Leave the language model, DiT and decoder on the GPU after a successful generation.
         "keep_models_hot": GENERATION_DEFAULTS["keep_models_hot"],
         "ace_music_penalty_window": 50,
+        **ACE_MUSIC_ENDING_DEFAULTS,
         # Music-stage sampling; the plan and score stages keep the release recipe.
         "temperature": 1.0,
         "top_p": 0.95,
@@ -2327,6 +2337,8 @@ AUD2AUD_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         # tokens; "retake" keeps everything before start and lets the
         # language model write a new continuation.
         "ace_music_repaint_mode": "rerender",
+        # Retake (and, through the outpaint overlay below, extend) endings.
+        **ACE_MUSIC_ENDING_DEFAULTS,
     },
 }
 
@@ -2430,9 +2442,12 @@ OUTPAINT_AUDIO_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "flow_guidance_scale": 1.7,
     },
     "ace_music": {
-        # Upper bound of seconds appended after the song's end (the language model
-        # may stop earlier); the plan duration grows by it.
+        # The plan duration becomes the song's length plus this; the language model
+        # may stop after half of the new tokens it plans after the join.
         "extend_duration_sec": 30.0,
+        # Where the kept audio ends, in seconds. None = automatic: the start of the
+        # song's ending when the language model ended the song, else the song's end.
+        "ace_music_extend_from_sec": None,
     },
 }
 

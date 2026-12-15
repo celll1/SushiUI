@@ -338,7 +338,8 @@ GEN_PARAMS = dict(prompt="lo-fi", lyrics="", audio_duration=10.0, ace_music_abc=
                   temperature=1.0, top_k=50, top_p=1.0, repetition_penalty=1.0, ace_music_penalty_window=50,
                   ace_music_sampler="midpoint", ace_music_steps=None, ace_music_render_mode="windowed",
                   ace_music_redo=16, ace_music_loop_depth=2, ace_music_decoder_half=False,
-                  ace_music_listening_master=True, ace_music_score="", loras=[])
+                  ace_music_listening_master=True, ace_music_score="", loras=[], ace_music_end_allowance_sec=10.0,
+                  ace_music_end_fade_sec=2.0)
 
 
 def _fake_runner(probe, seen, fail_stage):
@@ -430,7 +431,8 @@ def test_edits_use_the_finetune_only_when_music_is_listed(release, tmp_path, mon
     with pytest.raises(RuntimeError, match="music"):
         edit._continue(_components(runtime, overlay), artifacts, None, keep_frames=2, song=None, prefix_ids=[1],
                        kept_ids=[150, 150], limit=4, sampling={}, seed=1, condition=None, device="cpu",
-                       cancelled=lambda: False, progress=lambda *a: None, edit={"mode": "retake"})
+                       cancelled=lambda: False, progress=lambda *a: None, edit={"mode": "retake"}, min_new=0,
+                       end_allowance=10.0, end_fade=2.0, long_crossfade=True)
     assert seen == [("music", during, "Linear")]
     assert _which(probe) == "base"
 

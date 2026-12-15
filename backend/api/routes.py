@@ -595,6 +595,8 @@ class Txt2AudRequest(BaseModel):
     ace_music_listening_master: Optional[bool] = None
     keep_models_hot: Optional[bool] = None
     ace_music_penalty_window: Optional[int] = Field(None, ge=0, le=100)
+    ace_music_end_allowance_sec: Optional[float] = None
+    ace_music_end_fade_sec: Optional[float] = None
 
 
 class GenerationParams(BaseModel):
@@ -988,6 +990,14 @@ def _ace_music_result_params(result) -> dict:
         "ace_music_timings": result.timings,
         "ace_music_model_identity": result.model_identity,
     }
+
+
+def _ace_music_edit_fields(resolved: dict, **supplied) -> dict:
+    """ACE Music edit Form fields, omitted ones from the route's resolved defaults, checked before GPU work."""
+    from api.generation_utils import validate_ace_music_ending
+    fields = {key: resolved[key] if value is None else value for key, value in supplied.items()}
+    validate_ace_music_ending(fields)
+    return fields
 
 
 async def _write_ace_music_sidecar_or_warn(filename: str, result, media_hash: str) -> None:
@@ -4003,6 +4013,9 @@ async def generate_aud2aud(
     flow_guidance_scale: Optional[float] = Form(None, gt=0),
     # ACE Music V1 Flash repaint of a song generated here: "rerender" or "retake".
     ace_music_repaint_mode: Optional[str] = Form(None),
+    # ACE Music retake ending; None resolves from the aud2aud overlay.
+    ace_music_end_allowance_sec: Optional[float] = Form(None),
+    ace_music_end_fade_sec: Optional[float] = Form(None),
     reference_audio: UploadFile = File(...),
     db: Session = Depends(get_gallery_db)
 ):
@@ -4060,11 +4073,6 @@ async def generate_aud2aud(
             "Invalid aud2aud mode",
             detail=f"mode must be 'cover' or 'repaint', got {mode!r}.",
         )
-    if mode == "repaint" and repaint_end <= repaint_start:
-        raise CustomValidationError(
-            "Invalid repaint range",
-            detail=f"repaint_end ({repaint_end}) must be greater than repaint_start ({repaint_start}).",
-        )
 
     # MiniMax-H3 first: it DOES generate audio, but only jointly with video, so
     # the generic "no ACE-Step/Music3 model" message below would misdescribe it.
@@ -4094,6 +4102,13 @@ async def generate_aud2aud(
         flow_guidance_scale = float(_resolved_aud2aud["flow_guidance_scale"])
     if ace_music_repaint_mode is None and "ace_music_repaint_mode" in _resolved_aud2aud:
         ace_music_repaint_mode = str(_resolved_aud2aud["ace_music_repaint_mode"])
+    # An ACE Music retake ignores repaint_end; it is recorded as the song's length below.
+    _ace_music_retake = _is_ace_music and mode == "repaint" and ace_music_repaint_mode == "retake"
+    if mode == "repaint" and not _ace_music_retake and repaint_end <= repaint_start:
+        raise CustomValidationError(
+            "Invalid repaint range",
+            detail=f"repaint_end ({repaint_end}) must be greater than repaint_start ({repaint_start}).",
+        )
 
     params = {
         "prompt": prompt,
@@ -4122,6 +4137,9 @@ async def generate_aud2aud(
         "use_pinned_memory": use_pinned_memory,
         "block_swap_ring_size": block_swap_ring_size,
     }
+    if _is_ace_music:
+        params.update(_ace_music_edit_fields(_resolved_aud2aud, ace_music_end_allowance_sec=ace_music_end_allowance_sec,
+                                             ace_music_end_fade_sec=ace_music_end_fade_sec))
 
     try:
         reference_audio_bytes = await reference_audio.read()
@@ -4160,6 +4178,13 @@ async def generate_aud2aud(
         reference_audio_source = os.path.join(settings.outputs_dir, _src_row.filename)
     elif _is_ace_music:
         reference_audio_source = _ace_music_gallery_source(db, reference_audio_bytes)
+        if _ace_music_retake:
+            import soundfile as sf
+            try:
+                _song_info = sf.info(reference_audio_source)
+            except Exception as exc:
+                raise CustomValidationError("The ACE Music song file could not be read", detail=str(exc)) from exc
+            params["repaint_end"] = _song_info.frames / _song_info.samplerate
     else:
         reference_audio_source = reference_audio_bytes
 
@@ -4168,7 +4193,9 @@ async def generate_aud2aud(
         pipeline_manager.reset_cancel_flag()
 
         from api.arch_capabilities import check_arch_capabilities
-        check_arch_capabilities(params, _aud_arch)
+        # Judged against this route's resolved defaults, or every Form default absent from the image defaults
+        # (guidance_scale, ...) counts as user-set.
+        check_arch_capabilities(params, _aud_arch, defaults=_resolved_aud2aud)
 
         from api.image_parameter_scope import prune_generation_parameters
         prune_generation_parameters(params, _aud_arch, "audio")
@@ -4389,6 +4416,10 @@ async def generate_outpaint_audio(
     # Rejected here at the request boundary instead.
     num_inference_steps: Optional[int] = Form(None, ge=1),
     flow_guidance_scale: Optional[float] = Form(None, gt=0),
+    # ACE Music extend: join point (None = automatic) and ending; None resolves from the outpaint overlay.
+    ace_music_extend_from_sec: Optional[float] = Form(None),
+    ace_music_end_allowance_sec: Optional[float] = Form(None),
+    ace_music_end_fade_sec: Optional[float] = Form(None),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     # Weight-only quantization; see the Txt2AudRequest fields for both axes.
     unet_quantization: Optional[str] = Form(OUTPAINT_AUDIO_DEFAULTS["unet_quantization"]),
@@ -4626,13 +4657,18 @@ async def generate_outpaint_audio(
         "use_pinned_memory": use_pinned_memory,
         "block_swap_ring_size": block_swap_ring_size,
     }
+    if _is_ace_music:
+        params.update(_ace_music_edit_fields(_resolved_aud, ace_music_extend_from_sec=ace_music_extend_from_sec,
+                                             ace_music_end_allowance_sec=ace_music_end_allowance_sec,
+                                             ace_music_end_fade_sec=ace_music_end_fade_sec))
 
     _gen_id = start_generation("outpaint_aud")
     try:
         pipeline_manager.reset_cancel_flag()
 
         from api.arch_capabilities import check_arch_capabilities
-        check_arch_capabilities(params, _aud_arch)
+        # See the aud2aud call: judged against this route's resolved defaults.
+        check_arch_capabilities(params, _aud_arch, defaults=_resolved_aud)
 
         from api.image_parameter_scope import prune_generation_parameters
         prune_generation_parameters(params, _aud_arch, "audio")

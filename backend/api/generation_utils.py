@@ -1696,6 +1696,29 @@ def validate_yue2_request(params: Dict[str, Any], supplied: Dict[str, Any],
             raise ValidationError(f"{key} is not a YuE2 generation control")
 
 
+ACE_MUSIC_END_ALLOWANCE_MAX_SECONDS = 60.0
+ACE_MUSIC_END_FADE_MAX_SECONDS = 10.0
+
+
+def validate_ace_music_ending(params: Dict[str, Any]) -> None:
+    """Types and ranges of the ACE Music ending controls (txt2aud, retake, extend), before GPU work."""
+    import math
+    from api.error_handlers import ValidationError
+
+    for key, maximum in (("ace_music_end_allowance_sec", ACE_MUSIC_END_ALLOWANCE_MAX_SECONDS),
+                         ("ace_music_end_fade_sec", ACE_MUSIC_END_FADE_MAX_SECONDS)):
+        value = params.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                or not 0 <= value <= maximum:
+            raise ValidationError(f"{key} must be a number from 0 to {maximum:g} seconds, got {value!r}")
+    if "ace_music_extend_from_sec" in params:
+        value = params["ace_music_extend_from_sec"]
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                  or not math.isfinite(value) or value <= 0):
+            raise ValidationError(
+                f"ace_music_extend_from_sec must be null (automatic) or a positive number of seconds, got {value!r}")
+
+
 def validate_ace_music_request(params: Dict[str, Any], supplied: Dict[str, Any],
                                defaults: Dict[str, Any]) -> None:
     """Validate ACE Music V1 Flash controls and refuse inputs it does not consume, before GPU work."""
@@ -1708,8 +1731,8 @@ def validate_ace_music_request(params: Dict[str, Any], supplied: Dict[str, Any],
     controls = ("ace_music_auto_duration", "ace_music_abc", "ace_music_score", "ace_music_keyscale",
                 "ace_music_timesignature", "ace_music_language", "ace_music_sampler", "ace_music_render_mode",
                 "ace_music_redo", "ace_music_loop_depth", "ace_music_decoder_half", "ace_music_listening_master",
-                "ace_music_penalty_window", "keep_models_hot",
-                "temperature", "top_p", "top_k", "repetition_penalty")
+                "ace_music_penalty_window", "keep_models_hot", "ace_music_end_allowance_sec",
+                "ace_music_end_fade_sec", "temperature", "top_p", "top_k", "repetition_penalty")
     supported = {"prompt", "lyrics", "audio_duration", "seed", "ace_music_bpm", "ace_music_steps", "loras", *controls}
     ignored = {"inference_steps", "guidance_scale", "shift", "sampler_mode", "vocal_language",
                "num_inference_steps", "flow_guidance_scale", "yue2_nar_kv_cache", "yue2_cot", "yue2_abc",
@@ -1740,6 +1763,12 @@ def validate_ace_music_request(params: Dict[str, Any], supplied: Dict[str, Any],
     duration = float(params["audio_duration"])
     if not math.isfinite(duration) or duration < 0.08:
         raise ValidationError("ACE Music audio_duration must be at least 0.08 seconds")
+    validate_ace_music_ending(params)
+    if params["ace_music_auto_duration"] and supplied.get("ace_music_end_allowance_sec") not in (
+            None, defaults.get("ace_music_end_allowance_sec")):
+        raise ValidationError(
+            "ace_music_end_allowance_sec applies to fixed-duration songs only",
+            detail="With ace_music_auto_duration, audio_duration is a maximum and the release budget is kept.")
     try:
         protocol.validate_sampling({"music": {"temperature": params["temperature"], "top_k": params["top_k"],
                                               "top_p": params["top_p"], "penalty": params["repetition_penalty"],

@@ -1,7 +1,9 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash commit 6a0c54cd3d9c, Apache-2.0:
 # acemusic/lm/stages.py (LMStages.run_stages) and acemusic/backend/pytorch/lm_transformers.py (sampling).
 # Modifications: synchronous single-song driver without the worker protocol, pause or resume events;
-# forced plan re-prefills are bounded and count as a failed plan attempt; CUDA-graph decode; a per-stage hook.
+# forced plan re-prefills are bounded and count as a failed plan attempt; CUDA-graph decode; a per-stage hook;
+# the music budget takes an end allowance; music stop tokens can be masked for a minimum count (extend); a stage
+# ended by the context cap reports reason "context".
 """Plan, optional ABC score and music-token stages of the ACE Music language model."""
 from __future__ import annotations
 
@@ -103,8 +105,9 @@ class StageRunner:
     def decode(self, ids) -> str:
         return self.tokenizer.decode(ids, skip_special_tokens=False)
 
-    def mask(self, stage):
-        if stage not in self._masks:
+    def mask(self, stage, allow_stop=True):
+        key = stage if allow_stop else (stage, "no_stop")
+        if key not in self._masks:
             vocab = self.lm.embed_tokens.num_embeddings
             allowed = torch.ones(vocab, dtype=torch.bool)
             if stage == "plan":
@@ -114,26 +117,33 @@ class StageRunner:
             else:
                 allowed[:] = False
                 allowed[self.first:self.last + 1] = True
-                for token in self.stops:
-                    allowed[token] = True
-            self._masks[stage] = (~allowed).to(self.device)
-        return self._masks[stage]
+                if allow_stop:
+                    for token in self.stops:
+                        allowed[token] = True
+            self._masks[key] = (~allowed).to(self.device)
+        return self._masks[key]
 
-    def pick(self, logits, stage, recipe, history, generator):
-        logits = logits.masked_fill(self.mask(stage), float("-inf"))
+    def pick(self, logits, stage, recipe, history, generator, allow_stop=True):
+        logits = logits.masked_fill(self.mask(stage, allow_stop), float("-inf"))
         logits = penalize(logits, history, recipe["penalty"], recipe["window"])
         logits = logits / max(float(recipe["temperature"]), 1e-5)
         probs = truncate(torch.softmax(logits, dim=-1), top_p=recipe["top_p"], top_k=recipe["top_k"])
         return int(torch.multinomial(probs, 1, generator=generator).item())
 
     @torch.inference_mode()
-    def sample(self, stage, prefix, ids, *, seed, limit, recipe, cancelled=None, on_token=None) -> StageResult:
-        """Prefill ``prefix + ids`` on a fresh cache, then decode one token at a time."""
+    def sample(self, stage, prefix, ids, *, seed, limit, recipe, cancelled=None, on_token=None,
+               min_new=0) -> StageResult:
+        """Prefill ``prefix + ids`` on a fresh cache, then decode one token at a time.
+
+        Music stop tokens cannot be sampled until ``min_new`` new tokens exist.
+        """
         ids = list(ids)
         full = list(prefix) + ids
         remaining = min(limit - len(ids), self.context - len(full))
+        # "context": the 24,576-token cap, not the stage budget, ended the stage.
+        cap_reason = "context" if self.context - len(full) < limit - len(ids) else "length"
         if remaining <= 0:
-            return StageResult(ids, "length", 0, 0.0, 0.0)
+            return StageResult(ids, cap_reason, 0, 0.0, 0.0)
         history = list(ids)
         generator = torch.Generator(device=self.device).manual_seed(int(seed))
         cache = self.lm.new_cache(len(full) + remaining)
@@ -141,11 +151,11 @@ class StageRunner:
         tokens = torch.tensor([full], dtype=torch.long, device=self.device)
         logits = self.lm.logits(self.lm(tokens, cache)[:, -1:])[0, -1].float()
         prefill = time.perf_counter() - started
-        reason, produced, graph = "length", 0, None
+        reason, produced, graph = cap_reason, 0, None
         for index in range(remaining):
             if cancelled is not None and cancelled():
                 raise Cancelled
-            token = self.pick(logits, stage, recipe, history, generator)
+            token = self.pick(logits, stage, recipe, history, generator, allow_stop=produced >= min_new)
             history.append(token)
             ids.append(token)
             produced += 1
@@ -188,7 +198,7 @@ class StageRunner:
         seed = int(o["seed"])
         chat = p.chat_for(o["caption"], o["lyrics"], o["abc"])
         maximum = o.get("max_duration") or p.MAX_DURATION_SECONDS
-        music_limit = p.code_generation_budget(o.get("duration") or maximum)
+        music_limit = p.music_token_budget(o.get("duration") or maximum, float(o.get("end_allowance") or 0))
         given = {}
         for key in ("bpm", "keyscale", "timesignature"):
             if o.get(key) is not None:
@@ -287,7 +297,7 @@ class StageRunner:
         music_tokens = p.raw_music_tokens(result.ids, self.first, self.last)
         if not music_tokens:
             raise ValueError("The ACE Music language model emitted no music tokens")
-        if result.reason == "length" and len(music_prefix) + len(result.ids) >= self.context:
+        if result.reason == "context":
             warnings.append(f"The music stage reached the {self.context}-token context limit")
         return SongPlan(chat=chat, plan=plan, metadata=meta, condition=condition, abc=abc,
                         abc_prompt_ids=abc_prompt_ids, abc_ids=abc_ids, music_prefix_ids=music_prefix,

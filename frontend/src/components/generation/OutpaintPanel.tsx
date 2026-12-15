@@ -18,6 +18,7 @@ import Card from "../common/Card";
 import TabbedOptions from "../common/TabbedOptions";
 import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
+import { AceMusicEndingControls } from "./AceMusicAudioControls";
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import Textarea, {
   GENERATION_LYRICS_HEIGHT_KEY,
@@ -181,6 +182,10 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   // (txt2aud's `audio_duration` means something different -- a whole new
   // song's length, not an increment), so it is declared fresh here.
   extend_duration_sec?: number;
+  // ACE Music extend join (UI state): "auto" omits ace_music_extend_from_sec, "end" sends the song length,
+  // "point" sends ace_music_extend_point_sec.
+  ace_music_extend_from?: "auto" | "end" | "point";
+  ace_music_extend_point_sec?: number | null;
   // FBCache / Spectrum forecasting. Declared here because the panel reads and
   // writes them; they were used without being declared, which the LoRA
   // "apply recommended settings" path (which assigns fbcache_enable /
@@ -205,7 +210,10 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
 }
 
 // A new input clip starts unplaced and untrimmed.
-const OUTPAINT_AUDIO_PLACEMENT_RESET = { input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0 };
+const OUTPAINT_AUDIO_PLACEMENT_RESET = {
+  input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0,
+  ace_music_extend_from: "auto" as const, ace_music_extend_point_sec: null,
+};
 
 // Mirrors backend OUTPAINT_DEFAULTS (backend/api/param_defaults.py) --
 // derived from the full inpaint parameter set + the placement fields --
@@ -410,6 +418,12 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   extend_duration_sec: 30.0,
   music3_num_inference_steps: 30,
   flow_guidance_scale: 1.7,
+  // Automatic = OUTPAINT_AUDIO_ARCH_OVERLAYS["ace_music"]["ace_music_extend_from_sec"] (null).
+  ace_music_extend_from: "auto",
+  ace_music_extend_point_sec: null,
+  // Fallback mirroring AUD2AUD_GEN_ARCH_OVERLAYS["ace_music"].
+  ace_music_end_allowance_sec: 10.0,
+  ace_music_end_fade_sec: 2.0,
 };
 
 // Image-tab outpaint options are grouped into a single-open tabbed accordion
@@ -1305,9 +1319,14 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     if (!isAudio || !_arch || !generationDefaults) return;
     setParams((prev) => {
       if (prev.audio_defaults_arch === _arch) return prev;
-      const overlay = (generationDefaults.outpaint_audio_arch_overlays?.[_arch] || {}) as Record<string, unknown>;
+      // The outpaint overlay applies on top of the aud2aud one (outpaint_audio_defaults_for_arch).
+      const overlay = { ...generationDefaults.aud2aud_arch_overlays?.[_arch],
+        ...generationDefaults.outpaint_audio_arch_overlays?.[_arch] } as Record<string, unknown>;
       const next: OutpaintPanelParams = { ...prev, audio_defaults_arch: _arch };
       if ("extend_duration_sec" in overlay) next.extend_duration_sec = overlay.extend_duration_sec as number;
+      for (const key of ["ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
+        if (key in overlay) next[key] = overlay[key] as number;
+      }
       if ("num_inference_steps" in overlay) next.music3_num_inference_steps = overlay.num_inference_steps as number;
       if ("flow_guidance_scale" in overlay) next.flow_guidance_scale = overlay.flow_guidance_scale as number;
       return next;
@@ -2376,6 +2395,23 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         alert(`ACE Music songs are limited to 600 s; this song is ${audioDurationSec.toFixed(2)} s long.`);
         return;
       }
+      const aceMusicExtendFrom = params.ace_music_extend_from ?? "auto";
+      let aceMusicExtendFromSec: number | undefined;
+      if (freshIsAceMusic && aceMusicExtendFrom === "end") {
+        if (audioDurationSec == null) {
+          alert("The song length is not known yet; wait for the song to load or choose Automatic.");
+          return;
+        }
+        aceMusicExtendFromSec = audioDurationSec;
+      } else if (freshIsAceMusic && aceMusicExtendFrom === "point") {
+        const pointSec = params.ace_music_extend_point_sec;
+        if (pointSec == null || !(pointSec > 0) || (audioDurationSec != null && pointSec > audioDurationSec)) {
+          alert(`Set the extend point in seconds, above 0${audioDurationSec != null
+            ? ` and at most the song length (${audioDurationSec.toFixed(2)} s)` : ""}.`);
+          return;
+        }
+        aceMusicExtendFromSec = pointSec;
+      }
       const audioParams: OutpaintAudioParams = {
         // MiniMax Music 3: ALWAYS sent empty, never `processedPrompt`/
         // `params.lyrics` -- the backend warns whenever a supplied non-empty
@@ -2408,6 +2444,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         ...(freshIsAceMusic ? {
           placement: "extend_forward" as const,
           extend_duration_sec: aceMusicExtendSec,
+          ace_music_extend_from_sec: aceMusicExtendFromSec,
+          // Not yet resolved for this arch: omitted, so the server overlay applies.
+          ...(params.audio_defaults_arch === "ace_music" ? {
+            ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
+            ace_music_end_fade_sec: params.ace_music_end_fade_sec,
+          } : {}),
         } : isMusic3 ? {
           placement: "extend_forward" as const,
           extend_duration_sec: params.extend_duration_sec,
@@ -4015,7 +4057,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               />
             )}
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1">Extend duration upper bound (seconds)</label>
+              <label className="block text-sm font-medium text-gray-300 mb-1">
+                {isAceMusic ? "Extend duration (seconds added to the song length in the plan)" : "Extend duration upper bound (seconds)"}
+              </label>
               <NumberInput
                 label="Extend duration upper bound (seconds)"
                 value={params.extend_duration_sec ?? DEFAULT_PARAMS.extend_duration_sec!}
@@ -4028,12 +4072,48 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               />
             </div>
             {isAceMusic ? (
-              <p className="text-xs text-gray-500">
-                Only forward extension is possible: the language model is causal. The song&apos;s plan duration
-                grows by the extend duration, which caps the new music tokens; the language model may end the
-                song earlier. The original audio is kept up to a 0.1 s crossfade before its end. A song is
-                limited to 600 s in total.
-              </p>
+              <>
+                <Select
+                  label="Extend from"
+                  value={params.ace_music_extend_from ?? "auto"}
+                  onChange={(e) => setParams({ ...params, ace_music_extend_from: e.target.value as "auto" | "end" | "point" })}
+                  options={[
+                    { value: "auto", label: "Automatic" },
+                    { value: "end", label: "Song end" },
+                    { value: "point", label: "Point in seconds" },
+                  ]}
+                />
+                {(params.ace_music_extend_from ?? "auto") === "point" && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-1">Extend point (seconds)</label>
+                    <NumberInput
+                      label="Extend point (seconds)"
+                      value={params.ace_music_extend_point_sec ?? 0}
+                      onCommit={(v) => setParams({ ...params, ace_music_extend_point_sec: v })}
+                      min={0.08}
+                      max={audioDurationSec ?? 600}
+                      step="any"
+                      parse="float"
+                      className="w-full"
+                    />
+                  </div>
+                )}
+                <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
+                  allowanceLabel="End allowance (seconds past the new plan duration, 0 = release budget)" />
+                <p className="text-xs text-gray-500">
+                  Only forward extension is possible: the language model is causal. Audio before the extend point is
+                  kept and the audio after it is regenerated. Automatic: when the language model ended the song with
+                  its stop token, the point is where the ending starts (after the last 40 ms frame whose next 3 s are
+                  within 12 dB of the song&apos;s median level, at most 20 s before the end); otherwise the song end.
+                  A point inside the song is floored to an even 40 ms frame. The last 0.1 s before the point is
+                  crossfaded into the new audio. Song end keeps the whole song, including a trailing silence, so on a
+                  song that ends in silence the new music starts after it. If the song&apos;s own ending was faded at
+                  its token budget, the kept part of that fade is replaced by the unfaded audio. The plan duration
+                  becomes the song length plus the extend duration; the language model cannot stop before half of the
+                  new tokens that plan places after the point, and may write up to the end allowance past it. A song
+                  is limited to 600 s in total.
+                </p>
+              </>
             ) : (
               <p className="text-xs text-gray-500">
                 Only forward extension is possible: MiniMax Music 3&apos;s autoregressive stage is a causal language

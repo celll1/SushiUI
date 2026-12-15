@@ -1,7 +1,8 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash commit 6a0c54cd3d9c, Apache-2.0:
 # acemusic/lm/contract.py, acemusic/lm/conditions.py, acemusic/options.py, acemusic/lm/stages.py
 # (plan/ABC helpers), acemusic/timeline.py (window arithmetic).
-# Modifications: helpers only, no process protocol; the language identifier is optional.
+# Modifications: helpers only, no process protocol; the language identifier is optional; a music budget with an
+# end allowance (music_token_budget).
 """Byte-stable prompt format, plan/ABC handling and DiT condition text of ACE Music V1 Flash."""
 from __future__ import annotations
 
@@ -158,6 +159,13 @@ def code_generation_budget(duration_seconds: float, *, configured_max: int = MAX
     if budget > configured_max:
         raise ValueError(f"duration requires {budget} tokens, more than {configured_max}")
     return budget
+
+
+def music_token_budget(duration_seconds: float, allowance_seconds: float = 0.0) -> int:
+    """The release budget for ``duration + allowance`` seconds, capped at the 600 s song limit."""
+    if not math.isfinite(allowance_seconds) or allowance_seconds < 0:
+        raise ValueError("The end allowance must be finite and non-negative")
+    return code_generation_budget(min(float(duration_seconds) + allowance_seconds, MAX_DURATION_SECONDS))
 
 
 def inferred_duration_seconds(meta: dict[str, Any]) -> float:

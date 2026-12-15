@@ -14,7 +14,7 @@ import numpy as np
 import torch
 
 from .artifacts import AceMusicArtifacts
-from .pipeline import AceMusicTxt2AudResult, _move
+from .pipeline import AceMusicTxt2AudResult, _move, edge_fades, ending, fade_samples
 from .vendor import protocol as p
 from .vendor.decoder import AudioDecoder
 from .vendor.dit import LYRIC_TOKENS, PROMPT_TOKENS, WINDOW_FRAMES, denoise
@@ -26,6 +26,9 @@ DECODE_MARGIN = 64
 SPLICE_CROSSFADE = int(0.01 * p.SAMPLE_RATE)
 EXTEND_CROSSFADE = int(0.1 * p.SAMPLE_RATE)
 REPAINT_MODES = ("rerender", "retake")
+ENDING_WINDOW_FRAMES = 3 * p.FRAME_RATE
+ENDING_LEVEL_DB = 12.0
+ENDING_MAX_FRAMES = 20 * p.FRAME_RATE
 
 
 def _settings(artifacts: AceMusicArtifacts) -> dict:
@@ -33,7 +36,8 @@ def _settings(artifacts: AceMusicArtifacts) -> dict:
     return {key: config[key] for key in ("sampler", "steps", "forwards_per_window", "shift", "render_mode", "redo",
                                          "loop_depth", "decoder_half")} | {
         "listening_master": bool(config.get("listening_master")), "output_gain": config.get("output_gain"),
-        "dit_language": config.get("dit_language")}
+        "dit_language": config.get("dit_language"), "fade_in": fade_samples(config.get("fade_in_sec")),
+        "end_fade": fade_samples(config.get("end_fade_sec"))}
 
 
 def _condition(artifacts: AceMusicArtifacts, duration=None) -> p.Condition:
@@ -155,8 +159,8 @@ def _crossfade(old, new, length):
     return out
 
 
-def _result(artifacts, song, latent, waveform, seed, windows, edit, timings, components, stages_run=()):
-    effective = dict(artifacts.metadata["effective_config"])
+def _result(artifacts, song, latent, waveform, seed, windows, edit, timings, components, stages_run=(), updates=None):
+    effective = dict(artifacts.metadata["effective_config"]) | (updates or {})
     effective["edit"] = edit
     effective.pop("lm_finetune", None)
     if components.get("lm_overlay") is not None:
@@ -175,7 +179,9 @@ def _song(artifacts: AceMusicArtifacts) -> SongPlan:
 
 
 def _frames(seconds, *, even, ceil=False) -> int:
-    frames = (math.ceil if ceil else math.floor)(float(seconds) * p.FRAME_RATE)
+    """Seconds to frames; the epsilon keeps grid points such as 2.32 s (57.99999 frames) on their frame."""
+    scaled = float(seconds) * p.FRAME_RATE
+    frames = math.ceil(scaled - 1e-6) if ceil else math.floor(scaled + 1e-6)
     return (frames + (frames % 2 if ceil else -(frames % 2))) if even else frames
 
 
@@ -222,7 +228,8 @@ def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     raw, raw_start = _decode(components, latent, fs, fe, settings["decoder_half"], device,
                              lambda: (check(), progress("decode", 1, 1)))
     a, b = max(0, fs * SPF - SPLICE_CROSSFADE), min(len(audio), fe * SPF + SPLICE_CROSSFADE)
-    new = _master(raw, raw_start * SPF, a, b, settings)
+    new = edge_fades(_master(raw, raw_start * SPF, a, b, settings), a, len(audio), settings["fade_in"],
+                     settings["end_fade"])
     out = audio.copy()
     segment = _crossfade(audio[a:b], new, fs * SPF - a)
     tail = b - fe * SPF
@@ -242,8 +249,13 @@ def _checker(cancelled):
 
 
 def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, kept_ids, limit, sampling, seed,
-              condition, device, cancelled, progress, edit):
-    """LM continues the music stage after ``kept_ids``; the DiT resumes behind a 256-frame lock."""
+              condition, device, cancelled, progress, edit, min_new, end_allowance, end_fade, long_crossfade):
+    """LM continues the music stage after ``kept_ids``; the DiT resumes behind a 256-frame lock.
+
+    Stop tokens are masked until ``min_new`` new tokens exist; a continuation stopped by ``limit`` ends with a
+    fade of ``end_fade`` seconds inside the new audio. ``long_crossfade`` (retake) crossfades the old audio after
+    the cut into the new over up to 256 frames; otherwise the last 0.1 s before the cut is crossfaded.
+    """
     settings = _settings(artifacts)
     check = _checker(cancelled)
     lm = components["lm"]
@@ -257,7 +269,8 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
             overlay.stage("music")
         runner = StageRunner(lm, components["lm_tokenizer"], device=device)
         result = runner.sample("music", prefix_ids, kept_ids, seed=seed + 1, limit=limit, recipe=sampling,
-                               cancelled=cancelled, on_token=lambda stage, n: progress("music", n, limit))
+                               cancelled=cancelled, min_new=min_new,
+                               on_token=lambda stage, n: progress("music", n, limit - len(kept_ids)))
     finally:
         try:
             if overlay is not None:
@@ -300,7 +313,8 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     raw, raw_start = _decode(components, latent, keep_frames, len(latent), settings["decoder_half"], device,
                              lambda: (check(), progress("decode", 1, 1)))
     cut = keep_frames * SPF
-    fade = min(p.CONTEXT_FRAMES * SPF, max(0, len(audio) - cut), len(latent) * SPF - cut)
+    fade = min(p.CONTEXT_FRAMES * SPF, max(0, len(audio) - cut), len(latent) * SPF - cut) if long_crossfade else 0
+    audio, unfaded = _without_end_fade(components, artifacts, audio, settings, cut + fade, device, check)
     join = cut if fade else max(raw_start * SPF, cut - EXTEND_CROSSFADE)
     new = _master(raw, raw_start * SPF, join, len(latent) * SPF, settings)
     if fade:
@@ -308,11 +322,35 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     else:
         out = np.concatenate((audio[:join], _crossfade(audio[join:cut], new, cut - join)))
         fade = cut - join
+    end = ending(result.reason, end_fade, len(out) - cut)
+    edge_fades(out, 0, len(out), 0, fade_samples(end["end_fade_sec"]))
     timings["decode"] = {"seconds": time.perf_counter() - started}
     new_song = dataclasses.replace(song, music_ids=result.ids, music_tokens=tokens, condition=condition)
-    edit = dict(edit, seed=seed, frames=[keep_frames, len(tokens)], lm_reason=result.reason, crossfade_samples=fade)
+    edit = dict(edit, seed=seed, frames=[keep_frames, len(tokens)], lm_reason=result.reason, crossfade_samples=fade,
+                stop_masked_new_tokens=min_new, end_fade_removed_sec=unfaded / p.SAMPLE_RATE, **end)
+    updates = {"music_budget_tokens": limit, "end_allowance_sec": end_allowance, "music_stop_reason": result.reason,
+               **end}
     return _result(artifacts, new_song, latent, out, seed,
-                   [(w.start, w.end, w.overlap, w.redo) for w in windows], edit, timings, components, ("music",))
+                   [(w.start, w.end, w.overlap, w.redo) for w in windows], edit, timings, components, ("music",),
+                   updates)
+
+
+def _without_end_fade(components, artifacts, audio, settings, used_end, device, check):
+    """``audio`` with its recorded end fade undone where samples before ``used_end`` reuse it, and the samples undone.
+
+    The faded tail is re-decoded from the stored latents and mastered with the song's own gain.
+    """
+    length = settings["end_fade"]
+    first = len(audio) - length
+    if length <= 0 or first >= used_end:
+        return audio, 0
+    latents = torch.from_numpy(artifacts.latents).float()
+    raw, raw_start = _decode(components, latents, first // SPF, len(latents), settings["decoder_half"], device, check)
+    tail = edge_fades(_master(raw, raw_start * SPF, first, len(audio), settings), first, len(audio),
+                      settings["fade_in"], 0)
+    out = audio.copy()
+    out[first:] = _crossfade(audio[first:], tail, min(SPLICE_CROSSFADE, length))
+    return out, length
 
 
 def _music_sampling(artifacts):
@@ -321,26 +359,85 @@ def _music_sampling(artifacts):
 
 @torch.inference_mode()
 def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, seed, device, cancelled,
-           progress):
+           progress, *, end_allowance, end_fade):
     """The release retake: keep everything before an even frame, the LM writes a new continuation."""
     song = _song(artifacts)
     frames = len(song.music_tokens)
     cut = min(_frames(start_s, even=True), frames - frames % 2)
     if cut <= 0 or cut >= frames:
         raise ValueError("The ACE Music retake point must lie inside the song")
-    options = artifacts.metadata["effective_config"]["options"]
-    budget = p.code_generation_budget(options.get("duration") or options.get("max_duration")
-                                      or p.MAX_DURATION_SECONDS)
+    base, allowance = retake_budget_base(artifacts.metadata["effective_config"]["options"],
+                                         float(song.condition.duration_seconds), float(end_allowance))
+    budget = p.music_token_budget(base, allowance)
     return _continue(components, artifacts, audio, keep_frames=cut, song=song, prefix_ids=song.music_prefix_ids,
                      kept_ids=song.music_ids[:cut], limit=budget, sampling=_music_sampling(artifacts), seed=seed,
                      condition=song.condition, device=device, cancelled=cancelled, progress=progress,
-                     edit={"mode": "retake"})
+                     edit={"mode": "retake"}, min_new=0, end_allowance=allowance, end_fade=end_fade,
+                     long_crossfade=True)
+
+
+def retake_budget_base(options: dict, planned: float, allowance: float) -> tuple[float, float]:
+    """Seconds the retake budget covers and the allowance it adds.
+
+    An auto-duration song keeps its ceiling without allowance while the ceiling covers its plan; otherwise the
+    larger of the fixed duration and the planned duration (an extended song plans past both) gets the allowance.
+    """
+    ceiling = options.get("max_duration") if options.get("duration") is None else None
+    if ceiling is not None and ceiling >= planned:
+        return float(ceiling), 0.0
+    return max(float(options.get("duration") or 0.0), planned), allowance
+
+
+def ending_start(audio: np.ndarray, frames: int) -> int:
+    """The even frame where the song's ending starts, or ``frames`` when it has none within the last 20 s.
+
+    A frame's level is the mean power of the 3 s from that frame on (what remains at the end); the ending
+    starts after the last frame within 12 dB of the median level.
+    """
+    if frames <= 0:
+        return frames
+    power = np.square(audio[:frames * SPF].astype(np.float64)).reshape(frames, -1).mean(axis=1)
+    cumulative = np.concatenate(([0.0], np.cumsum(power)))
+    first = np.arange(frames)
+    last = np.minimum(first + ENDING_WINDOW_FRAMES, frames)
+    level = 10 * np.log10((cumulative[last] - cumulative[first]) / (last - first) + 1e-12)
+    loud = np.flatnonzero(level >= np.median(level) - ENDING_LEVEL_DB)
+    if not loud.size:
+        return frames
+    start = int(loud[-1]) + 1
+    if start >= frames:
+        return frames
+    start -= start % 2
+    return frames if start <= 0 or frames - start > ENDING_MAX_FRAMES else start
+
+
+def extend_join(audio: np.ndarray, frames: int, extend_from, stopped: bool) -> tuple[int, str]:
+    """The frame the extension resumes at and how it was chosen.
+
+    ``extend_from`` (seconds) is floored to an even frame inside the song, like a retake point; ``None`` resumes
+    at the start of the song's ending when the language model ended the song, otherwise at its end.
+    """
+    if extend_from is not None:
+        seconds, duration = float(extend_from), frames / p.FRAME_RATE
+        if not (math.isfinite(seconds) and 0 < seconds <= duration + 1e-6):
+            raise ValueError(f"The ACE Music extend point must be in (0, {duration:g}] seconds for this song")
+        join = min(frames, _frames(seconds, even=False))
+        if join < frames:
+            join -= join % 2
+        if join <= 0:
+            raise ValueError("The ACE Music extend point must keep at least two 40 ms frames")
+        return join, "requested_end" if join == frames else "requested_point"
+    if stopped:
+        join = ending_start(audio, frames)
+        return join, "song_end" if join == frames else "ending_start"
+    return frames, "song_end"
 
 
 @torch.inference_mode()
 def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, seconds: float, seed, device,
-                   cancelled, progress):
-    """Continue the song past its end: the plan's duration grows, the LM resumes after its last token."""
+                   cancelled, progress, *, extend_from, end_allowance, end_fade):
+    """Continue the song from a join point: ``[0, join)`` is kept, the plan duration becomes the old length plus
+    ``seconds`` and the LM resumes after the kept ids, unable to stop before half of the planned new tokens."""
     song = _song(artifacts)
     frames = len(song.music_tokens)
     old_duration = frames / p.FRAME_RATE
@@ -348,19 +445,25 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     if not 0 < float(seconds) or new_duration > p.MAX_DURATION_SECONDS:
         raise ValueError(f"ACE Music songs are limited to {p.MAX_DURATION_SECONDS} seconds")
     tokenizer = components["lm_tokenizer"]
+    stopped = bool(song.music_ids) and song.music_ids[-1] in p.stop_token_ids(tokenizer)
+    join, source = extend_join(audio, frames, extend_from, stopped)
     prefix_text = tokenizer.decode(song.music_prefix_ids, skip_special_tokens=False)
     if prefix_text.count(song.plan) != 1:
         raise ValueError("The saved ACE Music plan does not appear once in its music prefix")
     plan = p.replace_cot_duration(song.plan, new_duration)
     prefix_ids = tokenizer.encode(prefix_text.replace(song.plan, plan), add_special_tokens=False)
-    kept_ids = song.music_ids[:frames]
-    limit = frames + p.code_generation_budget(float(seconds))
-    if len(prefix_ids) + limit > 24576:
+    planned = p.code_generation_budget(new_duration)
+    if len(prefix_ids) + planned > 24576:
         raise ValueError("The extended ACE Music song would exceed the 24,576-token language-model context")
+    limit = p.music_token_budget(new_duration, float(end_allowance))
+    min_new = math.ceil((planned - join) / 2)
     condition = dataclasses.replace(song.condition, duration_seconds=new_duration)
     song = dataclasses.replace(song, plan=plan, music_prefix_ids=prefix_ids,
                                metadata=p.parse_cot_metadata(plan))
-    return _continue(components, artifacts, audio, keep_frames=frames, song=song, prefix_ids=prefix_ids,
-                     kept_ids=kept_ids, limit=limit, sampling=_music_sampling(artifacts), seed=seed,
-                     condition=condition, device=device, cancelled=cancelled, progress=progress,
-                     edit={"mode": "extend_forward", "seconds": float(seconds), "old_duration": old_duration})
+    edit = {"mode": "extend_forward", "seconds": float(seconds), "old_duration": old_duration,
+            "new_plan_duration": new_duration, "extend_from_sec": extend_from, "join_seconds": join / p.FRAME_RATE,
+            "join_source": source, "source_ended_with_stop": stopped}
+    return _continue(components, artifacts, audio, keep_frames=join, song=song, prefix_ids=prefix_ids,
+                     kept_ids=song.music_ids[:join], limit=limit, sampling=_music_sampling(artifacts), seed=seed,
+                     condition=condition, device=device, cancelled=cancelled, progress=progress, edit=edit,
+                     min_new=min_new, end_allowance=float(end_allowance), end_fade=end_fade, long_crossfade=False)

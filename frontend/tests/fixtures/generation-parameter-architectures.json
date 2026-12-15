@@ -694,6 +694,15 @@
       ],
       "keep_models_hot": [
         "ace_music"
+      ],
+      "ace_music_end_allowance_sec": [
+        "ace_music"
+      ],
+      "ace_music_end_fade_sec": [
+        "ace_music"
+      ],
+      "ace_music_extend_from_sec": [
+        "ace_music"
       ]
     }
   },

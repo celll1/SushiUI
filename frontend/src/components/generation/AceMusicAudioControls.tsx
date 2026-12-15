@@ -5,7 +5,7 @@ import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
 import Select from "../common/Select";
 import Textarea from "../common/Textarea";
-import { GenerationParams, Txt2AudParams } from "@/utils/api";
+import { AceMusicParams, GenerationParams, Txt2AudParams } from "@/utils/api";
 
 type Props<T extends GenerationParams> = {
   params: T;
@@ -26,6 +26,32 @@ export function AceMusicAttribution({ className = "" }: { className?: string }) 
         className="text-blue-300 underline hover:text-blue-200">ACE Music</a>{" "}
       V1 Flash (ACE Music v1 Flash Community License)
     </p>
+  );
+}
+
+/** Ending controls of the ACE Music edits (retake, extend); omitted values resolve from the server overlay. */
+export function AceMusicEndingControls<T extends AceMusicParams>({ params, defaults, onChange, allowanceLabel }: {
+  params: T;
+  defaults: AceMusicParams;
+  onChange: (params: T) => void;
+  allowanceLabel: string;
+}) {
+  return (
+    <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <label className="block text-xs font-medium text-gray-400">
+        {allowanceLabel}
+        <NumberInput label="End allowance (seconds)"
+          value={params.ace_music_end_allowance_sec ?? defaults.ace_music_end_allowance_sec ?? 0}
+          onCommit={(v) => onChange({ ...params, ace_music_end_allowance_sec: v })} min={0} max={60} step="any"
+          parse="float" className="mt-1 w-full" />
+      </label>
+      <label className="block text-xs font-medium text-gray-400">
+        End fade when the token budget or context limit stops the new music (seconds, 0 = off)
+        <NumberInput label="End fade (seconds)" value={params.ace_music_end_fade_sec ?? defaults.ace_music_end_fade_sec ?? 0}
+          onCommit={(v) => onChange({ ...params, ace_music_end_fade_sec: v })} min={0} max={10} step="any"
+          parse="float" className="mt-1 w-full" />
+      </label>
+    </div>
   );
 }
 
@@ -56,6 +82,19 @@ export default function AceMusicAudioControls<T extends GenerationParams>({ para
             onChange={(e) => set({ ace_music_auto_duration: e.target.checked })} />
           Plan chooses the length (30 s minimum, never above the maximum)
         </label>
+        <label className="block text-xs font-medium text-gray-400">
+          {autoDuration ? "End allowance (fixed duration only; the maximum is kept)"
+            : "End allowance (seconds past the duration, 0 = release budget)"}
+          <NumberInput label="End allowance (seconds)" value={value("ace_music_end_allowance_sec") as number}
+            onCommit={(v) => set({ ace_music_end_allowance_sec: v })} min={0} max={60} step="any" parse="float"
+            disabled={autoDuration} className="mt-1 w-full" />
+        </label>
+        <label className="block text-xs font-medium text-gray-400">
+          End fade when the budget stops the song (seconds, 0 = off)
+          <NumberInput label="End fade (seconds)" value={value("ace_music_end_fade_sec") as number}
+            onCommit={(v) => set({ ace_music_end_fade_sec: v })} min={0} max={10} step="any" parse="float"
+            className="mt-1 w-full" />
+        </label>
         <Input type="number" label="BPM (blank = plan chooses)" min={0.08} max={300} step="any"
           value={value("ace_music_bpm") ?? ""} onChange={(e) => set({ ace_music_bpm: optionalNumber(e.target.value) })} />
         <Input label="Key (blank = plan chooses)" placeholder="C major, B♭ minor"
@@ -68,7 +107,9 @@ export default function AceMusicAudioControls<T extends GenerationParams>({ para
           options={[{ value: "", label: "From the plan" }, ...LANGUAGES.map((code) => ({ value: code, label: code }))]} />
       </div>
       <p className="mt-2 text-xs text-gray-500">
-        Songs with lyrics need a lyrics language unless py3langid is installed on the server.
+        With a fixed duration the language model may write music tokens up to the duration plus the end allowance (600 s
+        in total at most); the plan keeps the duration. A song the token budget or the context limit stops, rather than
+        the model, gets the end fade. Every song starts with a 5 ms fade-in. Songs with lyrics need a lyrics language unless py3langid is installed on the server.
       </p>
       <label className="my-3 flex items-center gap-2 text-sm text-gray-300">
         <input type="checkbox" checked={Boolean(value("ace_music_abc"))}
@@ -116,7 +157,8 @@ export default function AceMusicAudioControls<T extends GenerationParams>({ para
       <label className="mt-2 flex items-center gap-2 text-sm text-gray-300">
         <input type="checkbox" checked={Boolean(value("ace_music_listening_master"))}
           onChange={(e) => set({ ace_music_listening_master: e.target.checked })} />
-        Listening master (-16 LUFS gain and soft knee, as the release exports)
+        Listening master (release export: -16 LUFS gain, soft knee on the 4x-oversampled signal, samples clipped to
+        ±1; inter-sample peaks can exceed 0 dBTP)
       </label>
       <label className="mt-2 flex items-center gap-2 text-sm text-gray-300">
         <input type="checkbox" checked={Boolean(value("keep_models_hot"))}

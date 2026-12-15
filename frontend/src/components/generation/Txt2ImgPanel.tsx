@@ -2193,6 +2193,9 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           ace_music_listening_master: aceSource.ace_music_listening_master,
           keep_models_hot: aceSource.keep_models_hot,
           ace_music_penalty_window: aceSource.ace_music_penalty_window,
+          // Auto duration keeps the release budget; the server refuses a non-default allowance there.
+          ace_music_end_allowance_sec: aceSource.ace_music_auto_duration ? undefined : aceSource.ace_music_end_allowance_sec,
+          ace_music_end_fade_sec: aceSource.ace_music_end_fade_sec,
           temperature: aceSource.temperature,
           top_p: aceSource.top_p,
           top_k: aceSource.top_k,

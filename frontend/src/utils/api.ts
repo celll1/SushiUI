@@ -796,6 +796,8 @@ export interface AceMusicParams {
   ace_music_decoder_half?: boolean;
   ace_music_listening_master?: boolean;
   ace_music_penalty_window?: number;
+  ace_music_end_allowance_sec?: number;
+  ace_music_end_fade_sec?: number;
   keep_models_hot?: boolean;
 }
 
@@ -1938,6 +1940,9 @@ export interface Aud2AudParams {
   // [repaint_start, repaint_end); "retake" keeps audio before repaint_start
   // and ignores repaint_end. `undefined` resolves server-side ("rerender").
   ace_music_repaint_mode?: "rerender" | "retake";
+  // ACE Music retake ending; `undefined` resolves from the aud2aud overlay.
+  ace_music_end_allowance_sec?: number;
+  ace_music_end_fade_sec?: number;
   // Weight-only quantization of the ACE-Step DiT. Only "int8" is applied on
   // this architecture (a one-time in-place conversion of the audio DiT -- NOT
   // the Oobleck VAE or the Qwen3-Embedding text encoder); the FP8 values warn
@@ -1997,6 +2002,10 @@ export interface OutpaintAudioParams {
   // `guidance_scale` above; same field/semantics as
   // Txt2AudParams.flow_guidance_scale). `undefined` resolves to 1.7.
   flow_guidance_scale?: number;
+  // ACE Music extend: kept-audio end in seconds (omitted/null = automatic) and the ending controls.
+  ace_music_extend_from_sec?: number | null;
+  ace_music_end_allowance_sec?: number;
+  ace_music_end_fade_sec?: number;
   blocks_to_swap?: number;
   use_pinned_memory?: boolean;
   block_swap_ring_size?: number;
@@ -4256,6 +4265,8 @@ export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: Ge
     ace_music_listening_master: params.ace_music_listening_master,
     keep_models_hot: params.keep_models_hot,
     ace_music_penalty_window: params.ace_music_penalty_window,
+    ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
+    ace_music_end_fade_sec: params.ace_music_end_fade_sec,
     loras: params.loras,
     // `=== "none" -> null` mirrors every other sender: "none" is the UI's
     // spelling of "no quantization", and sending it as a value would come back
@@ -4323,6 +4334,8 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
     appendGenerationScalar(formData, params, "flow_guidance_scale");
   }
   appendGenerationScalar(formData, params, "ace_music_repaint_mode");
+  appendGenerationScalar(formData, params, "ace_music_end_allowance_sec");
+  appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
   // Weight-only quantization (both axes). Appended only when set, so an unset
   // field leaves the backend default (and the process GEMM flags) untouched.
   if (params.unet_quantization && params.unet_quantization !== "none") {
@@ -5165,6 +5178,9 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
   if (params.flow_guidance_scale !== undefined) {
     appendGenerationScalar(formData, params, "flow_guidance_scale");
   }
+  appendGenerationScalar(formData, params, "ace_music_extend_from_sec");
+  appendGenerationScalar(formData, params, "ace_music_end_allowance_sec");
+  appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
 
   // Weight-only quantization (both axes). Appended only when set, so an unset
   // field leaves the backend default (and the process GEMM flags) untouched.

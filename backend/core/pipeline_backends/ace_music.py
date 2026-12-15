@@ -209,9 +209,13 @@ class AceMusicMixin:
                 progress_callback(start + int(width * min(n, total) / max(total, 1)), 10000)
 
         try:
-            return run(self.ace_music_components, artifacts, audio, seed, self.device, cancelled, progress)
+            result = run(self.ace_music_components, artifacts, audio, seed, self.device, cancelled, progress)
         except ValueError as exc:
             raise ValidationError("ACE Music edit refused", detail=str(exc)) from exc
+        if result.effective_config["edit"].get("lm_reason") == "context":
+            self._ace_music_lora_warn("The music stage reached the 24576-token context limit",
+                                      "ace_music_language_model")
+        return result
 
     def _generate_aud2aud_ace_music(self, params, reference_audio, progress_callback=None):
         from api.error_handlers import ValidationError
@@ -230,7 +234,8 @@ class AceMusicMixin:
                 c, a, audio, start, end, seed, device, cancelled, progress)
         else:
             run = lambda c, a, audio, seed, device, cancelled, progress: edit.retake(
-                c, a, audio, start, seed, device, cancelled, progress)
+                c, a, audio, start, seed, device, cancelled, progress,
+                end_allowance=params["ace_music_end_allowance_sec"], end_fade=params["ace_music_end_fade_sec"])
         return self._ace_music_edit(params, reference_audio, progress_callback, run)
 
     def _generate_audoutpaint_ace_music(self, params, reference_audio, progress_callback=None):
@@ -246,4 +251,6 @@ class AceMusicMixin:
         return self._ace_music_edit(
             params, reference_audio, progress_callback,
             lambda c, a, audio, seed, device, cancelled, progress: edit.extend_forward(
-                c, a, audio, seconds, seed, device, cancelled, progress))
+                c, a, audio, seconds, seed, device, cancelled, progress,
+                extend_from=params["ace_music_extend_from_sec"], end_allowance=params["ace_music_end_allowance_sec"],
+                end_fade=params["ace_music_end_fade_sec"]))

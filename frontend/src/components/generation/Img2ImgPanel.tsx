@@ -23,6 +23,7 @@ import Card from "../common/Card";
 import TabbedOptions from "../common/TabbedOptions";
 import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
+import { AceMusicEndingControls } from "./AceMusicAudioControls";
 import AudioWaveformEditor, { type AudioWaveformEditorProps } from "../common/AudioWaveformEditor";
 import Textarea, {
   GENERATION_LYRICS_HEIGHT_KEY,
@@ -288,6 +289,8 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   flow_guidance_scale: 1.7,
   // Fallback mirroring AUD2AUD_GEN_ARCH_OVERLAYS["ace_music"].
   ace_music_repaint_mode: "rerender",
+  ace_music_end_allowance_sec: 10.0,
+  ace_music_end_fade_sec: 2.0,
 };
 
 // Img2Img's secondary options are grouped into a single-open tabbed accordion
@@ -1531,6 +1534,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       if ("ace_music_repaint_mode" in overlay) {
         next.ace_music_repaint_mode = overlay.ace_music_repaint_mode as "rerender" | "retake";
       }
+      for (const key of ["ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
+        if (key in overlay) next[key] = overlay[key] as number;
+      }
       return next;
     });
   }, [isAudio, loadedArch, generationDefaults, params.audio_defaults_arch]);
@@ -2693,10 +2699,15 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         // left untouched either way.
         mode: freshIsMusic3 || freshIsAceMusic ? "repaint" : params.mode,
         repaint_start: params.repaint_start,
-        // Retake ignores repaint_end, but the route requires end > start for every repaint.
+        // Retake ignores repaint_end; the server records the song length.
         repaint_end: freshIsAceMusic && aceMusicRepaintMode === "retake"
           ? (referenceAudioSeconds ?? params.repaint_end) : params.repaint_end,
         ...(freshIsAceMusic ? { ace_music_repaint_mode: aceMusicRepaintMode } : {}),
+        // Not yet resolved for this arch: omitted, so the server overlay applies.
+        ...(freshIsAceMusic && aceMusicRepaintMode === "retake" && params.audio_defaults_arch === "ace_music" ? {
+          ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
+          ace_music_end_fade_sec: params.ace_music_end_fade_sec,
+        } : {}),
         // MiniMax Music 3 repaint only. Omitted entirely, not sent as
         // undefined/null, when this architecture is not loaded, so ACE-Step's
         // request is byte-for-byte what it always was (CLAUDE.md: sending an
@@ -5709,7 +5720,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               <div className="mt-2">
                 <p className="text-xs text-gray-400 mb-2">
                   Keeps the audio before the start point (floored to an even 40 ms frame); the language model
-                  writes a new continuation from there, so the song may end at a different length.
+                  writes a new continuation from there, so the song may end at a different length. The old audio after
+                  the point crossfades into the new over up to 10.24 s; where that audio carries the song&apos;s recorded
+                  end fade, the unfaded audio is used.
                 </p>
                 <label className="block text-sm font-medium text-gray-300 mb-1">Retake from (s)</label>
                 <NumberInput
@@ -5721,6 +5734,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                   parse="float"
                   className="w-full"
                 />
+                <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
+                  allowanceLabel="End allowance (seconds past the planned duration, 0 = release budget)" />
               </div>
             ) : (
               <div className="mt-2">

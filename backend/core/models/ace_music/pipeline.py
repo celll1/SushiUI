@@ -5,6 +5,7 @@ import copy
 import time
 from typing import NamedTuple
 
+import numpy as np
 import torch
 
 from .vendor import protocol as p
@@ -42,6 +43,8 @@ def resolve_options(params: dict, seed: int) -> dict:
         "duration": None if params["ace_music_auto_duration"] else duration,
         "max_duration": duration if params["ace_music_auto_duration"] else None,
         "bpm": None, "keyscale": None, "timesignature": None,
+        # Auto duration keeps the release ceiling: max_duration is a maximum.
+        "end_allowance": 0.0 if params["ace_music_auto_duration"] else float(params["ace_music_end_allowance_sec"]),
     }
     bpm = params.get("ace_music_bpm")
     if bpm is not None:
@@ -69,6 +72,44 @@ def resolve_options(params: dict, seed: int) -> dict:
 
 def _move(module, device, dtype=None):
     module.to(device=device, **({} if dtype is None else {"dtype": dtype}))
+
+
+# Decoded songs start at sample 0 with |x| about 0.04, an audible click.
+FADE_IN_SECONDS = 0.005
+
+
+def fade_samples(seconds) -> int:
+    return max(0, round(float(seconds or 0) * p.SAMPLE_RATE))
+
+
+def _rising(length):
+    return (0.5 - 0.5 * np.cos(np.pi * np.arange(length) / length)).astype(np.float32)
+
+
+def edge_fades(segment, offset, total, fade_in, fade_out):
+    """Raised-cosine fades over song samples ``[0, fade_in)`` and ``[total - fade_out, total)``, in place.
+
+    ``segment`` holds song samples ``[offset, offset + len(segment))``; only its share of each fade is applied.
+    """
+    end = offset + len(segment)
+    if fade_in > 0 and offset < fade_in:
+        stop = min(fade_in, end)
+        segment[:stop - offset] *= _rising(fade_in)[offset:stop, None]
+    first = total - fade_out
+    if fade_out > 0 and end > first:
+        start = max(offset, first)
+        segment[start - offset:] *= _rising(fade_out)[::-1][start - first:end - first, None]
+    return segment
+
+
+def ending(reason, fade_seconds, room_samples) -> dict:
+    """How a song ends: the model's stop token, or the budget / context cap with an end fade of at most
+    ``room_samples``."""
+    cap = {"length": "budget", "context": "context"}.get(reason)
+    if cap is None:
+        return {"ending": "model", "end_fade_sec": 0.0}
+    applied = min(fade_samples(fade_seconds), max(0, room_samples))
+    return {"ending": f"faded_at_{cap}" if applied else f"cut_at_{cap}", "end_fade_sec": applied / p.SAMPLE_RATE}
 
 
 class Residency:
@@ -155,7 +196,8 @@ def _generate(components, params, device, seed, cancelled, progress, residency, 
         if cancelled():
             raise InterruptedError("ACE Music generation cancelled")
 
-    lm_budget = (options["duration"] or options["max_duration"]) * p.MUSIC_TOKEN_RATE_HZ
+    lm_budget = p.music_token_budget(options["duration"] or options["max_duration"], options["end_allowance"])
+    end_fade = float(params["ace_music_end_fade_sec"])
     counts = {}
 
     def on_token(stage, produced):
@@ -246,6 +288,9 @@ def _generate(components, params, device, seed, cancelled, progress, residency, 
     if params["ace_music_listening_master"]:
         from .vendor.audio_output import listening_master
         pcm, output_gain = listening_master(pcm)
+    end = ending(song.timings["music"]["reason"], end_fade, len(pcm))
+    fade_in = min(fade_samples(FADE_IN_SECONDS), len(pcm))
+    edge_fades(pcm, 0, len(pcm), fade_in, fade_samples(end["end_fade_sec"]))
     waveform = torch.from_numpy(pcm).T.clamp(-1, 1).contiguous()
     timings["decode"] = {"seconds": time.perf_counter() - started}
     effective = {
@@ -255,6 +300,8 @@ def _generate(components, params, device, seed, cancelled, progress, residency, 
         "listening_master": output_gain is not None, "output_gain": output_gain,
         "dit_language": lyric_text.split("\n", 2)[1], "guidance": "none",
         "decode": "single pass over the assembled latent", "keep_models_hot": residency.settle(),
+        "music_budget_tokens": lm_budget, "end_allowance_sec": options["end_allowance"],
+        "music_stop_reason": song.timings["music"]["reason"], **end, "fade_in_sec": fade_in / p.SAMPLE_RATE,
     }
     return AceMusicTxt2AudResult(waveform, p.SAMPLE_RATE, seed, song, latent,
                                  [(w.start, w.end, w.overlap, w.redo) for w in windows], effective, timings,

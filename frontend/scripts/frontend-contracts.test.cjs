@@ -2951,7 +2951,7 @@ test('audio send targets offer sidecar edits only for their own songs and name a
       'txt2img', 'studio_whole', 'studio_range']);
   assert.deepEqual(ids({ace_music_plan: 'p'}, 'ace_music'),
     ['aud2aud_cover', 'aud2aud_repaint', 'ace_music_rerender', 'ace_music_retake', 'outpaint_whole', 'outpaint_range', 'ace_music_extend',
-      'txt2img', 'studio_whole', 'studio_range']);
+      'ace_music_extend_point', 'txt2img', 'studio_whole', 'studio_range']);
 
   const targets = s.audioSendTargets({parameters: {music3_repaint_mode: 'regenerate'}}, {type: 'acestep'});
   const byId = Object.fromEntries(targets.map(t => [t.id, t]));
@@ -2982,7 +2982,8 @@ test('every audio send keeps the full gallery file and snaps to the receiving pa
   const onGrid = (v, step) => Math.abs(v / step - Math.round(v / step)) < 1e-6;
 
   const ids = ['aud2aud_cover', 'aud2aud_repaint', 'music3_rerender', 'music3_regenerate', 'ace_music_rerender', 'ace_music_retake',
-    'outpaint_whole', 'outpaint_range', 'music3_extend', 'ace_music_extend', 'txt2img', 'studio_whole', 'studio_range'];
+    'outpaint_whole', 'outpaint_range', 'music3_extend', 'ace_music_extend', 'ace_music_extend_point', 'txt2img', 'studio_whole',
+    'studio_range'];
   for (const id of ids) {
     const selection = {range: {start: 4.013, end: 9.987}, point: 12.345};
     const p = plan(id, selection);
@@ -3017,9 +3018,19 @@ test('every audio send keeps the full gallery file and snaps to the receiving pa
   assert.deepEqual(p.params, {prompt: 'city pop', input_offset_sec: 0, input_trim_start_sec: 1, input_trim_end_sec: 1});
   assert.deepEqual(p.range, {start: 1, end: 9});
   for (const id of ['outpaint_whole', 'music3_extend', 'ace_music_extend']) {
-    assert.deepEqual(plan(id, range(2, 3)).params, {prompt: 'city pop', input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0}, id);
+    const extra = id === 'ace_music_extend' ? {ace_music_extend_from: 'auto'} : {};
+    assert.deepEqual(plan(id, range(2, 3)).params,
+      {prompt: 'city pop', input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0, ...extra}, id);
     assert.equal(plan(id, range(2, 3)).range, null, `${id} sends the whole song`);
   }
+  assert.deepEqual(plan('ace_music_extend_point', point(29.99)).params, {prompt: 'city pop', ace_music_extend_from: 'end'});
+  for (const [raw, snapped] of [[0.01, 0.08], [12.345, 12.32], [29.9, 29.92]]) {
+    assert.deepEqual(plan('ace_music_extend_point', point(raw)).params,
+      {prompt: 'city pop', ace_music_extend_from: 'point', ace_music_extend_point_sec: snapped});
+  }
+  p = plan('ace_music_extend_point', point(30.2), {duration: 30.03});
+  assert.deepEqual([p.point, p.params], [30.03, {prompt: 'city pop', ace_music_extend_from: 'end'}], 'past the grid = song end');
+  assert.equal(send('ace_music_extend_point', point(0.05), {duration: 0.05}).ok, false);
   assert.deepEqual(plan('txt2img', null).params, {prompt: 'city pop'});
   assert.deepEqual(plan('studio_range', range(-1, 4.5)).range, {start: 0, end: 4.5});
   assert.equal(plan('studio_whole', range(1, 2)).range, null);

@@ -14,6 +14,19 @@ from typing import Callable, Optional, Sequence
 import torch
 
 
+def reload_datasets(trainer, datasets, epoch: int) -> bool:
+    """Reprocess captions for ``epoch`` through each dataset's ``reload_for_epoch``; whether any reloaded."""
+    reloaded = False
+    for dataset in datasets:
+        if not hasattr(dataset, "reload_for_epoch"):
+            continue
+        items = dataset.reload_for_epoch(epoch_num=epoch, run_id=trainer.run_id)
+        if items is not None:
+            dataset.items = items
+            reloaded = True
+    return reloaded
+
+
 def resume_adapter_weights(trainer, resume_from_checkpoint, *, label: str) -> Optional[int]:
     """Load a LoRA checkpoint named by ``resume_from_checkpoint``; ``None`` when ``latest`` finds none."""
     if str(resume_from_checkpoint).lower() == "latest":

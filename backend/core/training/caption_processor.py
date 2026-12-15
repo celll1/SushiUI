@@ -485,3 +485,26 @@ def process_caption_with_tag_data(
 
     caption_dropout_rate = caption_config.get("caption_dropout_rate", 0.0)
     return apply_caption_dropout(", ".join(tags), caption_dropout_rate, rng=caption_dropout_rng)
+
+
+def unaugmented_item_caption(item: Dict) -> str:
+    """A processed training item's caption with only the deterministic steps: tag normalization and
+    category order. Equals ``item["caption"]`` when the dataset configures no shuffle or dropout."""
+    if "raw_caption" not in item:
+        return str(item.get("caption") or "")
+    raw = str(item.get("raw_caption") or "")
+    if not item.get("is_tags_format", True):
+        return raw
+    import json
+    config = item.get("_caption_processing_config") or {}
+    deterministic = {"normalize_tags": config.get("normalize_tags", True),
+                     "category_order": config.get("category_order")}
+    try:
+        tag_data = json.loads(item["tag_data"]) if item.get("tag_data") else None
+    except ValueError:
+        tag_data = None
+    path = str(item.get("image_path") or "")
+    if tag_data:
+        return process_caption_with_tag_data(tag_data, 0, path, deterministic)
+    return process_caption(raw, 0, path, tag_group_dir=config.get("tag_group_dir", "taglist"),
+                           **deterministic)

@@ -172,12 +172,13 @@ def prepare_abc_items(trainer, datasets) -> list[YuE2ARExample]:
 
 
 def _dataset_fingerprint(datasets) -> dict:
+    from core.training.caption_processor import unaugmented_item_caption
     rows = []
     for dataset in datasets:
         for item in dataset.items:
             score = _abc_path(item).resolve()
             content = hashlib.sha256(score.read_bytes()).hexdigest()
-            rows.append("\0".join((str(score), content, str(item.get("caption") or ""),
+            rows.append("\0".join((str(score), content, unaugmented_item_caption(item),
                                      str(item.get("lyrics") or ""))))
     rows.sort()
     digest = hashlib.sha256("\0".join(rows).encode()).hexdigest()
@@ -208,7 +209,7 @@ def train_abc_ar_loop(trainer, *, datasets, batch_size=1, gradient_accumulation_
     """Token-native ABC planner loop; it never enters image/latent cache code."""
     from core.training.concept_batch_order import ConceptOrderConfig
     from core.training.concept_support import validate_concept_order
-    from core.training.ops.token_lm_loop import run_token_lm_loop
+    from core.training.ops.token_lm_loop import reload_datasets, run_token_lm_loop
     from api.param_defaults import TRAINING_DEFAULTS
     concept = ConceptOrderConfig.parse(kwargs.pop("concept_batch_order", (trainer.config or {}).get("concept_batch_order")))
     validate_concept_order("yue2", concept,
@@ -228,6 +229,8 @@ def train_abc_ar_loop(trainer, *, datasets, batch_size=1, gradient_accumulation_
     return run_token_lm_loop(
         trainer, label="YuE2", examples=examples, collate=collate_abc_ar, compute_loss=train_abc_ar_step,
         datasets=datasets, dataset_fingerprint=_dataset_fingerprint(datasets),
+        refresh_examples=lambda epoch: (prepare_abc_items(trainer, datasets)
+                                        if reload_datasets(trainer, datasets, epoch) else None),
         resume_weights=lambda request: _resume_weights(trainer, request),
         batch_size=batch_size, gradient_accumulation_steps=gradient_accumulation_steps,
         optimizer_type=optimizer_type, **loop_args)

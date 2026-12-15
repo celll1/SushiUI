@@ -59,33 +59,12 @@ def _caption(item: dict, caption_type: str) -> str:
     return str(entry.get("content") or "").strip()
 
 
-def _unaugmented_caption(item: dict) -> str:
-    """The training caption with only its deterministic processing: tag normalization and category order."""
-    if "raw_caption" not in item:
-        return str(item.get("caption") or "").strip()
-    raw = str(item.get("raw_caption") or "")
-    if not item.get("is_tags_format", True):
-        return raw.strip()
-    from core.training.caption_processor import process_caption, process_caption_with_tag_data
-    config = item.get("_caption_processing_config") or {}
-    deterministic = {"normalize_tags": config.get("normalize_tags", True),
-                     "category_order": config.get("category_order")}
-    try:
-        tag_data = json.loads(item["tag_data"]) if item.get("tag_data") else None
-    except ValueError:
-        tag_data = None
-    path = str(item.get("image_path") or "")
-    if tag_data:
-        return process_caption_with_tag_data(tag_data, 0, path, deterministic).strip()
-    return process_caption(raw, 0, path, tag_group_dir=config.get("tag_group_dir", "taglist"),
-                           **deterministic).strip()
-
-
 def _item_fields(item: dict, plan_caption_type: str) -> dict:
     """Everything a plan example reads except the request caption, which caption augmentation varies."""
     from core.models.ace_music.plan_training import META_CAPTION_TYPES
+    from core.training.caption_processor import unaugmented_item_caption
     return {
-        "caption": _unaugmented_caption(item),
+        "caption": unaugmented_item_caption(item).strip(),
         "lyrics": str(item.get(LYRICS_CAPTION_TYPE) or "").strip(),
         "plan_caption": _caption(item, plan_caption_type) if plan_caption_type else "",
         "duration": item.get("duration"),
@@ -155,18 +134,11 @@ def prepare_plan_items(trainer, datasets, epoch: int = 0) -> list[dict]:
 
 def _refresh_examples(trainer, datasets, built_for: int):
     """Per-epoch caption reprocessing through the datasets' ``reload_for_epoch``; ``None`` keeps the examples."""
+    from core.training.ops.token_lm_loop import reload_datasets
     state = {"epoch": built_for}
 
     def refresh(epoch):
-        reloaded = False
-        for dataset in datasets:
-            if not hasattr(dataset, "reload_for_epoch"):
-                continue
-            items = dataset.reload_for_epoch(epoch_num=epoch, run_id=trainer.run_id)
-            if items is not None:
-                dataset.items = items
-                reloaded = True
-        if not reloaded and epoch == state["epoch"]:
+        if not reload_datasets(trainer, datasets, epoch) and epoch == state["epoch"]:
             return None
         state["epoch"] = epoch
         return prepare_plan_items(trainer, datasets, epoch)

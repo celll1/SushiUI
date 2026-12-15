@@ -38,6 +38,13 @@ export interface MediaSendMenuProps<T extends MediaSendMenuTarget> {
   className?: string;
 }
 
+/** Targets for the loaded model first; the others only behind a disclosure when the loaded model has targets. */
+export function partitionSendTargets<T extends MediaSendMenuTarget>(targets: T[]): { primary: T[]; others: T[] } {
+  const loadedHasTargets = targets.some((t) => t.sublabel && !t.sublabelMismatch);
+  if (!loadedHasTargets) return { primary: targets, others: [] };
+  return { primary: targets.filter((t) => !t.sublabelMismatch), others: targets.filter((t) => t.sublabelMismatch) };
+}
+
 function TargetList<T extends MediaSendMenuTarget>({ targets, groups, describe, onSend, disabled, downloadHref, downloadName, footer, note, busy, setBusy }:
   MediaSendMenuProps<T> & { busy: boolean; setBusy: (busy: boolean) => void }) {
   const send = async (target: T) => {
@@ -48,43 +55,54 @@ function TargetList<T extends MediaSendMenuTarget>({ targets, groups, describe, 
       setBusy(false);
     }
   };
+  const { primary, others } = partitionSendTargets(targets);
+  const renderGroups = (list: T[], showNotes: boolean) => groups.map(({ panel, title }) => {
+    const group = list.filter((t) => t.panel === panel);
+    if (!group.length) return null;
+    return (
+      <div key={panel} className="space-y-1">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">{title}</div>
+        {group.map((target) => {
+          const scope = describe(target);
+          const missing = target.disabledReason ?? scope.missing;
+          return (
+            <div key={target.id}>
+              <button
+                type="button"
+                onClick={() => void send(target)}
+                disabled={disabled || busy || missing != null}
+                title={missing ?? target.note ?? undefined}
+                className="flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-gray-700 bg-gray-800 px-2 py-1.5 text-left text-xs text-gray-200 transition-colors hover:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate">{target.label}</span>
+                  {target.sublabel && (
+                    <span className={cn("block truncate text-[11px]", target.sublabelMismatch ? "text-amber-300/90" : "text-gray-500")}>
+                      {target.sublabel}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0 font-mono text-[11px] tabular-nums text-gray-400">{scope.text}</span>
+              </button>
+              {showNotes && target.note && <p className="mt-0.5 text-[11px] text-amber-300/90">{target.note}</p>}
+            </div>
+          );
+        })}
+      </div>
+    );
+  });
   return (
     <div className="space-y-2">
-      {groups.map(({ panel, title }) => {
-        const group = targets.filter((t) => t.panel === panel);
-        if (!group.length) return null;
-        return (
-          <div key={panel} className="space-y-1">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">{title}</div>
-            {group.map((target) => {
-              const scope = describe(target);
-              const missing = target.disabledReason ?? scope.missing;
-              return (
-                <div key={target.id}>
-                  <button
-                    type="button"
-                    onClick={() => void send(target)}
-                    disabled={disabled || busy || missing != null}
-                    title={missing ?? target.note ?? undefined}
-                    className="flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-gray-700 bg-gray-800 px-2 py-1.5 text-left text-xs text-gray-200 transition-colors hover:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-violet-400 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate">{target.label}</span>
-                      {target.sublabel && (
-                        <span className={cn("block truncate text-[11px]", target.sublabelMismatch ? "text-amber-300/90" : "text-gray-500")}>
-                          {target.sublabel}
-                        </span>
-                      )}
-                    </span>
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-gray-400">{scope.text}</span>
-                  </button>
-                  {target.note && <p className="mt-0.5 text-[11px] text-amber-300/90">{target.note}</p>}
-                </div>
-              );
-            })}
+      {renderGroups(primary, true)}
+      {others.length > 0 && (
+        <details className="rounded-md border border-gray-800 px-2 py-1.5">
+          <summary className="cursor-pointer text-[11px] text-gray-400">Other models ({others.length})</summary>
+          <div className="mt-2 space-y-2">
+            <p className="text-[11px] text-gray-500">These run on the model named under each entry; load it before generating.</p>
+            {renderGroups(others, false)}
           </div>
-        );
-      })}
+        </details>
+      )}
       {downloadHref && (
         <a
           href={downloadHref}

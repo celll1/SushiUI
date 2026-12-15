@@ -46,14 +46,14 @@ function formatMetaNumber(image: GeneratedImage, key: string, maxDigits: number,
   return value == null ? "—" : `${Number(value.toFixed(maxDigits))}${unit}`;
 }
 
-const GALLERY_AUDIO_SEND_NOTE = "Every target sends the song; the Image box does not apply. Prompt and Params follow the boxes, Studio included.";
+const GALLERY_AUDIO_SEND_NOTE = "Every target sends the song. Prompt and Params follow the boxes, Studio included.";
 
 const sendSelectionOf = (context: AudioPlayerSendContext | null) => ({
   range: context?.selection.mode === "range" ? context.selection.range : null,
   point: context?.selection.mode === "point" ? context.selection.point : null,
 });
 
-const GALLERY_VIDEO_SEND_NOTE = "Inpaint, outpaint, reference and Studio receive the video and Current frame a captured PNG, whatever the Image box says; Txt2Img receives no media. Prompt and Params follow the boxes.";
+const GALLERY_VIDEO_SEND_NOTE = "Inpaint, outpaint, reference and Studio receive the video and Current frame a captured PNG; Txt2Img receives no media. Prompt and Params follow the boxes.";
 const GALLERY_VIDEO_PROXY_NOTE = "The original is a lossless FFV1 file the browser cannot decode: inpaint and outpaint play its H.264 proxy (same frames, lossy encode) and upload the original when generating; Studio playback and frame capture use the proxy; reference video receives the original.";
 
 /** The range the loaded model's Inpaint would regenerate for sent frames; null when it has no temporal inpaint. */
@@ -698,8 +698,8 @@ export default function ImageGrid() {
     }
   };
 
-  // Audio "Send to": routed by utils/mediaSendTargets. Every target sends the song
-  // (the Image box does not apply); Prompt and Params follow the boxes as for images.
+  // Audio "Send to": routed by utils/mediaSendTargets. Every target sends the song (no Image box
+  // is shown for media); Prompt and Params follow the boxes as for images.
   const sendAudioTarget = async (image: GeneratedImage, target: AudioSendTarget, context: AudioPlayerSendContext | null) => {
     if (target.disabledReason) return;
     const selection = context?.selection;
@@ -1313,7 +1313,7 @@ export default function ImageGrid() {
     router.push("/generate?tab=img2img");
   };
 
-  // Video "Send to": routed by utils/mediaSendTargets. The Image box does not apply; Prompt and
+  // Video "Send to": routed by utils/mediaSendTargets. No Image box is shown for media; Prompt and
   // Params follow the boxes as for images.
   const sendVideoTarget = async (image: GeneratedImage, target: VideoSendTarget, context: VideoPlayerSendContext | null) => {
     if (target.disabledReason) return;
@@ -2553,15 +2553,17 @@ export default function ImageGrid() {
                     <div className="space-y-1.5">
                       <span className="text-xs font-medium text-gray-300">Send to</span>
                       <div className="flex items-center gap-2 text-xs">
-                        <label className="flex items-center gap-1 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={sendImage}
-                            onChange={(e) => setSendImage(e.target.checked)}
-                            className="rounded"
-                          />
-                          <span className="text-gray-300">Image</span>
-                        </label>
+                        {!isSelectedAudio && !isSelectedVideo && (
+                          <label className="flex items-center gap-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={sendImage}
+                              onChange={(e) => setSendImage(e.target.checked)}
+                              className="rounded"
+                            />
+                            <span className="text-gray-300">Image</span>
+                          </label>
+                        )}
                         <label className="flex items-center gap-1 cursor-pointer">
                           <input
                             type="checkbox"
@@ -2874,15 +2876,17 @@ export default function ImageGrid() {
           <div className="fixed bottom-4 portrait:left-1/2 portrait:-translate-x-1/2 landscape:right-4 landscape:translate-x-0 z-30 lg:hidden flex flex-col gap-2 bg-gray-900 bg-opacity-95 p-3 rounded-lg shadow-lg">
             {/* Send options checkboxes */}
             <div className="flex items-center gap-3 text-xs text-white">
-              <label className="flex items-center gap-1 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={sendImage}
-                  onChange={(e) => setSendImage(e.target.checked)}
-                  className="rounded"
-                />
-                <span>Image</span>
-              </label>
+              {!isSelectedAudio && !isSelectedVideo && (
+                <label className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sendImage}
+                    onChange={(e) => setSendImage(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span>Image</span>
+                </label>
+              )}
               <label className="flex items-center gap-1 cursor-pointer">
                 <input
                   type="checkbox"

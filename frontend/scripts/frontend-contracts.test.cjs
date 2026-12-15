@@ -4004,3 +4004,19 @@ test('studio clip peaks: power-of-two buckets, a shared bounded fetcher, pooled 
   assert.equal(count('currentIndex < filteredImages.length - 1'), 3);
   assert(grid.includes('if (linkedImageId != null) router.replace("/gallery", { scroll: false });'));
 });
+
+test('send menu shows the loaded model\'s targets first and other models behind a disclosure', () => {
+  const stub = {'@/lib/utils': {cn: (...a) => a.filter(Boolean).join(' ')}, '@/components/common/Button': () => null,
+    'lucide-react': {ChevronDown: () => null, Download: () => null, Send: () => null}};
+  const {partitionSendTargets} = load('components/media/MediaSendMenu.tsx', stub);
+  const t = (id, sublabel, sublabelMismatch) => ({id, panel: 'img2img', label: id, sublabel, sublabelMismatch, note: null});
+  const loaded = [t('ace_rerender', 'ACE Music V1 Flash', false), t('acestep_cover', 'ACE-Step 1.5', true), t('studio', null, false)];
+  const split = partitionSendTargets(loaded);
+  assert.deepEqual(split.primary.map((x) => x.id), ['ace_rerender', 'studio']);
+  assert.deepEqual(split.others.map((x) => x.id), ['acestep_cover']);
+  const noAudioModel = [t('acestep_cover', 'ACE-Step 1.5', true), t('ace_rerender', 'ACE Music V1 Flash', true), t('studio', null, false)];
+  assert.deepEqual(partitionSendTargets(noAudioModel).others, [], 'nothing is hidden when no listed model is loaded');
+  const grid = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert.equal(grid.split('{!isSelectedAudio && !isSelectedVideo && (').length - 1, 2, 'the Image box is for images only (desktop and mobile)');
+  assert(!grid.includes('the Image box does not apply') && !grid.includes('whatever the Image box says'));
+});

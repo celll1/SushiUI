@@ -191,7 +191,12 @@ def test_plan_loop_trains_and_saves_through_the_shared_token_loop(tmp_path):
     trainer.save_optimizer_state = lambda step: saved.append(("optimizer", step))
     trainer.save_training_state = lambda step, epoch, batch: saved.append(("state", step))
     datasets = [SimpleNamespace(items=[_item("a.flac"), _item("b.flac", caption="slow piano ballad")])]
-    assert train_plan_loop(trainer, datasets=datasets, total_steps=2, batch_size=2, save_every_n_steps=0) is False
+    from core.training.train_runner import make_training_progress_callback
+    published = []
+    progress = make_training_progress_callback(SimpleNamespace(publish=lambda *args: published.append(args)), trainer)
+    assert train_plan_loop(trainer, datasets=datasets, total_steps=2, batch_size=2, save_every_n_steps=0,
+                           progress_callback=progress) is False
+    assert [row[:3] for row in published] == [("training", 1, 2), ("training", 2, 2)]
     assert saved == [("weights", 2), ("optimizer", 2), ("state", 2)]
     assert any(not torch.equal(a, b) for a, b in zip(params, before))
 

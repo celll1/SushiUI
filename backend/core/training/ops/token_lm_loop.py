@@ -206,7 +206,7 @@ def run_token_lm_loop(trainer, *, label: str, examples: Sequence, collate: Calla
                                                grad_norm=float(grad_norm))
                 if progress_callback:
                     progress_callback(phase="training", step=global_step, total=planned_steps, epoch=epoch,
-                                      loss=loss_value, lr=learning_rate)
+                                      loss=loss_value)
                 if save_interval and global_step % save_interval == 0:
                     _save(trainer, global_step, epoch, completed_batch,
                           max_step_saves_to_keep, max_optimizer_saves_to_keep)

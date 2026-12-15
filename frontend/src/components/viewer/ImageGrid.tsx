@@ -1518,6 +1518,14 @@ export default function ImageGrid() {
                       詳細の取得に失敗しました（Send toは無効化されています）。
                     </div>
                   )}
+                  <div className="space-y-1">
+                    <div>
+                      <span className="text-gray-400">ID:</span> <span className="font-mono">{selectedImage.id}</span>
+                    </div>
+                    <div className="break-all">
+                      <span className="text-gray-400">File:</span> <span className="font-mono">{selectedImage.filename}</span>
+                    </div>
+                  </div>
                   <div>
                     <span className="text-gray-400">Prompt:</span>
                     <p className="text-gray-100 break-words">{selectedImage.prompt}</p>
@@ -1529,12 +1537,6 @@ export default function ImageGrid() {
                   </div>
                 )}
                 <div className="space-y-2">
-                  <div>
-                    <span className="text-gray-400">ID:</span> <span className="font-mono">{selectedImage.id}</span>
-                  </div>
-                  <div className="break-all">
-                    <span className="text-gray-400">File:</span> <span className="font-mono">{selectedImage.filename}</span>
-                  </div>
                   <div>
                     <span className="text-gray-400">Type:</span> {selectedImage.generation_type}
                   </div>
@@ -2544,7 +2546,7 @@ export default function ImageGrid() {
                   buttons) and "Post-edit" (brightness/saturation/color-flatten
                   sliders + Download, which bakes the active edits into the
                   saved file). */}
-              <div className="hidden lg:block lg:flex-shrink-0">
+              <div className="hidden lg:block lg:flex-shrink-0 lg:max-h-[50%] lg:overflow-y-auto">
                 <Card>
                   <div className="space-y-2">
                     {/* Send to section */}

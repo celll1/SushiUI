@@ -1,4 +1,4 @@
-// Pure time/peak arithmetic for components/common/AudioWaveformEditor.tsx.
+// Pure time/peak arithmetic for components/media/WaveformTimeline.tsx and its sources.
 
 export interface AudioTimeRange {
   start: number;
@@ -159,4 +159,153 @@ export function reducePeaks(min: Float32Array, max: Float32Array, factor: number
     outMax[b] = hi;
   }
   return { min: outMin, max: outMax };
+}
+
+export function timeToX(seconds: number, view: AudioTimeView, width: number): number {
+  return view.span > 0 ? ((seconds - view.start) / view.span) * width : -1;
+}
+
+export function xToTime(x: number, view: AudioTimeView, width: number, duration: number): number {
+  if (!(width > 0) || !(view.span > 0)) return 0;
+  return clamp(view.start + clamp(x / width, 0, 1) * view.span, 0, Math.max(0, duration));
+}
+
+/** The view to show when the playhead leaves it: same span, playhead 5% from the left edge. */
+export function followView(view: AudioTimeView, seconds: number, duration: number): AudioTimeView | null {
+  if (!(view.span > 0) || (seconds >= view.start && seconds <= view.start + view.span)) return null;
+  return clampView({ start: seconds - view.span * 0.05, span: view.span }, duration);
+}
+
+export function zoomToRange(range: AudioTimeRange, duration: number): AudioTimeView {
+  const pad = Math.max((range.end - range.start) * 0.05, 0.005);
+  return clampView({ start: range.start - pad, span: range.end - range.start + pad * 2 }, duration);
+}
+
+export interface PeakRequest {
+  start: number;
+  end: number;
+  buckets: number;
+  channels: "split" | "merged";
+}
+
+/** One bucket per device pixel of the view, capped at `maxBuckets`. */
+export function peakRequestForView(view: AudioTimeView, deviceWidth: number, channels: "split" | "merged", maxBuckets = Infinity): PeakRequest | null {
+  const buckets = Math.min(Math.round(deviceWidth), maxBuckets);
+  if (!(view.span > 0) || !(buckets >= 1)) return null;
+  return { start: roundTime(view.start), end: roundTime(view.start + view.span), buckets, channels };
+}
+
+export interface PeakLevel {
+  bucket: number;
+  min: Float32Array[];
+  max: Float32Array[];
+}
+
+/** The pyramid above `base`: each level groups `factor` buckets, stopping near 4·factor buckets. */
+export function reducePeakLevels(base: PeakLevel, factor: number): PeakLevel[] {
+  const levels = [base];
+  for (let top = base; top.min[0] && top.min[0].length > factor * 4; top = levels[levels.length - 1]) {
+    const reduced = top.min.map((mins, c) => reducePeaks(mins, top.max[c], factor));
+    levels.push({ bucket: top.bucket * factor, min: reduced.map((r) => r.min), max: reduced.map((r) => r.max) });
+  }
+  return levels;
+}
+
+/** Min/max over samples [s0, s1) of `channelIdx`, from the coarsest level not wider than the span. */
+export function peakForSamples(
+  channels: Float32Array[],
+  levels: PeakLevel[],
+  channelIdx: number[],
+  s0: number,
+  s1: number,
+): [number, number] | null {
+  const span = s1 - s0;
+  let lo = Infinity;
+  let hi = -Infinity;
+  if (!levels.length || span < levels[0].bucket) {
+    const length = channels[0]?.length ?? 0;
+    const a = clamp(Math.floor(s0), 0, length);
+    const b = clamp(Math.max(a + 1, Math.ceil(s1)), 0, length);
+    for (const c of channelIdx) {
+      const data = channels[c];
+      for (let i = a; i < b; i++) {
+        const v = data[i];
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    }
+  } else {
+    let level = levels[0];
+    for (const candidate of levels) if (candidate.bucket <= span) level = candidate;
+    const n = level.min[0].length;
+    const b0 = clamp(Math.floor(s0 / level.bucket), 0, n);
+    const b1 = clamp(Math.max(b0 + 1, Math.ceil(s1 / level.bucket)), 0, n);
+    for (const c of channelIdx) {
+      const mins = level.min[c];
+      const maxs = level.max[c];
+      for (let b = b0; b < b1; b++) {
+        if (mins[b] < lo) lo = mins[b];
+        if (maxs[b] > hi) hi = maxs[b];
+      }
+    }
+  }
+  return lo === Infinity ? null : [lo, hi];
+}
+
+export type WaveformDragKind = "create" | "move" | "start" | "end" | "point" | "cursor";
+
+export interface WaveformDrag {
+  kind: WaveformDragKind;
+  originX: number;
+  originTime: number;
+  moved: boolean;
+  fromHandle: boolean;
+  base: AudioTimeRange | null;
+}
+
+export function rangeForDrag(drag: WaveformDrag, t: number, duration: number, step: number, minLength: number, final: boolean): AudioTimeRange | null {
+  const snapped = clamp(snapTime(t, step), 0, duration);
+  switch (drag.kind) {
+    case "create":
+      return final
+        ? normalizeNewRange(drag.originTime, snapped, duration, minLength)
+        : { start: Math.min(drag.originTime, snapped), end: Math.max(drag.originTime, snapped) };
+    case "move":
+      return drag.base ? moveRange(drag.base, snapTime(drag.base.start + (t - drag.originTime), step), duration) : null;
+    case "start":
+    case "end":
+      return drag.base ? resizeRangeEdge(drag.base, drag.kind, snapped, duration, minLength) : null;
+    default:
+      return null;
+  }
+}
+
+export type WaveformCommit =
+  | { kind: "none" }
+  | { kind: "seek"; time: number }
+  | { kind: "point"; time: number }
+  | { kind: "range"; range: AudioTimeRange; focus: "end" | null };
+
+/** What a released pointer commits: a click seeks (unsnapped); a drag commits one range or point. */
+export function resolveDragEnd(drag: WaveformDrag, t: number, duration: number, step: number, minLength: number): WaveformCommit {
+  if (drag.kind === "cursor" || (!drag.moved && (drag.kind === "create" || drag.kind === "move"))) {
+    return { kind: "seek", time: t };
+  }
+  if (!drag.moved && (drag.fromHandle || drag.kind !== "point")) return { kind: "none" };
+  if (drag.kind === "point") return { kind: "point", time: clamp(snapTime(t, step), 0, duration) };
+  const range = rangeForDrag(drag, t, duration, step, minLength, true);
+  return range ? { kind: "range", range, focus: drag.kind === "create" ? "end" : null } : { kind: "none" };
+}
+
+/** One keyboard nudge: a snap step (10 with `coarse`), or `fallbackStep` when snap is off. */
+export function nudgeTime(current: number, direction: number, coarse: boolean, snap: number, fallbackStep: number): number {
+  const step = (snap > 0 ? snap : fallbackStep) * (coarse ? 10 : 1);
+  return snap > 0 ? snapTime(current + direction * step, snap) : current + direction * step;
+}
+
+/** I/O marks: sets one edge at `t`, keeping the other edge if it stays on its side, else using the clip edge. */
+export function markRangeEdge(range: AudioTimeRange | null, edge: "start" | "end", t: number, duration: number, minLength: number): AudioTimeRange {
+  const at = clamp(t, 0, duration);
+  if (edge === "start") return normalizeNewRange(at, isValidRange(range) && range.end > at ? range.end : duration, duration, minLength);
+  return normalizeNewRange(isValidRange(range) && range.start < at ? range.start : 0, at, duration, minLength);
 }

@@ -5200,6 +5200,129 @@ export const getImage = async (id: number) => {
   return response.data;
 };
 
+export type AudioPeaksChannelMode = "split" | "merged";
+
+export interface AudioPeaksQuery {
+  start?: number;
+  end?: number;
+  /** At most `limits.max_buckets` from GET /schema/media-analysis-defaults. */
+  buckets?: number;
+  channels?: AudioPeaksChannelMode;
+}
+
+export interface AudioPeaksResponse {
+  sample_rate: number;
+  channels: number;
+  duration: number;
+  start: number;
+  end: number;
+  buckets: number;
+  /** [lane][bucket] = [min, max]; one lane per channel ("split") or one lane ("merged"). */
+  peaks: Array<Array<[number, number]>>;
+}
+
+export interface AudioShortTermLoudness {
+  hop_seconds: number;
+  window_seconds: number;
+  values: Array<number | null>;
+}
+
+export interface AudioTempoEstimate {
+  bpm: number;
+  confidence: number;
+  method: string;
+}
+
+export interface AudioAnalysisResponse {
+  duration: number;
+  sample_rate: number;
+  channels: number;
+  standard: string;
+  integrated_lufs: number | null;
+  loudness_range_lu: number | null;
+  momentary_max_lufs: number | null;
+  short_term_max_lufs: number | null;
+  sample_peak_dbfs: Array<number | null>;
+  true_peak_dbtp: number | null;
+  rms_dbfs: number | null;
+  clipped_samples: number;
+  dc_offset: number[];
+  stereo_correlation: number | null;
+  short_term_loudness: AudioShortTermLoudness;
+  tempo_estimate: AudioTempoEstimate | null;
+}
+
+export type AudioSpectrogramScale = "log" | "linear";
+
+export interface AudioSpectrogramQuery {
+  start?: number;
+  end?: number;
+  width?: number;
+  height?: number;
+  scale?: AudioSpectrogramScale;
+  min_freq?: number;
+  max_freq?: number;
+}
+
+export interface MediaAnalysisRequestDefaults {
+  start: number;
+  /** null = the item's duration. */
+  end: number | null;
+  buckets: number;
+  channels: AudioPeaksChannelMode;
+  spectrogram_width: number;
+  spectrogram_height: number;
+  spectrogram_scale: AudioSpectrogramScale;
+  spectrogram_min_freq: number;
+  /** null = the item's Nyquist frequency. */
+  spectrogram_max_freq: number | null;
+}
+
+export interface MediaAnalysisLimits {
+  max_buckets: number;
+  max_spectrogram_width: number;
+  max_spectrogram_height: number;
+}
+
+export interface MediaAnalysisDefaults {
+  defaults: MediaAnalysisRequestDefaults;
+  limits: MediaAnalysisLimits;
+}
+
+export const getMediaAnalysisDefaults = async (): Promise<MediaAnalysisDefaults> =>
+  (await api.get("/schema/media-analysis-defaults")).data;
+
+/** "error: detail" from an ErrorResponse body (JSON or, for blob requests, Blob); falls back to the transport message. */
+export const mediaRequestErrorMessage = async (error: unknown): Promise<string> => {
+  let body: unknown = (error as { response?: { data?: unknown } })?.response?.data;
+  if (typeof Blob !== "undefined" && body instanceof Blob) {
+    try {
+      body = JSON.parse(await body.text());
+    } catch {
+      body = null;
+    }
+  }
+  if (body && typeof body === "object") {
+    const { error: summary, detail } = body as { error?: unknown; detail?: unknown };
+    const parts = [summary, detail].filter((part): part is string => typeof part === "string" && part.length > 0);
+    if (parts.length) return parts.join(": ");
+  }
+  return error instanceof Error ? error.message : String(error);
+};
+
+const definedParams = <T extends object>(query: T): Partial<T> =>
+  Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined && value !== null)) as Partial<T>;
+
+export const getAudioPeaks = async (imageId: number, query: AudioPeaksQuery = {}, signal?: AbortSignal): Promise<AudioPeaksResponse> =>
+  (await api.get(`/images/${imageId}/audio/peaks`, { params: definedParams(query), signal })).data;
+
+export const getAudioAnalysis = async (imageId: number, signal?: AbortSignal): Promise<AudioAnalysisResponse> =>
+  (await api.get(`/images/${imageId}/audio/analysis`, { signal })).data;
+
+/** PNG of the STFT magnitude; the frequency axis is the caller's `min_freq`..`max_freq` on `scale`. */
+export const getAudioSpectrogram = async (imageId: number, query: AudioSpectrogramQuery, signal?: AbortSignal): Promise<Blob> =>
+  (await api.get(`/images/${imageId}/audio/spectrogram.png`, { params: definedParams(query), signal, responseType: "blob" })).data;
+
 /** One running generation in `GET /generation/status` (`active_generations`). */
 export interface ActiveGeneration {
   server_id: string;

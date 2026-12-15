@@ -2384,6 +2384,355 @@ test('audio waveform helpers snap, clamp and map outpaint trims to the kept span
   assert.deepEqual([...reduced.max], [1, 0.2].map(Math.fround));
 });
 
+test('media transport wraps loops, stops one-shot ranges, steps frames at fractional fps and clamps seeks', () => {
+  const m = load('utils/mediaTransport.ts');
+  assert.deepEqual([m.clampSeek(-1, 10), m.clampSeek(12, 10), m.clampSeek(5, NaN), m.clampSeek(NaN, 10), m.clampSeek(7, Infinity)], [0, 10, 5, 0, 7]);
+  assert.deepEqual([m.clampRate(0.1), m.clampRate(3), m.clampRate(NaN), m.clampRate(1.5)], [0.25, 2, 1, 1.5]);
+  assert.deepEqual([m.clampVolume(1.5), m.clampVolume(-1)], [1, 0]);
+  assert.equal(m.stepSecondsTime(9.5, 1, 10), 10);
+  assert.equal(m.stepSecondsTime(0.4, -1, 10), 0);
+
+  const state = (over) => ({loop: true, loopRange: {start: 2, end: 4}, stopAt: null, duration: 10, ...over});
+  assert.deepEqual(m.transportTick(3.99, 4.01, state()), {type: 'wrap', to: 2});
+  assert.deepEqual(m.transportTick(4.5, 4.6, state()), {type: 'none'}, 'a seek past the loop plays on');
+  assert.deepEqual(m.transportTick(1, 1.02, state()), {type: 'none'});
+  assert.deepEqual(m.transportTick(3.99, 4.01, state({stopAt: 4})), {type: 'wrap', to: 2}, 'looping ignores the one-shot stop');
+  assert.deepEqual(m.transportTick(9.99, 10, state({loopRange: {start: 2, end: 20}})), {type: 'wrap', to: 2}, 'loop end clamps to duration');
+  assert.deepEqual(m.transportTick(3.99, 4.02, state({loop: false, stopAt: 4})), {type: 'stop', at: 4});
+  assert.deepEqual(m.transportTick(4.1, 4.2, state({loop: false, stopAt: 4})), {type: 'none'});
+  assert.deepEqual(m.transportTick(3.99, 4.02, state({loopRange: null})), {type: 'none'}, 'whole-clip loop is left to the element');
+  assert.equal(m.normalizeLoopRange({start: 5, end: 5}, 10), null);
+  assert.deepEqual(m.normalizeLoopRange({start: -1, end: 3}, NaN), {start: 0, end: 3});
+
+  const ntsc = 24000 / 1001;
+  for (const frame of [0, 1, 999, 1000, 1001, 23975]) {
+    assert.equal(m.frameAt(frame / ntsc, ntsc), frame, `start of frame ${frame}`);
+    assert.equal(m.frameAt(m.frameSeekTime(frame, ntsc), ntsc), frame, `seek target of frame ${frame}`);
+  }
+  assert.equal(m.frameAt(m.stepFramesTime(m.frameSeekTime(10, ntsc), 1, ntsc, 10), ntsc), 11);
+  assert.equal(m.frameAt(m.stepFramesTime(m.frameSeekTime(10, ntsc), -10, ntsc, 10), ntsc), 0);
+  assert.equal(m.stepFramesTime(0.1, -5, ntsc, 10), m.frameSeekTime(0, ntsc));
+  assert.equal(m.lastFrameIndex(10, ntsc), 239);
+  assert.equal(m.lastFrameIndex(4, 25), 99);
+  assert.equal(m.lastFrameIndex(0, 25), Infinity);
+  const last = m.stepFramesTime(9.99, 10, ntsc, 10);
+  assert.equal(m.frameAt(last, ntsc), 239);
+  assert.ok(last <= 10);
+  assert.equal(m.frameAt(m.stepFramesTime(0, 1, 25, 4), 25), 1);
+  assert.equal(m.stepFramesTime(3, 1, 0, 10), 3);
+
+  const key = (k, over = {}) => m.playerKeyAction({key: k, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...over}, 'audio');
+  assert.deepEqual(key(' '), {type: 'togglePlay'});
+  assert.deepEqual(key('ArrowRight', {shiftKey: true}), {type: 'step', unit: 'seconds', amount: 10});
+  assert.equal(key('ArrowLeft', {ctrlKey: true}), null);
+  assert.deepEqual([key('I'), key('o'), key('L'), key('+'), key('-'), key('Escape'), key('Home'), key('End'), key('x')],
+    [{type: 'markIn'}, {type: 'markOut'}, {type: 'toggleLoop'}, {type: 'zoom', factor: 0.5}, {type: 'zoom', factor: 2},
+      {type: 'clearSelection'}, {type: 'seekStart'}, {type: 'seekEnd'}, null]);
+  const video = {key: 'ArrowLeft', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false};
+  assert.deepEqual(m.playerKeyAction(video, 'video', 24), {type: 'step', unit: 'frames', amount: -10});
+  assert.deepEqual(m.playerKeyAction(video, 'video', null), {type: 'step', unit: 'seconds', amount: -10});
+  assert.equal(m.isKeyTargetOwnedByControl({tagName: 'INPUT'}, 'ArrowLeft'), true);
+  assert.equal(m.isKeyTargetOwnedByControl({tagName: 'SELECT'}, ' '), true);
+  assert.equal(m.isKeyTargetOwnedByControl({tagName: 'BUTTON'}, ' '), true);
+  assert.equal(m.isKeyTargetOwnedByControl({tagName: 'BUTTON'}, 'ArrowLeft'), false);
+  assert.equal(m.isKeyTargetOwnedByControl({tagName: 'DIV', isContentEditable: true}, 'i'), true);
+  assert.equal(m.isKeyTargetOwnedByControl({tagName: 'DIV'}, ' '), false);
+  assert.equal(m.isKeyTargetOwnedByControl({tagName: 'AUDIO', controls: true}, ' '), true);
+  assert.equal(m.isKeyTargetOwnedByControl({tagName: 'VIDEO', controls: false}, ' '), false);
+});
+
+test('transport timer guard targets the next loop end or one-shot stop at the playback rate', () => {
+  const m = load('utils/mediaTransport.ts');
+  const state = (over) => ({loop: false, loopRange: {start: 2, end: 4}, stopAt: null, duration: 10, ...over});
+  assert.equal(m.transportGuardDelay(1, state(), 1), null, 'no loop and no stop: nothing to guard');
+  assert.deepEqual(m.transportGuardDelay(3, state({stopAt: 4}), 1), {target: 4, ms: 1000});
+  assert.deepEqual(m.transportGuardDelay(3, state({stopAt: 4}), 2), {target: 4, ms: 500});
+  assert.deepEqual(m.transportGuardDelay(3, state({stopAt: 4}), 0.25), {target: 4, ms: 4000});
+  assert.deepEqual(m.transportGuardDelay(3.5, state({loop: true, stopAt: 9}), 1), {target: 4, ms: 500}, 'looping guards the loop end');
+  assert.deepEqual(m.transportGuardDelay(1, state({loop: true}), 1), {target: 4, ms: 3000}, 'playing into the loop from before it');
+  assert.deepEqual(m.transportGuardDelay(9, state({loop: true, loopRange: {start: 2, end: 20}}), 1), {target: 10, ms: 1000});
+  assert.equal(m.transportGuardDelay(4.5, state({loop: true}), 1), null, 'past the loop end plays on');
+  assert.equal(m.transportGuardDelay(4, state({stopAt: 4}), 1), null);
+  assert.equal(m.transportGuardDelay(3, state({loop: true, loopRange: null}), 1), null, 'whole-clip loop is native');
+  assert.deepEqual(m.transportGuardDelay(3, state({stopAt: 4}), 0), {target: 4, ms: 1000});
+});
+
+test('player key scope stops navigation keys it does not handle and prevents only the ones it does', async () => {
+  const m = load('utils/mediaTransport.ts');
+  assert.deepEqual(['ArrowLeft', 'ArrowRight', 'Home', 'End', ' ', 'x', 'Escape', 'Tab'].map(k => m.mediaKeyDisposition(false, k)),
+    ['contain', 'contain', 'contain', 'contain', 'contain', 'pass', 'pass', 'pass']);
+  assert.equal(m.mediaKeyDisposition(true, 'i'), 'handled');
+  assert.equal(m.MEDIA_PLAYER_ATTRIBUTE, 'data-media-player');
+
+  const scope = load('components/media/MediaPlayerScope.tsx', {'@/utils/mediaTransport': m});
+  const event = (key, over = {}) => {
+    const e = {key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, target: {tagName: 'DIV'}, defaultPrevented: false,
+      prevented: 0, stopped: 0, ...over};
+    e.preventDefault = () => { e.prevented++; e.defaultPrevented = true; };
+    e.stopPropagation = () => { e.stopped++; };
+    return e;
+  };
+  const seen = [];
+  const handler = e => { seen.push(e.key); return e.key === 'i'; };
+  const select = event('ArrowRight', {target: {tagName: 'SELECT'}});
+  scope.dispatchMediaPlayerKey(select, [() => false]);
+  assert.deepEqual([select.prevented, select.stopped], [0, 1], 'a select keeps its default but the gallery never sees the arrow');
+  const handled = event('i');
+  scope.dispatchMediaPlayerKey(handled, [handler, () => { throw new Error('first handler wins'); }]);
+  assert.deepEqual([handled.prevented, handled.stopped], [1, 1]);
+  const escape = event('Escape');
+  scope.dispatchMediaPlayerKey(escape, [handler]);
+  assert.deepEqual([escape.prevented, escape.stopped], [0, 0]);
+  const prevented = event('Home', {defaultPrevented: true});
+  scope.dispatchMediaPlayerKey(prevented, [handler]);
+  assert.deepEqual([prevented.prevented, prevented.stopped], [0, 1]);
+  assert.deepEqual(seen, ['i', 'Escape']);
+
+  const calls = [];
+  const transport = {duration: 10, fps: 24, loop: false, getTime: () => 5,
+    toggle: () => calls.push('toggle'), seek: t => calls.push(['seek', t]), setLoop: v => calls.push(['loop', v])};
+  assert.equal(scope.runTransportKeyAction({type: 'togglePlay'}, transport), true);
+  assert.equal(scope.runTransportKeyAction({type: 'step', unit: 'seconds', amount: 10}, transport), true);
+  assert.equal(scope.runTransportKeyAction({type: 'step', unit: 'frames', amount: 1}, transport), true);
+  assert.equal(scope.runTransportKeyAction({type: 'toggleLoop'}, transport), true);
+  assert.equal(scope.runTransportKeyAction({type: 'markIn'}, transport), false, 'selection keys need a timeline');
+  assert.equal(scope.runTransportKeyAction({type: 'togglePlay'}, {...transport, duration: 0}), false);
+  assert.deepEqual(calls, ['toggle', ['seek', 10], ['seek', 121.5 / 24], ['loop', true]]);
+
+  const api = load('utils/api.ts', {axios: {default: {create: () => ({interceptors: {request: {use() {}}, response: {use() {}}}})}},
+    './websocket': {}, './attentionSettings': {}, './trainingCapabilities': {}});
+  const failure = data => Object.assign(new Error('Request failed with status code 400'), {response: {data}});
+  assert.equal(await api.mediaRequestErrorMessage(failure({error: 'Video has no audio stream', detail: 'image_id=5'})),
+    'Video has no audio stream: image_id=5', 'error first, detail appended');
+  assert.equal(await api.mediaRequestErrorMessage(failure(new Blob([JSON.stringify({error: 'Invalid range', detail: null})]))), 'Invalid range');
+  assert.equal(await api.mediaRequestErrorMessage(failure(new Blob(['not json']))), 'Request failed with status code 400');
+  assert.equal(await api.mediaRequestErrorMessage(failure({detail: [{msg: 'value is not a valid float'}]})), 'Request failed with status code 400');
+});
+
+test('waveform view mapping, selection commits on release and I/O marks', () => {
+  const w = load('utils/audioWaveform.ts');
+  const view = {start: 0, span: 10};
+  assert.equal(w.timeToX(5, view, 200), 100);
+  assert.deepEqual([w.xToTime(100, view, 200, 10), w.xToTime(-5, view, 200, 10), w.xToTime(500, view, 200, 10)], [5, 0, 10]);
+  assert.equal(w.xToTime(100, {start: 0, span: 0}, 200, 10), 0);
+  assert.equal(w.followView({start: 0, span: 2}, 1, 10), null);
+  assert.deepEqual(w.followView({start: 0, span: 2}, 5, 10), {start: 4.9, span: 2});
+  assert.deepEqual(w.followView({start: 0, span: 2}, 9.99, 10), {start: 8, span: 2});
+  const zoomed = w.zoomToRange({start: 1, end: 2}, 10);
+  assert.ok(Math.abs(zoomed.start - 0.95) < 1e-9 && Math.abs(zoomed.span - 1.1) < 1e-9);
+  assert.deepEqual(w.zoomView({start: 0, span: 10}, 10, 0.5, 5, 0.5), {start: 2.5, span: 5});
+  assert.deepEqual(w.peakRequestForView(view, 20000.4, 'split', 8192), {start: 0, end: 10, buckets: 8192, channels: 'split'});
+  assert.deepEqual(w.peakRequestForView({start: 1.0000004, span: 2}, 300, 'merged'), {start: 1, end: 3, buckets: 300, channels: 'merged'});
+  assert.equal(w.peakRequestForView({start: 0, span: 0}, 300, 'split'), null);
+
+  const drag = (kind, over = {}) => ({kind, originX: 0, originTime: 2, moved: true, fromHandle: false, base: {start: 2, end: 3}, ...over});
+  assert.deepEqual(w.resolveDragEnd(drag('create', {moved: false}), 4.567, 10, 0.1, 0), {kind: 'seek', time: 4.567}, 'a click seeks unsnapped');
+  assert.deepEqual(w.resolveDragEnd(drag('move', {moved: false}), 2.5, 10, 0.1, 0), {kind: 'seek', time: 2.5});
+  assert.deepEqual(w.resolveDragEnd(drag('cursor'), 7.25, 10, 0.1, 0), {kind: 'seek', time: 7.25});
+  assert.deepEqual(w.resolveDragEnd(drag('start', {moved: false, fromHandle: true}), 5, 10, 0.1, 0), {kind: 'none'}, 'a handle click commits nothing');
+  assert.deepEqual(w.resolveDragEnd(drag('point', {moved: false, fromHandle: true}), 5, 10, 0.1, 0), {kind: 'none'});
+  assert.deepEqual(w.resolveDragEnd(drag('point', {moved: false}), 4.567, 10, 0.1, 0), {kind: 'point', time: 4.6});
+  assert.deepEqual(w.resolveDragEnd(drag('create'), 2.03, 10, 0.1, 0.5), {kind: 'range', range: {start: 2, end: 2.5}, focus: 'end'});
+  assert.deepEqual(w.resolveDragEnd(drag('move', {originTime: 2.5}), 9.9, 10, 0, 0), {kind: 'range', range: {start: 9, end: 10}, focus: null});
+  assert.deepEqual(w.resolveDragEnd(drag('end'), 1, 10, 0, 0.25), {kind: 'range', range: {start: 2, end: 2.25}, focus: null});
+  assert.deepEqual(w.rangeForDrag(drag('create'), 1.5, 10, 0, 0.5, false), {start: 1.5, end: 2}, 'drafts are not widened');
+  assert.deepEqual(w.markRangeEdge(null, 'start', 3, 10, 0), {start: 3, end: 10});
+  assert.deepEqual(w.markRangeEdge({start: 2, end: 5}, 'start', 6, 10, 0), {start: 6, end: 10});
+  assert.deepEqual(w.markRangeEdge({start: 2, end: 5}, 'start', 1, 10, 0), {start: 1, end: 5});
+  assert.deepEqual(w.markRangeEdge({start: 2, end: 5}, 'end', 4, 10, 0), {start: 2, end: 4});
+  assert.deepEqual(w.markRangeEdge({start: 2, end: 5}, 'end', 1, 10, 0), {start: 0, end: 1});
+  assert.deepEqual(w.markRangeEdge({start: 2, end: 5}, 'end', 2.1, 10, 0.5), {start: 2, end: 2.5});
+  assert.deepEqual([w.nudgeTime(1, 1, false, 0.04, 0.01), w.nudgeTime(1, -1, true, 0.04, 0.01), w.nudgeTime(1, 1, false, 0, 0.01)], [1.04, 0.6, 1.01]);
+
+  const data = Float32Array.from({length: 256}, (_, i) => Math.sin(i * 0.37) * (i % 7) / 7);
+  const base = {bucket: 4, min: [new Float32Array(64)], max: [new Float32Array(64)]};
+  w.computeBucketPeaks(data, 4, 0, 64, base.min[0], base.max[0]);
+  const levels = w.reducePeakLevels(base, 4);
+  assert.deepEqual(levels.map(l => [l.bucket, l.min[0].length]), [[4, 64], [16, 16]]);
+  const exact = (a, b) => [Math.min(...data.slice(a, b)), Math.max(...data.slice(a, b))];
+  assert.deepEqual(w.peakForSamples([data], levels, [0], 10, 13), exact(10, 13), 'spans below the base bucket read samples');
+  assert.deepEqual(w.peakForSamples([data], levels, [0], 32, 96), exact(32, 96));
+  assert.deepEqual(w.peakForSamples([data], levels, [0], 64, 72), exact(64, 72));
+  assert.equal(w.peakForSamples([data], levels, [0], 300, 310), null);
+});
+
+test('client peaks source serves pyramid columns, raw samples and lane merges from one decode', async () => {
+  const p = load('components/media/peaksSource.ts', {'../../utils/api': {getAudioPeaks() { throw new Error('client source must not fetch'); }}});
+  const sr = 48000, n = 48000;
+  const chans = [Float32Array.from({length: n}, (_, i) => Math.sin(i / 50) * 0.8), Float32Array.from({length: n}, (_, i) => Math.cos(i / 31) * 0.3)];
+  let decodes = 0;
+  const decode = async bytes => {
+    decodes++;
+    assert.ok(bytes instanceof ArrayBuffer);
+    return {numberOfChannels: 2, sampleRate: sr, duration: n / sr, getChannelData: c => chans[c]};
+  };
+  const src = p.clientPeaksSource(new Blob([new Uint8Array(8)]), {decode});
+  assert.equal(src.peek({start: 0, end: 1, buckets: 10, channels: 'split'}), null, 'nothing before load');
+  const [meta, again] = await Promise.all([src.load(), src.load()]);
+  assert.deepEqual(meta, {duration: 1, sampleRate: sr, channels: 2});
+  assert.equal(again, meta);
+  assert.equal(decodes, 1);
+
+  const range = (c, a, b) => {
+    let lo = Infinity, hi = -Infinity;
+    for (const ch of c) for (let i = a; i < b; i++) { lo = Math.min(lo, ch[i]); hi = Math.max(hi, ch[i]); }
+    return [Math.fround(lo), Math.fround(hi)];
+  };
+  const split = src.peek({start: 0, end: 1, buckets: 75, channels: 'split'});
+  assert.equal(split.kind, 'peaks');
+  assert.equal(split.min.length, 2);
+  for (const b of [0, 17, 74]) for (const c of [0, 1]) {
+    assert.deepEqual([split.min[c][b], split.max[c][b]], range([chans[c]], b * 640, (b + 1) * 640), `lane ${c} bucket ${b}`);
+  }
+  assert.equal(src.peek({start: 0, end: 1, buckets: 75, channels: 'split'}), split, 'cached');
+  const merged = src.peek({start: 0, end: 1, buckets: 75, channels: 'merged'});
+  assert.equal(merged.min.length, 1);
+  assert.deepEqual([merged.min[0][3], merged.max[0][3]], range(chans, 1920, 2560));
+  assert.equal(await src.request({start: 0, end: 1, buckets: 75, channels: 'merged'}), merged);
+  const past = src.peek({start: 0.5, end: 1.5, buckets: 10, channels: 'split'});
+  assert.ok(Number.isFinite(past.min[0][4]) && Number.isNaN(past.min[0][5]), 'columns past the clip stay empty');
+
+  const deep = src.peek({start: 0.5, end: 0.501, buckets: 200, channels: 'merged'});
+  assert.equal(deep.kind, 'samples');
+  assert.equal(deep.start, 23999 / sr);
+  for (const k of [0, 5, 40]) assert.equal(deep.data[0][k], Math.fround((chans[0][23999 + k] + chans[1][23999 + k]) / 2));
+  assert.equal(src.overview('split'), null);
+  src.dispose();
+  assert.equal(src.peek({start: 0, end: 1, buckets: 20, channels: 'split'}), null);
+
+  const broken = p.clientPeaksSource(new Blob([new Uint8Array(4)]), {decode: async () => { throw new Error('Unable to decode audio data'); }});
+  await assert.rejects(broken.load(), /Unable to decode/);
+});
+
+test('server peaks source debounces views, coalesces repeats, aborts superseded requests and caches in an LRU', async () => {
+  const {fakeTimeouts} = require('./test-hook-harness.cjs');
+  const p = load('components/media/peaksSource.ts', {'../../utils/api': {getAudioPeaks() { throw new Error('use the injected fetcher'); }}});
+  const lru = p.createLruCache(2);
+  lru.set('a', 1); lru.set('b', 2); lru.get('a'); lru.set('c', 3);
+  assert.deepEqual(lru.keys(), ['a', 'c']);
+
+  const timers = fakeTimeouts();
+  try {
+    const calls = [];
+    let mode = 'ok';
+    const respond = q => ({sample_rate: 44100, channels: 2, duration: 10, start: q.start ?? 0, end: q.end ?? 10, buckets: q.buckets,
+      peaks: [Array.from({length: q.buckets}, () => [-0.5, 0.5]), Array.from({length: q.buckets}, (_, b) => b === 1 ? null : [-0.75, 0.25])]});
+    const fetchPeaks = (id, q, signal) => {
+      calls.push({id, q, signal});
+      if (mode === 'hold') {
+        return new Promise((_, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('canceled'), {name: 'CanceledError'}))));
+      }
+      if (mode === 'fail') return Promise.reject(new Error('Request failed with status code 404'));
+      return Promise.resolve(respond(q));
+    };
+    const src = p.serverPeaksSource(7, {fetchPeaks, debounceMs: 50, cacheSize: 2, maxBuckets: 4096, overviewBuckets: 1024});
+    assert.deepEqual(await src.load(), {duration: 10, sampleRate: 44100, channels: 2});
+    assert.deepEqual(calls[0], {id: 7, q: {start: 0, buckets: 1024, channels: 'split'}, signal: calls[0].signal});
+    assert.equal(src.overview('split').min.length, 2);
+    const mergedOverview = src.overview('merged');
+    assert.deepEqual([mergedOverview.min.length, mergedOverview.min[0][0], mergedOverview.max[0][0]], [1, -0.75, 0.5]);
+    assert.ok(Number.isNaN(src.overview('split').min[1][1]), 'a null pair stays an empty column');
+
+    const a = {start: 0, end: 5, buckets: 100, channels: 'split'};
+    const b = {start: 1, end: 6, buckets: 100, channels: 'split'};
+    const firstA = src.request(a);
+    assert.equal(src.request(a), firstA, 'an identical pending view shares one promise');
+    assert.equal(calls.length, 1, 'debounced');
+    const pendingB = src.request(b);
+    assert.equal(await firstA, null, 'superseded before it was sent');
+    await timers.flush();
+    const blockB = await pendingB;
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1].q, {start: 1, end: 6, buckets: 100, channels: 'split'});
+    assert.equal(src.peek(b), blockB);
+    assert.equal(await src.request(b), blockB);
+    assert.equal(calls.length, 2, 'cache hits do not fetch');
+
+    mode = 'hold';
+    const c = {start: 2, end: 7, buckets: 20000, channels: 'merged'};
+    const pendingC = src.request(c);
+    await timers.flush();
+    assert.equal(calls[2].q.buckets, 4096, 'buckets are capped at the injected limit');
+    mode = 'ok';
+    const d = {start: 3, end: 8, buckets: 100, channels: 'split'};
+    const pendingD = src.request(d);
+    assert.equal(calls[2].signal.aborted, true, 'a new view aborts the in-flight one');
+    assert.equal(await pendingC, null);
+    await timers.flush();
+    const blockD = await pendingD;
+    assert.equal(blockD.start, 3);
+
+    assert.equal(src.peek(b), blockB);
+    const e = {start: 4, end: 9, buckets: 100, channels: 'split'};
+    const pendingE = src.request(e);
+    await timers.flush();
+    await pendingE;
+    assert.equal(src.peek(d), null, 'least recently used view evicted');
+    assert.equal(src.peek(b), blockB);
+
+    mode = 'fail';
+    const failing = src.request({start: 5, end: 9, buckets: 100, channels: 'split'});
+    await timers.flush();
+    await assert.rejects(failing, /404/);
+
+    mode = 'ok';
+    const late = src.request({start: 6, end: 9, buckets: 100, channels: 'split'});
+    src.dispose();
+    assert.equal(await late, null);
+    assert.equal(await src.request(a), null, 'disposed sources do not fetch');
+    await timers.flush();
+    assert.equal(calls.length, 6);
+  } finally {
+    timers.restore();
+  }
+});
+
+test('analysis display maps the spectrogram query to its axis, loudness to the lane and nulls to a dash', () => {
+  const d = load('utils/audioAnalysisDisplay.ts');
+  assert.deepEqual([d.formatLevel(null, 'LUFS'), d.formatLevel(-Infinity, 'dBTP'), d.formatLevel(-14.04, 'LUFS')], ['—', '—', '-14.0 LUFS']);
+  assert.deepEqual([d.formatHz(440), d.formatHz(2000), d.formatHz(2500)], ['440 Hz', '2 kHz', '2.5 kHz']);
+  assert.deepEqual([d.channelLabel(0, 2), d.channelLabel(1, 2), d.channelLabel(0, 1), d.channelLabel(2, 6)], ['L', 'R', 'Mono', 'Ch 3']);
+  assert.deepEqual(d.frequencyBounds(0, 24000, 'log'), {min: 1, max: 24000}, 'log axes need a positive lower edge');
+  assert.equal(d.frequencyToY(20, 20, 20000, 'log', 100), 100);
+  assert.equal(d.frequencyToY(20000, 20, 20000, 'log', 100), 0);
+  assert.ok(Math.abs(d.frequencyToY(632.4555, 20, 20000, 'log', 100) - 50) < 1e-3, 'geometric mean sits mid-lane');
+  assert.equal(d.frequencyToY(6000, 0, 24000, 'linear', 100), 75);
+  const ticks = d.frequencyAxisTicks(20, 24000, 'log', 96);
+  assert.deepEqual(ticks.map(t => t.hz), [20, 100, 500, 2000, 10000]);
+  assert.ok(ticks.every((t, i) => i === 0 || ticks[i - 1].y - t.y >= 14));
+  assert.deepEqual(d.frequencyAxisTicks(0, 24000, 'linear', 100).map(t => t.hz), [0, 5000, 10000, 15000, 20000]);
+  assert.deepEqual([d.levelToY(0, -60, 0, 60), d.levelToY(-30, -60, 0, 60), d.levelToY(-90, -60, 0, 60), d.levelToY(3, -60, 0, 60)], [0, 30, 60, 0]);
+  const defaults = {start: 0, end: null, buckets: 1024, channels: 'split', spectrogram_width: 1024, spectrogram_height: 256,
+    spectrogram_scale: 'log', spectrogram_min_freq: 20, spectrogram_max_freq: null};
+  const limits = {max_spectrogram_width: 3000, max_spectrogram_height: 200};
+  const lane = {width: 640, height: 96, dpr: 2};
+  const full = d.planSpectrogramRequest({start: 0, span: 30}, 30, lane, defaults, limits, 24000);
+  assert.deepEqual(full, {query: {start: 0, end: undefined, width: 1024, height: 256, scale: 'log', min_freq: 20, max_freq: undefined},
+    start: 0, end: 30, axis: {scale: 'log', minFreq: 20, maxFreq: 24000}, fullSpan: true}, 'the fitted view asks for the persisted default rendering');
+  assert.equal(d.planSpectrogramRequest({start: 1e-9, span: 30 - 2e-9}, 30, lane, defaults, limits, 24000).fullSpan, true);
+  const zoomed = d.planSpectrogramRequest({start: 2.0000004, span: 4}, 30, lane, defaults, limits, 24000);
+  assert.deepEqual(zoomed, {query: {start: 2, end: 6, width: 1280, height: 192, scale: 'log', min_freq: 20, max_freq: undefined},
+    start: 2, end: 6, axis: {scale: 'log', minFreq: 20, maxFreq: 24000}, fullSpan: false});
+  const wide = d.planSpectrogramRequest({start: 0, span: 29}, 30, {width: 2000, height: 150, dpr: 2}, {...defaults, spectrogram_max_freq: 16000,
+    spectrogram_scale: 'linear', spectrogram_min_freq: 0}, limits, 24000);
+  assert.deepEqual([wide.query.width, wide.query.height, wide.query.max_freq, wide.axis], [3000, 200, 16000, {scale: 'linear', minFreq: 0, maxFreq: 16000}]);
+  assert.equal(d.planSpectrogramRequest({start: 0, span: 30}, 0, lane, defaults, limits, 24000).fullSpan, false, 'unknown duration is never full span');
+  assert.equal(d.planSpectrogramRequest({start: 0, span: 0}, 30, lane, defaults, limits, 24000), null);
+  assert.equal(d.shortTermBlockTime(30, 0.1), 3);
+  assert.deepEqual(d.shortTermIndexRange(2, 1, 0.1, 100), [19, 31]);
+  assert.deepEqual(d.shortTermIndexRange(0, 100, 0.1, 50), [0, 49]);
+  assert.deepEqual(d.shortTermIndexRange(0, 1, 0, 50), [0, -1]);
+});
+
+test('AudioWaveformEditor keeps its exported props', () => {
+  const file = path.resolve(sourceRoot, 'components/common/AudioWaveformEditor.tsx');
+  const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.ES2020, true, ts.ScriptKind.TSX);
+  const props = sf.statements.find(s => ts.isInterfaceDeclaration(s) && s.name.text === 'AudioWaveformEditorProps');
+  assert.deepEqual(props.members.map(m => `${m.name.text}${m.questionToken ? '?' : ''}`), ['src', 'selectionMode?', 'selection?',
+    'onSelectionChange?', 'point?', 'onPointChange?', 'selectionLabel?', 'snapSeconds?', 'minLength?', 'onDurationChange?', 'height?',
+    'disabled?', 'regions?', 'channelMode?', 'className?']);
+});
+
 test('external generations: exact attribution, per-panel selection and result mapping', () => {
   const x = load('utils/externalGenerations.ts');
   const own = new Set(['item-1']);

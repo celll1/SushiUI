@@ -2,12 +2,28 @@ import os
 
 import pytest
 import torch
-from diffusers import FlowMatchEulerDiscreteScheduler
 
-from core.models.ideogram4 import ideogram4_pipeline_ops as ops
-from core.models.ideogram4.negative_attention import build_request, routed_cond_pass, text_segment
+_saved_cuda = (torch.cuda.get_device_capability, torch.cuda._lazy_init, torch._C._cuda_init)
+torch.cuda.get_device_capability = lambda *a, **k: (8, 9)
+torch.cuda._lazy_init = lambda *a, **k: None
+torch._C._cuda_init = lambda *a, **k: None
+try:
+    from diffusers import FlowMatchEulerDiscreteScheduler
+    from core.models.ideogram4 import ideogram4_pipeline_ops as ops
+    from core.models.ideogram4.negative_attention import build_request, routed_cond_pass, text_segment
+finally:
+    torch.cuda.get_device_capability, torch.cuda._lazy_init, torch._C._cuda_init = _saved_cuda
 
 MAX_TEXT, GRID, FEATURES = 7, (2, 3), 12
+
+
+@pytest.fixture(autouse=True)
+def _no_cuda(request, monkeypatch):
+    if request.node.name.startswith("test_cuda_"):
+        return
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda *a, **k: (8, 9))
+    monkeypatch.setattr(torch.cuda, "_lazy_init", lambda *a, **k: None)
+    monkeypatch.setattr(torch._C, "_cuda_init", lambda *a, **k: None)
 
 
 def _tiny(layers=2, seed=11):

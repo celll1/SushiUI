@@ -1,16 +1,30 @@
 """Lens negative attention routing on a tiny randomly initialised transformer (CPU, no weights)."""
 import pytest
 import torch
-from diffusers import FlowMatchEulerDiscreteScheduler
 
-from core.models.lens import lens_pipeline_ops as ops
-from core.models.lens.negative_attention import ATTRIBUTE, RoutedText, validate
-from core.models.lens.vendor.transformer import LensTransformer2DModel
-from core.inference.negative_attention import NegativeAttention, joint_routed_output
-from core.prompts.prompt_schedule import StepSchedule
+_saved_cuda = (torch.cuda.get_device_capability, torch.cuda._lazy_init, torch._C._cuda_init)
+torch.cuda.get_device_capability = lambda *a, **k: (8, 9)
+torch.cuda._lazy_init = lambda *a, **k: None
+torch._C._cuda_init = lambda *a, **k: None
+try:
+    from diffusers import FlowMatchEulerDiscreteScheduler
+    from core.models.lens import lens_pipeline_ops as ops
+    from core.models.lens.negative_attention import ATTRIBUTE, RoutedText, validate
+    from core.models.lens.vendor.transformer import LensTransformer2DModel
+    from core.inference.negative_attention import NegativeAttention, joint_routed_output
+    from core.prompts.prompt_schedule import StepSchedule
+finally:
+    torch.cuda.get_device_capability, torch.cuda._lazy_init, torch._C._cuda_init = _saved_cuda
 
 IMAGE_SHAPE = (1, 3, 4)
 IMAGE_TOKENS = 12
+
+
+@pytest.fixture(autouse=True)
+def _no_cuda(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda *a, **k: (8, 9))
+    monkeypatch.setattr(torch.cuda, "_lazy_init", lambda *a, **k: None)
+    monkeypatch.setattr(torch._C, "_cuda_init", lambda *a, **k: None)
 
 
 def _model(seed=7):

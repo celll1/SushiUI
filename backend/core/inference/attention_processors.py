@@ -392,9 +392,12 @@ def set_style_context(unet, ctx) -> None:
     setter = getattr(unet, "set_partition_style_context", None)
     if setter is not None:
         setter(ctx)
+    suppress_routing = ctx is not None and getattr(ctx, "mode", None) == "capture"
     for name, proc in unet.attn_processors.items():
         if hasattr(proc, "block_idx") and proc.block_idx is not None:
             proc._style_ctx = ctx
+        if hasattr(proc, "negative_attention"):
+            proc._suppress_negative_attention = suppress_routing
 
 
 def set_style_ip_context(unet, ctx) -> None:

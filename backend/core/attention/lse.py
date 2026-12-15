@@ -11,8 +11,18 @@ def attention_with_lse(query, key, value, key_valid=None):
     (query heads a multiple of key heads) are expanded only where the kernel needs it.
     """
     if key_valid is not None and not bool(key_valid.all()):
-        parts = [attention_with_lse(query[b:b + 1], key[b:b + 1, key_valid[b]], value[b:b + 1, key_valid[b]])
-                 for b in range(query.shape[0])]
+        parts = []
+        for b in range(query.shape[0]):
+            if not bool(key_valid[b].any()):
+                parts.append((
+                    query.new_zeros(1, query.shape[1], query.shape[2], value.shape[-1]),
+                    torch.full((1, query.shape[2], query.shape[1]), float("-inf"),
+                               device=query.device, dtype=torch.float32),
+                ))
+            else:
+                parts.append(attention_with_lse(
+                    query[b:b + 1], key[b:b + 1, key_valid[b]], value[b:b + 1, key_valid[b]]
+                ))
         return torch.cat([p[0] for p in parts]), torch.cat([p[1] for p in parts])
     if query.is_cuda and query.shape[-1] % 8 == 0 and query.shape[-1] <= 256:
         if query.dtype in (torch.float16, torch.bfloat16) and _flash_attn_func() is not None:

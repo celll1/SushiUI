@@ -14,7 +14,8 @@ from core.inference.negative_attention import NegativeAttention, packed_routed_a
 
 
 def validate(model, request, *, nag, partition, batch):
-    if model.training:
+    # The routed kernels have no backward; a module left in train mode is still an inference forward.
+    if torch.is_grad_enabled():
         raise ValueError('MOSS negative attention routing is inference-only')
     if nag is not None:
         raise ValueError('MOSS negative attention routing cannot be combined with NAG')

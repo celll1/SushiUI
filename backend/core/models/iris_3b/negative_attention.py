@@ -18,7 +18,8 @@ ATTRIBUTE = "_iris_negative_attention"
 
 
 def validate(model, *, nag, style):
-    if model.training:
+    # The routed kernels have no backward; a module left in train mode is still an inference forward.
+    if torch.is_grad_enabled():
         raise ValueError("Iris negative attention routing is inference-only")
     if nag:
         raise ValueError("Iris negative attention routing cannot be combined with NAG")

@@ -4,15 +4,31 @@ from types import SimpleNamespace
 
 import pytest
 import torch
-from diffusers import FlowMatchEulerDiscreteScheduler
 
-from api.error_handlers import ValidationError
-from core.inference.negative_attention import null_centered_subtract
-from core.models.zimage_negative_attention import ATTRIBUTE, RoutedCaptions
-from core.pipeline_backends.zimage import ZImageMixin
-from core.prompts.prompt_schedule import StepSchedule
+_saved_cuda = (torch.cuda.get_device_capability, torch.cuda._lazy_init, torch._C._cuda_init)
+torch.cuda.get_device_capability = lambda *a, **k: (8, 9)
+torch.cuda._lazy_init = lambda *a, **k: None
+torch._C._cuda_init = lambda *a, **k: None
+try:
+    from diffusers import FlowMatchEulerDiscreteScheduler
+    from api.error_handlers import ValidationError
+    from core.inference.negative_attention import null_centered_subtract
+    from core.models.zimage_negative_attention import ATTRIBUTE, RoutedCaptions
+    from core.pipeline_backends.zimage import ZImageMixin
+    from core.prompts.prompt_schedule import StepSchedule
+finally:
+    torch.cuda.get_device_capability, torch.cuda._lazy_init, torch._C._cuda_init = _saved_cuda
 
 TIME = torch.tensor([.6])
+
+
+@pytest.fixture(autouse=True)
+def _no_cuda(request, monkeypatch):
+    if request.node.name.startswith("test_cuda_"):
+        return
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda *a, **k: (8, 9))
+    monkeypatch.setattr(torch.cuda, "_lazy_init", lambda *a, **k: None)
+    monkeypatch.setattr(torch._C, "_cuda_init", lambda *a, **k: None)
 
 
 def _tiny(n_layers=2, refiners=2):

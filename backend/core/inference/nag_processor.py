@@ -197,7 +197,7 @@ class NAGAttnProcessor2_0:
 
             hidden_states_all = self._compute_attention(query_expanded, key, value, attention_mask)
             routed = getattr(self, "negative_attention", None)
-            if routed is not None:
+            if routed is not None and not getattr(self, "_suppress_negative_attention", False):
                 cond = slice(origin_batch_size, 2 * origin_batch_size)
                 hidden_states_all[cond] = routed.subtract(attn, query_expanded[cond], hidden_states_all[cond],
                                                           self._compute_attention)
@@ -308,6 +308,14 @@ class NAGAttnProcessor2_0:
             value = value.view(context_batch, -1, attn.heads, head_dim).transpose(1, 2)
 
             hidden_states = self._compute_attention(query, key, value, attention_mask)
+            routed = getattr(self, "negative_attention", None)
+            if (is_cross_attention_original and routed is not None
+                    and not getattr(self, "_suppress_negative_attention", False)):
+                from core.inference.negative_attention_sd import subtract_cond_rows
+                hidden_states = subtract_cond_rows(
+                    routed, attn, query, hidden_states, encoder_hidden_states,
+                    getattr(self, "positive_context", None), self._compute_attention,
+                )
 
             hidden_states = hidden_states.transpose(1, 2).reshape(batch_size, -1, attn.heads * head_dim)
             hidden_states = hidden_states.to(query.dtype)

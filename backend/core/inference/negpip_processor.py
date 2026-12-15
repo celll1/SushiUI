@@ -125,7 +125,8 @@ class NegPipAttnProcessor2_0:
             value = value * w[:, None, :, None]   # [B, heads, seq, head_dim] *= [B,1,seq,1]
 
         hidden_states = self._attend(query, key, value, attention_mask)
-        if is_cross and self.negative_attention is not None:
+        if (is_cross and self.negative_attention is not None
+                and not getattr(self, "_suppress_negative_attention", False)):
             from core.inference.negative_attention_sd import subtract_cond_rows
             hidden_states = subtract_cond_rows(self.negative_attention, attn, query, hidden_states,
                                                encoder_hidden_states, self.positive_context, self._attend)

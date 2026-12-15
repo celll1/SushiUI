@@ -11,6 +11,14 @@ import torch
 from core.inference.negative_attention import NegativeAttention
 
 
+def _identity(modules):
+    from core.inference.fixed_kv_cache import module_identity
+    try:
+        return module_identity(modules)
+    except (RuntimeError, ValueError):
+        return None
+
+
 class SDNegativeAttention:
     """Per-segment state shared by every ``attn2`` processor."""
 
@@ -19,20 +27,26 @@ class SDNegativeAttention:
         self._kv = {}
 
     def _projected(self, attn, dtype):
-        kv = self._kv.get(attn)
-        if kv is None:
-            from core.inference.fixed_kv_cache import project_cross_kv
-            from core.inference.nag_processor import _align_token_weights
-            heads = []
-            for context in (self.routing.negative, self.routing.null):
-                k, v = project_cross_kv(attn, context)
-                head_dim = k.shape[-1] // attn.heads
-                heads += [t.view(t.shape[0], -1, attn.heads, head_dim).transpose(1, 2) for t in (k, v)]
-            k_neg, v_neg, k_null, v_null = heads
-            if self.routing.negative_weights is not None:
-                w = _align_token_weights(self.routing.negative_weights, 1, v_neg.shape[2], v_neg.device, v_neg.dtype)
-                v_neg = v_neg * w[:, None, :, None]
-            kv = self._kv[attn] = (k_neg, v_neg, k_null, v_null)
+        key = _identity((attn.to_k, attn.to_v, attn.norm_encoder_hidden_states if attn.norm_cross else None))
+        cached = self._kv.get(attn)
+        if key is not None and cached is not None and cached[0] == key:
+            return tuple(t.to(dtype) for t in cached[1])
+        from core.inference.fixed_kv_cache import project_cross_kv
+        from core.inference.nag_processor import _align_token_weights
+        heads = []
+        for context in (self.routing.negative, self.routing.null):
+            k, v = project_cross_kv(attn, context)
+            head_dim = k.shape[-1] // attn.heads
+            heads += [t.view(t.shape[0], -1, attn.heads, head_dim).transpose(1, 2) for t in (k, v)]
+        k_neg, v_neg, k_null, v_null = heads
+        if self.routing.negative_weights is not None:
+            w = _align_token_weights(self.routing.negative_weights, 1, v_neg.shape[2], v_neg.device, v_neg.dtype)
+            v_neg = v_neg * w[:, None, :, None]
+        kv = (k_neg, v_neg, k_null, v_null)
+        if key is not None:
+            self._kv[attn] = (key, kv)
+        else:
+            self._kv.pop(attn, None)
         return tuple(t.to(dtype) for t in kv)
 
     def subtract(self, attn, query, hidden_states, attend):
@@ -47,16 +61,17 @@ class SDNegativeAttention:
 def subtract_cond_rows(state, attn, query, hidden_states, encoder_hidden_states, positive_context, attend):
     """Apply the routing to the cond rows of a BHSD attention output in place.
 
-    A batched call is ``[uncond..., cond...]``; a batch-1 call is the cond pass only
-    when its context is the positive context (CFG off, or style's split passes).
+    When ``encoder_hidden_states`` is the positive context (CFG off, or style's
+    split cond pass), all rows are conditional. Otherwise a batched CFG call is
+    ``[uncond..., cond...]`` and a batch-1 call is unconditional (untouched).
     """
     if state is None:
         return hidden_states
     batch = hidden_states.shape[0]
-    if batch == 1:
-        if encoder_hidden_states is not positive_context:
-            return hidden_states
+    if encoder_hidden_states is positive_context:
         start = 0
+    elif batch == 1:
+        return hidden_states
     else:
         start = batch // 2
     hidden_states[start:] = state.subtract(attn, query[start:], hidden_states[start:], attend)

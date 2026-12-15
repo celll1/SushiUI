@@ -892,6 +892,7 @@ def _prompt_attention_weights(unet, nag_active, weights, positive_context, negat
     for processor in unet.attn_processors.values():
         if isinstance(processor, NAGAttnProcessor2_0):
             processor.token_weights = nag_weights
+            processor.positive_context = positive_context
             processor.negative_attention = negative_attention
         elif isinstance(processor, NegPipAttnProcessor2_0):
             processor.token_weights = negpip_weights
@@ -2372,6 +2373,8 @@ def custom_sampling_loop(
             new_embeds = prompt_embeds_callback(i)
             if new_embeds is not None:
                 current_prompt_embeds, current_negative_prompt_embeds, current_pooled_prompt_embeds, current_negative_pooled_prompt_embeds = new_embeds
+                if original_processors is not None:
+                    _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds, negative_attention)
                 print(f"[CustomSampling] Step {i}: Updated prompt embeddings")
 
         current_sigma = 0.0
@@ -3464,6 +3467,8 @@ def custom_img2img_sampling_loop(
             new_embeds = prompt_embeds_callback(t_start + i)
             if new_embeds is not None:
                 current_prompt_embeds, current_negative_prompt_embeds, current_pooled_prompt_embeds, current_negative_pooled_prompt_embeds = new_embeds
+                if original_processors is not None:
+                    _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds, negative_attention)
                 print(f"[CustomSampling] Step {t_start + i}: Updated prompt embeddings")
 
         current_sigma = 0.0
@@ -5407,6 +5412,8 @@ def custom_inpaint_sampling_loop(
             new_embeds = prompt_embeds_callback(t_start + i)
             if new_embeds is not None:
                 current_prompt_embeds, current_negative_prompt_embeds, current_pooled_prompt_embeds, current_negative_pooled_prompt_embeds = new_embeds
+                if original_processors is not None:
+                    _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds, negative_attention)
 
         current_sigma = 0.0
         if i < len(sigma_scalars):

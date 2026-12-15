@@ -6,11 +6,25 @@ import pytest
 import torch
 from PIL import Image
 
-from api.error_handlers import ValidationError
-from core.inference.negative_attention_flux2 import Flux2NegativeAttention
-from core.pipeline_backends import flux2 as backend
+_saved_cuda = (torch.cuda.get_device_capability, torch.cuda._lazy_init, torch._C._cuda_init)
+torch.cuda.get_device_capability = lambda *a, **k: (8, 9)
+torch.cuda._lazy_init = lambda *a, **k: None
+torch._C._cuda_init = lambda *a, **k: None
+try:
+    from api.error_handlers import ValidationError
+    from core.inference.negative_attention_flux2 import Flux2NegativeAttention
+    from core.pipeline_backends import flux2 as backend
+finally:
+    torch.cuda.get_device_capability, torch.cuda._lazy_init, torch._C._cuda_init = _saved_cuda
 
 TOL = dict(atol=1e-5, rtol=1e-5)
+
+
+@pytest.fixture(autouse=True)
+def _no_cuda(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda *a, **k: (8, 9))
+    monkeypatch.setattr(torch.cuda, "_lazy_init", lambda *a, **k: None)
+    monkeypatch.setattr(torch._C, "_cuda_init", lambda *a, **k: None)
 
 
 def _model(dual=2, single=2, conduit=True):

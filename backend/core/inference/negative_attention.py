@@ -30,7 +30,7 @@ import torch
 
 ALPHA_PER_SCALE = 0.5
 DELTA_CAP = 0.9
-_FUSED_FAILED = False
+_FUSED_FAILED_SHAPES: set = set()
 
 
 def routing_enabled(params) -> bool:
@@ -82,14 +82,14 @@ def joint_routed_output(query, image_key, image_value, contexts, routing):
     from core.attention.lse import attention_with_lse, merge_attention
     image = attention_with_lse(query, image_key, image_value)
     parts = [image if context is None else attention_with_lse(query, *context) for context in contexts]
-    global _FUSED_FAILED
-    if query.is_cuda and not _FUSED_FAILED:
+    fused_key = (query.shape[-2], query.shape[-1], query.dtype)
+    if query.is_cuda and fused_key not in _FUSED_FAILED_SHAPES:
         try:
             from core.inference.negative_attention_triton import routed_combine
             return routed_combine(image, *parts, routing.alpha, routing.cap).to(query.dtype)
         except Exception as error:  # Triton import, compile or launch; the reference math below is equivalent.
-            _FUSED_FAILED = True
-            print(f"[NegativeAttention] fused kernel unavailable, using PyTorch merge: {error}")
+            _FUSED_FAILED_SHAPES.add(fused_key)
+            print(f"[NegativeAttention] fused kernel unavailable for {fused_key}, using PyTorch merge: {error}")
     z_pos, z_neg, z_null = (image[0].float() if part is image else merge_attention((image, part))[0]
                             for part in parts)
     return routing.subtract(z_pos, z_neg, z_null, feature_dims=(-2, -1)).to(query.dtype)

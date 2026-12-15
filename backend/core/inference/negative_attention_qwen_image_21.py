@@ -26,5 +26,12 @@ class QwenNegativeAttention:
 
 
 def arm(transformer, state):
+    if state is not None:
+        from core.models.qwen_image_21.vendor.transformer import QwenImage21AttnProcessor
+        if any(not isinstance(block.attn.processor, QwenImage21AttnProcessor)
+               for block in transformer.transformer_blocks):
+            raise ValueError(
+                "Qwen-Image 2.1 negative attention routing requires QwenImage21AttnProcessor"
+            )
     for block in transformer.transformer_blocks:
         block.attn._negative_attention = state

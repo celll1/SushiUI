@@ -17,6 +17,14 @@ import torch.nn as nn
 from core.inference.negative_attention import NegativeAttention
 
 
+def _identity(modules):
+    from core.inference.fixed_kv_cache import module_identity
+    try:
+        return module_identity(modules)
+    except (RuntimeError, ValueError):
+        return None
+
+
 def _context(preprocess, embeds):
     return preprocess(
         embeds["prompt_embeds"], embeds["t5_input_ids"],
@@ -31,14 +39,20 @@ class _SegmentState:
         self._kv = {}
 
     def _projected(self, module):
-        kv = self._kv.get(module)
-        if kv is None:
-            k_neg, v_neg = module.project_context_kv(self.contexts[0])
-            k_null, v_null = module.project_context_kv(self.contexts[1])
-            if self.routing.negative_weights is not None:
-                from core.inference.nag_anima import _apply_negpip_v
-                v_neg = _apply_negpip_v(v_neg, self.routing.negative_weights)
-            kv = self._kv[module] = (k_neg, v_neg, k_null, v_null)
+        key = _identity((module.k_proj, module.v_proj, module.k_norm, module.v_norm))
+        cached = self._kv.get(module)
+        if key is not None and cached is not None and cached[0] == key:
+            return cached[1]
+        k_neg, v_neg = module.project_context_kv(self.contexts[0])
+        k_null, v_null = module.project_context_kv(self.contexts[1])
+        if self.routing.negative_weights is not None:
+            from core.inference.nag_anima import _apply_negpip_v
+            v_neg = _apply_negpip_v(v_neg, self.routing.negative_weights)
+        kv = (k_neg, v_neg, k_null, v_null)
+        if key is not None:
+            self._kv[module] = (key, kv)
+        else:
+            self._kv.pop(module, None)
         return kv
 
     def apply(self, module, q, z_pos, attn_params):
@@ -65,6 +79,7 @@ class AnimaNegativeAttentionWrapper(nn.Module):
             real = real.transformer
         self._cross_attns = [block.cross_attn for block in real.blocks]
         self._preprocess = real._preprocess_text_embeds
+        self._llm_adapter = getattr(real, "llm_adapter", None)
         from core.inference.nag_anima import install_cross_attention_patch
         self._patched = install_cross_attention_patch(self._cross_attns)
         self.set_conditioning(routed, null)
@@ -75,14 +90,21 @@ class AnimaNegativeAttentionWrapper(nn.Module):
         self.routing = None if routed is None else NegativeAttention(
             routed["embeds"], null, self.alpha, routed.get("weights"))
         self._state = None
+        self._state_key = None
 
     def _segment_state(self):
         if self.routing is None:
             return None
-        if self._state is None:
-            self._state = _SegmentState(self.routing, _context(self._preprocess, self.routing.negative),
-                                        _context(self._preprocess, self.routing.null))
-        return self._state
+        key = _identity((self._llm_adapter,)) if self._llm_adapter is not None else ()
+        if key is not None and self._state is not None and self._state_key == key:
+            return self._state
+        state = _SegmentState(self.routing, _context(self._preprocess, self.routing.negative),
+                              _context(self._preprocess, self.routing.null))
+        if key is not None:
+            self._state, self._state_key = state, key
+        else:
+            self._state = self._state_key = None
+        return state
 
     @contextmanager
     def armed(self):
@@ -106,6 +128,7 @@ class AnimaNegativeAttentionWrapper(nn.Module):
             if hasattr(ca, "_negative_attention"):
                 delattr(ca, "_negative_attention")
         self._state = None
+        self._state_key = None
 
     def __getattr__(self, name):
         try:

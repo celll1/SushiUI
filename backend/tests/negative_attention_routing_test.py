@@ -15,6 +15,15 @@ from core.prompts.prompt_schedule import StepSchedule, build_prompt_schedule
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.fixture(autouse=True)
+def _no_cuda(request, monkeypatch):
+    if "cuda" in request.node.name or "fused" in request.node.name:
+        return
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda *a, **k: (8, 9))
+    monkeypatch.setattr(torch.cuda, "_lazy_init", lambda *a, **k: None)
+    monkeypatch.setattr(torch._C, "_cuda_init", lambda *a, **k: None)
+
+
 def test_subtract_cancels_shared_component_and_caps_per_token():
     torch.manual_seed(0)
     z_pos, z_null = torch.randn(1, 6, 16), torch.randn(1, 6, 16)
@@ -778,3 +787,188 @@ def test_contract_scope_openapi_and_capabilities():
     assert generation["negative_attention_scale"]["default"] == 1.0
     gallery = openapi["components"]["schemas"]["GeneratedImage"]["properties"]
     assert {"negative_attention_routing", "negative_attention_scale"} <= set(gallery)
+
+
+# --------------------------------------------------------------- audit fixes
+
+def test_anima_routed_kv_and_adapter_cache_invalidate_on_weight_change(tiny_anima):
+    from core.inference.negative_attention_anima import AnimaNegativeAttentionWrapper
+
+    torch.manual_seed(7)
+    x, t, pad = _inputs()
+    pos, neg, null = torch.randn(1, 4, 16), 3 * torch.randn(1, 6, 16), torch.randn(1, 2, 16)
+
+    wrapper = AnimaNegativeAttentionWrapper(tiny_anima, 0.5, {"embeds": _embeds(neg), "weights": None}, _embeds(null))
+    try:
+        with torch.no_grad():
+            before = wrapper(x, t, pos, padding_mask=pad)
+            # Simulate a scheduled LoRA changing k_proj weight/scale mid-generation.
+            tiny_anima.blocks[0].cross_attn.k_proj.weight.add_(0.25)
+            after_proj = wrapper(x, t, pos, padding_mask=pad)
+            fresh = AnimaNegativeAttentionWrapper(
+                tiny_anima, 0.5, {"embeds": _embeds(neg), "weights": None}, _embeds(null),
+            )
+            try:
+                expected = fresh(x, t, pos, padding_mask=pad)
+            finally:
+                fresh.restore()
+            torch.testing.assert_close(after_proj, expected, atol=1e-6, rtol=1e-6)
+            assert not torch.allclose(before, after_proj)
+
+            # Simulate a scheduled LoRA changing llm_adapter weight/scale mid-generation.
+            adapter = torch.nn.Linear(16, 16, bias=False).eval()
+            torch.nn.init.eye_(adapter.weight)
+            tiny_anima.llm_adapter = adapter
+            calls = [0]
+            orig_preprocess = tiny_anima._preprocess_text_embeds
+
+            def _preprocess(src, target_ids, target_attention_mask=None, source_attention_mask=None):
+                calls[0] += 1
+                return adapter(src)
+
+            tiny_anima._preprocess_text_embeds = _preprocess
+            try:
+                w2 = AnimaNegativeAttentionWrapper(
+                    tiny_anima, 0.5, {"embeds": _embeds(neg), "weights": None}, _embeds(null),
+                )
+                try:
+                    w2(x, t, pos, padding_mask=pad)
+                    assert calls[0] == 3  # neg + null + pos
+                    w2(x, t, pos, padding_mask=pad)
+                    assert calls[0] == 4  # neg + null cached; only pos runs
+                    adapter.weight.mul_(2.0)
+                    w2(x, t, pos, padding_mask=pad)
+                    assert calls[0] == 7  # neg + null invalidated and recomputed + pos
+                finally:
+                    w2.restore()
+            finally:
+                tiny_anima._preprocess_text_embeds = orig_preprocess
+                delattr(tiny_anima, "llm_adapter")
+    finally:
+        wrapper.restore()
+
+
+def test_sd_routed_kv_cache_invalidates_and_handles_batch_cfg_off_style_capture_and_nag_split():
+    from diffusers.models.attention_processor import Attention
+    from core.inference.attention_processors import set_style_context
+    from core.inference.nag_processor import NAGAttnProcessor2_0
+    from core.inference.negative_attention_sd import SDNegativeAttention, subtract_cond_rows
+    from core.inference.negpip_processor import NegPipAttnProcessor2_0
+    from core.inference.reference_style import StyleContext, StyleTransferConfig
+
+    torch.manual_seed(13)
+    attn = Attention(query_dim=16, cross_attention_dim=16, heads=2, dim_head=8).eval()
+    pos = torch.randn(1, 5, 16)
+    neg = torch.randn(1, 4, 16)
+    null = torch.randn(1, 3, 16)
+    state = SDNegativeAttention(0.5, neg, null)
+
+    # 1) Cache invalidation when to_k/to_v changes (scheduled LoRA).
+    q = torch.randn(1, 2, 6, 8)
+    h = torch.randn(1, 2, 6, 8)
+    attend = lambda qq, kk, vv: torch.nn.functional.scaled_dot_product_attention(qq, kk, vv)
+    with torch.no_grad():
+        out1 = state.subtract(attn, q, h, attend)
+        attn.to_k.weight.add_(0.25)
+        out2 = state.subtract(attn, q, h, attend)
+        fresh = SDNegativeAttention(0.5, neg, null).subtract(attn, q, h, attend)
+    torch.testing.assert_close(out2, fresh, atol=1e-6, rtol=1e-6)
+    assert not torch.allclose(out1, out2)
+
+    # 2) batch > 1 with CFG off (encoder_hidden_states is positive_context) routes ALL rows.
+    pos_b2 = pos.repeat(2, 1, 1)
+    q_b2 = torch.randn(2, 2, 6, 8)
+    h_b2 = torch.randn(2, 2, 6, 8)
+    with torch.no_grad():
+        routed_b2 = subtract_cond_rows(state, attn, q_b2, h_b2.clone(), pos_b2, pos_b2, attend)
+        expected_b2 = state.subtract(attn, q_b2, h_b2, attend)
+    torch.testing.assert_close(routed_b2, expected_b2, atol=1e-6, rtol=1e-6)
+
+    # 3) Style capture suppresses routing on both NegPip and NAG processors; NAG split pass routes cond only.
+    x = torch.randn(1, 6, 16)
+    negpip_proc = NegPipAttnProcessor2_0()
+    negpip_proc.positive_context = pos
+    negpip_proc.negative_attention = state
+    nag_proc = NAGAttnProcessor2_0(nag_scale=3.0, nag_tau=2.5, nag_alpha=0.25)
+    nag_proc.positive_context = pos
+    nag_proc.negative_attention = state
+
+    class _FakeUNet:
+        def __init__(self, procs):
+            self.attn_processors = procs
+
+    fake_unet = _FakeUNet({"a.attn2": negpip_proc, "b.attn2": nag_proc})
+    plain_proc = NegPipAttnProcessor2_0()
+
+    with torch.no_grad():
+        plain_out = plain_proc(attn, x, encoder_hidden_states=pos)
+        routed_negpip = negpip_proc(attn, x, encoder_hidden_states=pos)
+        routed_nag_split = nag_proc(attn, x, encoder_hidden_states=pos)
+        uncond_nag_split = nag_proc(attn, x, encoder_hidden_states=null)
+        plain_uncond = plain_proc(attn, x, encoder_hidden_states=null)
+        torch.testing.assert_close(routed_nag_split, routed_negpip, atol=1e-6, rtol=1e-6)
+        torch.testing.assert_close(uncond_nag_split, plain_uncond, atol=1e-6, rtol=1e-6)
+        assert not torch.allclose(routed_negpip, plain_out)
+
+        set_style_context(fake_unet, StyleContext(mode="capture", config=StyleTransferConfig()))
+        torch.testing.assert_close(negpip_proc(attn, x, encoder_hidden_states=pos), plain_out, atol=1e-6, rtol=1e-6)
+        torch.testing.assert_close(nag_proc(attn, x, encoder_hidden_states=pos), plain_out, atol=1e-6, rtol=1e-6)
+
+        set_style_context(fake_unet, StyleContext(mode="inject", config=StyleTransferConfig()))
+        torch.testing.assert_close(negpip_proc(attn, x, encoder_hidden_states=pos), routed_negpip, atol=1e-6, rtol=1e-6)
+        torch.testing.assert_close(nag_proc(attn, x, encoder_hidden_states=pos), routed_negpip, atol=1e-6, rtol=1e-6)
+
+
+def test_moss_and_iris_check_grad_mode_not_train_mode():
+    from core.models.iris_3b.negative_attention import validate as iris_validate
+    from core.models.moss_image.negative_attention import validate as moss_validate
+
+    moss = _tiny_moss()
+    iris, _ = _tiny_iris()
+    req = _moss_request(torch.randn(1, 3, 16), torch.randn(1, 2, 16), 0.5)
+
+    # Grad enabled on .eval() must fail; train() under no_grad() must succeed.
+    with torch.enable_grad():
+        with pytest.raises(ValueError, match="inference-only"):
+            moss_validate(moss.eval(), req, nag=None, partition=None, batch=1)
+        with pytest.raises(ValueError, match="inference-only"):
+            iris_validate(iris.eval(), nag=False, style=False)
+    with torch.no_grad():
+        moss_validate(moss.train(), req, nag=None, partition=None, batch=1)
+        iris_validate(iris.train(), nag=False, style=False)
+
+
+def test_qwen_arm_refuses_non_segmented_processor():
+    from core.inference.negative_attention_qwen_image_21 import QwenNegativeAttention, arm
+
+    model = _tiny_qwen()
+    saved = model.transformer_blocks[0].attn.processor
+    model.transformer_blocks[0].attn.processor = object()
+    try:
+        with pytest.raises(ValueError, match="QwenImage21AttnProcessor"):
+            arm(model, QwenNegativeAttention(0.5, None, None))
+        arm(model, None)
+    finally:
+        model.transformer_blocks[0].attn.processor = saved
+
+
+def test_lse_handles_all_false_key_valid_and_per_shape_fused_fallback():
+    from core.attention.lse import attention_with_lse
+    from core.inference import negative_attention as na
+
+    q = torch.randn(2, 4, 2, 8)
+    k = torch.randn(2, 3, 2, 8)
+    v = torch.randn(2, 3, 2, 8)
+    key_valid = torch.tensor([[False, False, False], [True, False, True]])
+    out, lse = attention_with_lse(q, k, v, key_valid=key_valid)
+    assert torch.equal(out[0], torch.zeros_like(out[0]))
+    assert torch.isneginf(lse[0]).all()
+    assert torch.isfinite(out[1]).all() and torch.isfinite(lse[1]).all()
+
+    img_k, img_v = torch.randn(2, 4, 2, 8), torch.randn(2, 4, 2, 8)
+    routed = na.joint_routed_output(
+        q, img_k, img_v, [(k, v, key_valid), (k, v, key_valid), (k, v, key_valid)],
+        na.NegativeAttention(None, None, 0.5),
+    )
+    assert torch.isfinite(routed).all()
+    assert isinstance(na._FUSED_FAILED_SHAPES, set)

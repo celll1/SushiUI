@@ -53,6 +53,7 @@ const ImageList: React.FC<ImageListProps> = memo(({ images, gridColumns, onImage
               key={image.id}
               onClick={() => onImageClick(image)}
               className="cursor-pointer group"
+              title={`#${image.id} ${image.filename}`}
             >
               <div className="aspect-square bg-gray-800 rounded-lg overflow-hidden relative">
                 {/* Use picture element for WebP with fallback to original filename
@@ -70,6 +71,9 @@ const ImageList: React.FC<ImageListProps> = memo(({ images, gridColumns, onImage
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                   />
                 </picture>
+                <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black bg-opacity-70 text-white text-[10px] font-mono tabular-nums pointer-events-none">
+                  #{image.id}
+                </span>
                 {isVideo && (
                   <>
                     {/* Play badge overlay so videos are distinguishable in the grid */}

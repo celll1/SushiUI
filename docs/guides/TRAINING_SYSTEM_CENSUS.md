@@ -5,8 +5,8 @@
 モデル固有の構造、optimizer、dtype、目的関数などの実行時制約は別途適用されます。
 未記載 feature は UI 能力表では許可扱いです。default の静的参照はコメントや他モデルも含み、消費の証明には使えません。
 
-- 学習 handler: 19 / 中央 training defaults: 463
-- 能力 feature group: 25 / group に含まれない defaults: 396
+- 学習 handler: 19 / 中央 training defaults: 464
+- 能力 feature group: 25 / group に含まれない defaults: 397
 - 全 defaults・method 別拒否理由・必須値・advisory・hook の出典・静的候補・source SHA は [JSON](../reference/validation/TRAINING_SYSTEM_CENSUS.json) を参照。
 - 更新: repo venv Python で `tools/audit_training_system.py --write`、照合は `--check`。
 
@@ -16,7 +16,7 @@
 
 | Architecture | LoRA | ReLoRA | Full | Control | CFG null stage | Hook source |
 |---|---|---|---|---|---|---|
-| ace_music | ○ | × | × | × | none | [handler](../../backend/core/training/arch/ace_music.py) |
+| ace_music | ○ | × | ○ | × | none | [handler](../../backend/core/training/arch/ace_music.py) |
 | acestep | ○ | ○ | ○ | × | none | [handler](../../backend/core/training/arch/acestep.py) |
 | anima | ○ | ○ | ○ | × | caption | [handler](../../backend/core/training/arch/anima.py) |
 | flux2 | ○ | ○ | ○ | × | caption | [handler](../../backend/core/training/arch/flux2.py) |
@@ -43,31 +43,31 @@ refiner/partition/TE/swap 等の構造・checkpoint・optimizer 制約は JSON �
 
 | Feature | ace_music | acestep | anima | flux2 | ideogram4 | iris_3b | krea2 |
 |---|---|---|---|---|---|---|---|
-| block_swap | ×——— | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
-| cfg_uncond_drop | ×——— | ×××— | ○○○— | ○○○— | ×—×— | ○○○○ | ○○○— |
-| concept_batch_order | ×——— | ×××— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
-| dit_blockskip | ×——— | ×××— | ○×○— | ×××— | ×—×— | ○○○○ | ×××— |
-| folded_blockskip | ×——— | ×××— | ○×○— | ×××— | ×—×— | ○×○○ | ×××— |
-| fused_optimizer_groups | ×——— | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
-| guidance_loss | ×——— | ×××— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
-| hf_checkpoint_upload | ○——— | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
-| latent_refiner | ×——— | ×××— | ××○— | ×××— | ×—×— | ×××× | ×××— |
-| lr_layer_decay | ○——— | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
-| reference_images | ×——— | ×××— | ×××— | ○○○— | ×—×— | ○○○○ | ×××— |
-| repa | ×——— | ×××— | ○○○— | ×××— | ○—○— | ○○○○ | ○○○— |
-| sensenova_latent_refiner | ×——— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
-| sensenova_mot_eviction | ×——— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
-| sensenova_mot_overlap_transfer | ×——— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
-| sensenova_mot_pageable_staging | ×——— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
-| sensenova_sample_kv_streaming | ×——— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
-| sensenova_train_fm_modules | ×——— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
-| sensenova_train_generation_norms | ×——— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
-| stochastic_depth | ×——— | ×××— | ○○○— | ×××— | ×—×— | ○○○○ | ×××— |
-| text_encoder_training | ×——— | ×××— | ×××— | ○○○— | ×—×— | ○○○○ | ×××— |
-| token_routing | ×——— | ×××— | ○○○— | ×××— | ×—×— | ○○○○ | ×××— |
-| training_samples | ×——— | ×××— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
-| vae | ×——— | ○○○— | ○○○— | ○○○— | ○—○— | ×××× | ○○○— |
-| vae_swap | ×——— | ××○— | ××○— | ××○— | ×—○— | ×××× | ××○— |
+| block_swap | ×—×— | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
+| cfg_uncond_drop | ×—×— | ×××— | ○○○— | ○○○— | ×—×— | ○○○○ | ○○○— |
+| concept_batch_order | ×—×— | ×××— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
+| dit_blockskip | ×—×— | ×××— | ○×○— | ×××— | ×—×— | ○○○○ | ×××— |
+| folded_blockskip | ×—×— | ×××— | ○×○— | ×××— | ×—×— | ○×○○ | ×××— |
+| fused_optimizer_groups | ×—×— | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
+| guidance_loss | ×—×— | ×××— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
+| hf_checkpoint_upload | ○—○— | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
+| latent_refiner | ×—×— | ×××— | ××○— | ×××— | ×—×— | ×××× | ×××— |
+| lr_layer_decay | ○—○— | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
+| reference_images | ×—×— | ×××— | ×××— | ○○○— | ×—×— | ○○○○ | ×××— |
+| repa | ×—×— | ×××— | ○○○— | ×××— | ○—○— | ○○○○ | ○○○— |
+| sensenova_latent_refiner | ×—×— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
+| sensenova_mot_eviction | ×—×— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
+| sensenova_mot_overlap_transfer | ×—×— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
+| sensenova_mot_pageable_staging | ×—×— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
+| sensenova_sample_kv_streaming | ×—×— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
+| sensenova_train_fm_modules | ×—×— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
+| sensenova_train_generation_norms | ×—×— | ×××— | ×××— | ×××— | ×—×— | ×××× | ×××— |
+| stochastic_depth | ×—×— | ×××— | ○○○— | ×××— | ×—×— | ○○○○ | ×××— |
+| text_encoder_training | ×—×— | ×××— | ×××— | ○○○— | ×—×— | ○○○○ | ×××— |
+| token_routing | ×—×— | ×××— | ○○○— | ×××— | ×—×— | ○○○○ | ×××— |
+| training_samples | ×—×— | ×××— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— |
+| vae | ×—×— | ○○○— | ○○○— | ○○○— | ○—○— | ×××× | ○○○— |
+| vae_swap | ×—×— | ××○— | ××○— | ××○— | ×—○— | ×××× | ××○— |
 
 | Feature | lens | ltx2 | ming_image_01 | minimax_h3 | minit2i | moss_image | qwen_image_21 |
 |---|---|---|---|---|---|---|---|
@@ -142,7 +142,7 @@ refiner/partition/TE/swap 等の構造・checkpoint・optimizer 制約は JSON �
 |---|---|
 | API/defaults/admission | param_defaults, arch_capabilities, training_config, train_runner: shared transport/policy; native per-run guards retain structure/precision constraints. |
 | YuE2 ABC | Native train_abc_ar_loop: masked causal-LM tokens, no diffusion timesteps/latents; LoRA and dense-BF16 planner Full use its own loop. |
-| ACE Music plan | Native train_plan_loop: masked causal-LM plan tokens on the LM alone; plan-stage LoRA only; shares ops/token_lm_loop.py with YuE2. |
+| ACE Music plan | Native train_plan_loop: masked causal-LM plan tokens on the LM alone; plan-stage LoRA and full finetune (LM overlay checkpoint); shares ops/token_lm_loop.py with YuE2. |
 | Lifecycle | BaseTrainer: data/bucket/cache, MNT/GAS, shared loss helpers, optimizer scheduling, OOM/save/resume/sample/metrics; native hooks provide tensor/objective semantics. |
 | Parameters/artifacts | Training adapters: method × architecture ownership; architecture-neutral adapter algebra/capability lives in core/adapters. |
 | Geometry/conditioning/objective | ArchHandler + native ops: image/video/audio, RGB/latent/token, text encoder and timestep conventions differ; do not flatten these contracts. |

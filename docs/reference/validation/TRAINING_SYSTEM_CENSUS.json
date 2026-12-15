@@ -128,7 +128,7 @@
             "vae": "ACE Music plan training reads text only; the DiT and audio decoder are not loaded",
             "vae_swap": "ACE Music plan training never enters the latent path, so replacing the audio decoder has no defined training effect"
           },
-          "refusal": "ACE Music V1 Flash trains plan-stage LoRA on its language model only; ReLoRA and full fine-tuning are not implemented",
+          "refusal": null,
           "required_values": {
             "moss_optimizer_warmstart_path": {
               "reason": "Named plain-codec optimizer warmstart is available only for MOSS Full training",
@@ -202,7 +202,7 @@
             "vae": "ACE Music plan training reads text only; the DiT and audio decoder are not loaded",
             "vae_swap": "ACE Music plan training never enters the latent path, so replacing the audio decoder has no defined training effect"
           },
-          "refusal": "ACE Music V1 Flash trains plan-stage LoRA on its language model only; ReLoRA and full fine-tuning are not implemented",
+          "refusal": "ACE Music V1 Flash trains its language model's plan stage by LoRA or full fine-tuning; ReLoRA is not implemented",
           "required_values": {
             "moss_optimizer_warmstart_path": {
               "reason": "Named plain-codec optimizer warmstart is available only for MOSS Full training",
@@ -4583,6 +4583,19 @@
         "frontend/src/utils/api.ts"
       ]
     },
+    "ace_music_train_embeddings": {
+      "declared_feature_groups": [],
+      "default": false,
+      "static_reference_candidates": [
+        "backend/api/routes.py",
+        "backend/core/training/adapters/ace_music_adapter.py",
+        "backend/core/training/train_runner.py",
+        "backend/core/training/training_config.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
     "ace_music_training_objective": {
       "declared_feature_groups": [],
       "default": "plan",
@@ -7986,6 +7999,7 @@
         "backend/core/style_encoder/style_trainer.py",
         "backend/core/tagger/foveatag/encoder.py",
         "backend/core/tagger/tagger_trainer.py",
+        "backend/core/training/adapters/ace_music_adapter.py",
         "backend/core/training/adapters/base_adapter.py",
         "backend/core/training/adapters/iris_3b_adapter.py",
         "backend/core/training/adapters/ming_image_01_adapter.py",
@@ -10064,6 +10078,7 @@
         "backend/core/models/moss_image/depth_schedule_free.py",
         "backend/core/models/moss_image/optimizer_options.py",
         "backend/core/models/moss_image/schedule_free.py",
+        "backend/core/training/adapters/ace_music_adapter.py",
         "backend/core/training/adapters/yue2_adapter.py",
         "backend/core/training/anima_experiments.py",
         "backend/core/training/base_trainer.py",
@@ -13827,6 +13842,7 @@
       "static_reference_candidates": [
         "backend/api/arch_capabilities.py",
         "backend/api/routes.py",
+        "backend/core/models/ace_music/lm_finetune.py",
         "backend/core/models/ace_music/loader.py",
         "backend/core/models/anima/anima_lora.py",
         "backend/core/models/components/spatial_swap.py",
@@ -14075,9 +14091,9 @@
   "schema_version": 1,
   "source_sha256": {
     "backend/api/__init__.py": "8e6fc12868172f4bd95ce23fb766a0bab62b7711a05169c5a22854ed66fb20a6",
-    "backend/api/arch_capabilities.py": "f0d0b13794537732e84faaa04dab8af9caeb9a48d7faa8a0605d6844ea1b7f11",
-    "backend/api/param_defaults.py": "700cf6adeeaab7a08390182d5b2efb25f87866393da5cf4c10ca9d4b6d585a6d",
-    "backend/api/routes.py": "9b083228fa526d50302c4c7bcbf0109e8236d129a4bc46c25c6b08e58ee81d57",
+    "backend/api/arch_capabilities.py": "cf7f3e3ccfdf23e00f3061234567db8a946c0fb91c7438f1d73e443962c5d10a",
+    "backend/api/param_defaults.py": "db65d89c0d2ea511e28c49aa886bd29413bfb3db8db90ec36f5a8aeeaf5dabb2",
+    "backend/api/routes.py": "4b1f45db9523940fc0b96baeefe212547d5ffd503ff1b9e2aea654d68200ca53",
     "backend/core/adapters/__init__.py": "9282bb0532f8028d71b713f54c7f13d090675c3b11f5b881421b429e0497b557",
     "backend/core/adapters/base_identity.py": "b940bdc801173ae3ea027fc07fe9e03c05997dcd2ede05d981a51ca58e95780a",
     "backend/core/adapters/capability.py": "417e7c0da315f06c8cb652286f412b21bc49856ea4be04c6c3d04fc10834c830",
@@ -14109,15 +14125,16 @@
     "backend/core/models/ace_music/__init__.py": "50d6f8167be738f46885b85694525f53b94eb41e6e416757b484f4e7fedb3193",
     "backend/core/models/ace_music/ace_music_lora.py": "259b34e17867b0562d4dce088c8ebef1b1669d1ca2db9c2be766640556a38779",
     "backend/core/models/ace_music/artifacts.py": "1563b796a1b7af3bf853f83744769f71373bf2e057994c7f32a4a73b03df9a30",
-    "backend/core/models/ace_music/edit.py": "44831af9ecd94db1655807a3e89f3a6b6bf7ffb991a476964f8fdf48c592b7a8",
-    "backend/core/models/ace_music/loader.py": "e0bbd3ad7273fa75ebc2e03e7c663f904eb15a95bf286cbd64fd79b87638658f",
-    "backend/core/models/ace_music/pipeline.py": "d2cb3d0e389903cffe6207a624d4762621a8a9294200710b8656486a248770fc",
+    "backend/core/models/ace_music/edit.py": "67085ebcff2f445953204c9a7af305f947e545d8494d405f1d55cb38aa0366e3",
+    "backend/core/models/ace_music/lm_finetune.py": "486d6171eb0228303f672b60ee5d56ecccb7bba18c142196c0de87502f4f80f6",
+    "backend/core/models/ace_music/loader.py": "8fad18ce1bec24e27ae9b30cb86b780b220f28c263b8f145731d6ecd39bed5ba",
+    "backend/core/models/ace_music/pipeline.py": "60a30262a7e098ccb21f84e576e15715b1c24b511da44661120481c68a4d54e7",
     "backend/core/models/ace_music/plan_training.py": "4b009607605a79ec9fd304f6639c5bfd173eb093cca512dbc261e0f806308304",
     "backend/core/models/ace_music/vendor/__init__.py": "e6c78d718d332a624b8ab818d6231d87fbc657cc4fc218301e6eb7f19176bca3",
     "backend/core/models/ace_music/vendor/audio_output.py": "2950b08e40be0e9c02438c8a9d2f88776fd14563edf34e6a0aeacd5d75927365",
     "backend/core/models/ace_music/vendor/decoder.py": "2fbdba450e5c962c29c085ec284b5899911eccee40671c1979f3b61795e9486a",
     "backend/core/models/ace_music/vendor/dit.py": "057180a7d69262ccb7556f977f077d4ed7c97ef21b2983c0768fcbd01098e1dd",
-    "backend/core/models/ace_music/vendor/lm.py": "7f2d8aba3153766abbd755d4b3c62f24c14f4244fe97905ed094e4638141b2f4",
+    "backend/core/models/ace_music/vendor/lm.py": "07dd04d4e9c6ee41107845bda90e45ae28ada594ef0a52915c0bce90c317fe9e",
     "backend/core/models/ace_music/vendor/protocol.py": "f05b1d02c008ec9553e0a6a4eb2894dceb063f0fd66bedb00a989cf175559877",
     "backend/core/models/ace_music/vendor/qwen35.py": "764cfe05b21af432501d170ec86286c6984a8246413e86756572379f377d296c",
     "backend/core/models/ace_music/vendor/sampling.py": "b7cf66ffa98ed2c72dbdaf2426adbb88fbd0b7740b4d6c038d389626efa0cfc0",
@@ -14901,8 +14918,8 @@
     "backend/core/training/__init__.py": "46abd59e95b6ba6b25f2f18c12518a43bdfdadb1ea41638ad8ed626a4f76f78c",
     "backend/core/training/activation_dispatch_config.py": "87daafae946355dfe32d93d62c37fc24725e7ad7ad39ce3131430ee61169f0d6",
     "backend/core/training/activation_workload.py": "e527aa91fdea031b89af695f9c02d7218c53f40b352e55b6ccda68f86bda6247",
-    "backend/core/training/adapters/__init__.py": "2150bfd6f3c7881f601ffff075e0f94d77175252e41513d92b8205267054d02b",
-    "backend/core/training/adapters/ace_music_adapter.py": "dca5844169f075a9992220865a10d9fff095168da3ae4bc1577c4dfaf0d9ab35",
+    "backend/core/training/adapters/__init__.py": "1c46d816f037728d9aacd22803613f23d6b1bfbe18ae572a8f1f7cf9adf4ac0d",
+    "backend/core/training/adapters/ace_music_adapter.py": "75a6b77f745d7fdce7bf017d231d7ca4b69212c456935e9bcacd9fd791119c62",
     "backend/core/training/adapters/acestep_adapter.py": "32e18867e8140ac195618230b182d6bf074714f24bd8406e56baddf5d67b99a1",
     "backend/core/training/adapters/anima_adapter.py": "b5c884c6aa154bbd58ffe9182f2a65878162a1a3052e0e41c3c209e45b1b801c",
     "backend/core/training/adapters/base_adapter.py": "4dfb2b4d952c634fda780669bc6f82546de9eb4b324d61a1ca42406f2392634c",
@@ -14952,7 +14969,7 @@
     "backend/core/training/arch/yue2.py": "07a71913c3ced79afe5c002af4292bfef93cd50b8a730f7d2b7662b86a10a8f2",
     "backend/core/training/arch/zimage.py": "9807e643611f68f7e806e0d3ec5adb583742c162bdae9bab4715154f2968c1d3",
     "backend/core/training/audio_loader.py": "ac3ca00819aecaba03b230a11f4fae2d5b0e42315b66f57d84fd61754e009c96",
-    "backend/core/training/base_trainer.py": "08afcb271967138ed204ae164528ca34a4e7d102e503cb994f680e57cd05d027",
+    "backend/core/training/base_trainer.py": "2d811b99d86177527a0a054dddfeef2f262dc78e238e89794065719865c1e99a",
     "backend/core/training/block_dropout.py": "b11678d363493a659f6b0803585196b1baf55fb31983fd86dd38e942dc4ff6c7",
     "backend/core/training/bucketing.py": "76f1e47629101caf81247b0f0bfe2d1a148de3014b5d9a8fe3e261db268bc682",
     "backend/core/training/caption_processor.py": "e61be625c494495f68e5ad689c99663fec3e252c71b58517e0278dfc40cf388f",
@@ -14995,7 +15012,7 @@
     "backend/core/training/epoch_timeline.py": "6b755d26c47351927836eef8cd5c3bea60301d4e1f5075d5cbca08f5d7f20ae0",
     "backend/core/training/execution_context.py": "5b917d3a88b0d2791b237b15630033827c211a8008ad4f20f843a8bb3d1c9f12",
     "backend/core/training/exposure_resolution.py": "96f7c338b37ec1b426dcfc8808ce0b6aacec43ce24525881db7232d6bafa6795",
-    "backend/core/training/full_parameter_trainer.py": "7e5e76934c2a53ad13967e9f23f56bb7deaf406b82501d9dc014bd088faf7ba4",
+    "backend/core/training/full_parameter_trainer.py": "86d8a02f82e4cf1a294eb678c7f63e67bed5d23b758080896ccb2eb1ca9958ca",
     "backend/core/training/grad_spike_log.py": "b3c68831995012e24ebcbbeaf2f6442e1f01d337fa52b0784326cff07498c601",
     "backend/core/training/guidance_loss.py": "a595019fc3eb74d28e3715d4cf40e329124de8052e195271095567f837c17c90",
     "backend/core/training/image_preprocessing.py": "b54e5ee44e041ee330752a14a2948c3fde801f036893e47eed372beb3769799f",
@@ -15007,7 +15024,7 @@
     "backend/core/training/latent_snapshot_retention.py": "ee15c55a5ba2bd732c996fcdb86bbd6015c2608ea015382ecb3928e273ff166f",
     "backend/core/training/lllite_module.py": "c558d7a8937c9b3f15217e6a7af06bd8f7a37d501b53c45f4fd1340dec2ae716",
     "backend/core/training/local_refiner.py": "76c9c262dd07bc932c901494245f620be664bee662f64b809cbc55b49d56b27c",
-    "backend/core/training/lora_trainer.py": "21fa9ce2afb6ee8ea57b2de2bc958c60bebc616bbc5a4e67d41ec0252fcf018f",
+    "backend/core/training/lora_trainer.py": "5a6cd7e88cbadce08314fb412dee95cd52f6a1aa1c8da312b3f6fcd06c57c69e",
     "backend/core/training/losses/energy_regularization.py": "3c74c2e8d144cbf60f866ed62b30eac4573b4226f6807d0af06a52d4d57c2e18",
     "backend/core/training/losses/regularization.py": "97fe739ace5373402b3b7f5262151dd9597fafb8ce1425f88e1f2f6245b9359e",
     "backend/core/training/losses/snr_regularization.py": "4732401e45664aa12f5208f50a80b893a970a1d6aa5c60a2a20c86800bd18e71",
@@ -15024,7 +15041,7 @@
     "backend/core/training/mutable_model_residency.py": "afa1f8aecd3648afc3b63096d822e806c170b1428358ea50c9c4d1654a59b83d",
     "backend/core/training/occurrence_checkpoint.py": "07a72e475fc05b0bb03043a0b1cac2491893b5eea2a0c620a349a520db13c24b",
     "backend/core/training/ops/__init__.py": "158aee0127dfff3a78b510d8b6ad845f42870954de85e6058e24a53be5f982ec",
-    "backend/core/training/ops/ace_music_ops.py": "3cef2b78d4751bffb1ca320e9d4693e2fa5051911566b4a497cda32ae6f4b171",
+    "backend/core/training/ops/ace_music_ops.py": "59db0eef0f478999a7ff30c607adf5f2312010684872bb5be13bc9ceff60bb2e",
     "backend/core/training/ops/acestep_ops.py": "a7e97bcf28fcdd7bbadf12a71e854bba91632f27a5e03497ef7d1dcd4c4aeb26",
     "backend/core/training/ops/anima_ops.py": "5b1b3bcf42cd2f7fb2bd9a7ed202621e01aa606500133a5701448e8cb3c94d5c",
     "backend/core/training/ops/crop_decode.py": "453321b1097b3965cc2a7762348823e4a4dd6de42ebf57be3f23c91f517015e2",
@@ -15123,8 +15140,8 @@
     "backend/core/training/temp_pipeline.py": "364e8bf53cd7ce16ce69ce07da62f4d4238dba06a3cf6f22264de334632d3f4d",
     "backend/core/training/timestep_sampler.py": "c00415f6241fcbeb12cbbf112efd49c6f17bd0d17e33aad19c189fe33b125a0b",
     "backend/core/training/token_routing.py": "03f7b23cf186711e56f58d091a4ca3b1d96d2712d77452a6896e246b2ad489cf",
-    "backend/core/training/train_runner.py": "6b3bc1b3112988b387b96ab08d3ada0625902bd0e64cab3da9d91a7bcd2b40f2",
-    "backend/core/training/training_config.py": "b9d82da678f7f3fe255f9ecbe53476be9bd465f5f843bafd1f454e6901a404b0",
+    "backend/core/training/train_runner.py": "5e6de5d9b446ce42ed992d3289d6f0820f145483e3ccbab929b92f0769fb9a14",
+    "backend/core/training/training_config.py": "596535316623c1ffe41f34c4898d84a9e86c086e818f438b18a218f3554e91b8",
     "backend/core/training/training_control_rpc.py": "f76cc63e307095abe4967bbbaaba47a3d199a944065c5669936fea1caf9d8feb",
     "backend/core/training/training_events.py": "748e7979dfc1c59067af7cd8e1fdcf2e93b333bd54cfad3df5a4a3ec130684c6",
     "backend/core/training/training_file_rpc.py": "45306ce396e8519fcc07f7f29cdb63c3aeebd75d3ff05a22d6a5b1713e91f182",
@@ -15182,7 +15199,7 @@
     "frontend/src/components/training/TimestepDistributionGraph.tsx": "7f5fd2faeca90d84eaa4f7d50967904ed27d11e5a66b98e5b112b96945d61bc8",
     "frontend/src/components/training/TrainingArchitecturePanel.tsx": "5cfc7293a56c61837016e728ea39aac2fada1b0acdc6b37ddba20e326dc6b640",
     "frontend/src/components/training/TrainingChartMarkers.tsx": "f2104a4bf38772cf71fd7772627025548ec8b6e79670728def57a642ac1b1620",
-    "frontend/src/components/training/TrainingConfig.tsx": "60ca4769423943ccdb7f3e3957507fdab8ae65ac04947ea70e77f33e5d157b2f",
+    "frontend/src/components/training/TrainingConfig.tsx": "7e8541b759e3401276f7e0389cb2746039838697bbf66a479a541ea7f5f76d61",
     "frontend/src/components/training/TrainingList.tsx": "82440673d2830274bb6c7ebb3c22b6606a6ffe735f8d45496bf6e62cd85a4b48",
     "frontend/src/components/training/TrainingMetricsChart.tsx": "b80aade8d41deb8827076f4b62880f4f838e978a464b60cdffcdd06426e3385b",
     "frontend/src/components/training/TrainingMetricsContext.tsx": "f7bb77646d51f833b305639910f2fa96bbdf5bf4decf99babeffa47cbfeb9ba8",
@@ -15210,10 +15227,10 @@
     "frontend/src/components/training/tagger/TaggerTrainingConfig.tsx": "7e3beee48c024d81b29256086b63da63fa7437c441019345c2b4b00699ce78b4",
     "frontend/src/components/training/tagger/TaggerTrainingMonitor.tsx": "d1fc76c6b4c059ffdd046fd7453cfbd463c4421fa2a27192332a914dc37b7b07",
     "frontend/src/components/training/trainingConfigDefinitions.tsx": "628e5aee5a7ba13b67885a1c37b74b08af2813ba457a1610a13544fb15a8deca",
-    "frontend/src/components/training/trainingParams.ts": "fbdb2271694414117eec5ec09d29ae3263dd5d7c72d48d4cd6178a4448088787",
+    "frontend/src/components/training/trainingParams.ts": "4c333c639a51c2c0dc9e258a3be762a6bc1790d0e7c7dbe79074941aa8e3dc69",
     "frontend/src/components/training/trainingRequestError.ts": "cdcbad1bf18b7c1342ef64d2279d20227837bc1d1ee607b037c60ff593eec9c4",
     "frontend/src/components/training/vae/VaeTrainingConfig.tsx": "964609adf49b8be1ce07b8a25318d423009134786c0ac347c3f0382fa862c778",
-    "frontend/src/utils/api.ts": "349b0f6e19817c93adbc6171ed1159bbe01316f4d3579e4e087131c5c2b5db7d"
+    "frontend/src/utils/api.ts": "827ac81fefb03e5d565efa9732058bcbccc335c56d6fa2061232b7920d006b3f"
   },
   "standalone": {
     "captioner": {

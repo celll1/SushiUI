@@ -201,24 +201,51 @@ def test_plan_loop_trains_and_saves_through_the_shared_token_loop(tmp_path):
     assert any(not torch.equal(a, b) for a, b in zip(params, before))
 
 
-def test_contract_refuses_what_the_plan_loop_cannot_honor(monkeypatch):
+def test_contract_refuses_what_the_plan_loop_cannot_honor(monkeypatch, tmp_path):
     from core.model_loader import ModelLoader
     from core.training.train_runner import _apply_ace_music_training_contract, _architecture_caption_types
     monkeypatch.setattr(ModelLoader, "detect_model_type", staticmethod(lambda _path: "ace_music"))
+    (tmp_path / "config.json").write_text('{"model": "ace-music-v1-flash"}', encoding="utf-8")
+    release = str(tmp_path)
     accepted = {"ace_music_lora_scope": "attention,mlp", "ace_music_plan_caption_type": " detailed "}
-    assert _apply_ace_music_training_contract("release", "lora", accepted)
+    assert _apply_ace_music_training_contract(release, "lora", accepted)
     assert accepted["ace_music_plan_caption_type"] == "detailed"
-    assert _architecture_caption_types("release", accepted) == ["bpm", "keyscale", "timesignature", "language",
+    assert _architecture_caption_types(release, accepted) == ["bpm", "keyscale", "timesignature", "language",
                                                                  "detailed"]
-    for method in ("full_finetune", "relora", "controlnet"):
-        with pytest.raises(ValueError, match="LoRA only"):
-            _apply_ace_music_training_contract("release", method, {})
-    for key, value in (("blocks_to_swap", 4), ("use_ema", True), ("repa_enable", True),
-                       ("guidance_loss_weight", 0.5), ("attention_backend", "flash"),
-                       ("train_text_encoder", True), ("ace_music_training_objective", "music"),
-                       ("ace_music_lora_scope", "mlp"), ("multi_noise_timesteps", 2), ("tread_enable", True)):
-        with pytest.raises(ValueError):
-            _apply_ace_music_training_contract("release", "lora", {key: value})
+    for method in ("relora", "controlnet"):
+        with pytest.raises(ValueError, match="LoRA or full fine-tuning"):
+            _apply_ace_music_training_contract(release, method, {})
+    for method in ("lora", "full_finetune"):
+        for key, value in (("blocks_to_swap", 4), ("use_ema", True), ("repa_enable", True),
+                           ("guidance_loss_weight", 0.5), ("attention_backend", "flash"),
+                           ("train_text_encoder", True), ("ace_music_training_objective", "music"),
+                           ("ace_music_lora_scope", "mlp"), ("multi_noise_timesteps", 2), ("tread_enable", True)):
+            with pytest.raises(ValueError):
+                _apply_ace_music_training_contract(release, method, {key: value})
+    with pytest.raises(ValueError, match="full_finetune only"):
+        _apply_ace_music_training_contract(release, "lora", {"ace_music_train_embeddings": True})
+    assert _apply_ace_music_training_contract(str(tmp_path / "run_step_000001.safetensors"), "lora", {})
+
+
+def test_full_finetune_contract_forces_rounding_and_refuses_unsafe_settings(monkeypatch):
+    from api.arch_capabilities import TRAINING_UNSUPPORTED
+    from api.param_defaults import full_finetune_forces_stochastic_rounding
+    from core.model_loader import ModelLoader
+    from core.training.full_parameter_trainer import FullParameterTrainer
+    from core.training.train_runner import _apply_ace_music_training_contract
+    monkeypatch.setattr(ModelLoader, "detect_model_type", staticmethod(lambda _path: "ace_music"))
+    accepted = {"optimizer": "adamw8bit_ringbuffer", "optimizer_stochastic_rounding": None,
+                "ace_music_train_embeddings": True}
+    assert _apply_ace_music_training_contract("release", "full_finetune", accepted)
+    assert accepted["optimizer_stochastic_rounding"] is True and accepted["gradient_checkpointing"] is True
+    assert full_finetune_forces_stochastic_rounding("ace_music")
+    for key, value, message in (("gradient_checkpointing", False, "gradient_checkpointing"),
+                                ("optimizer", "adamw", "adamw8bit"),
+                                ("optimizer_stochastic_rounding", False, "stochastic_rounding")):
+        with pytest.raises(ValueError, match=message):
+            _apply_ace_music_training_contract("release", "full_finetune", {key: value})
+    assert "full_finetune" not in TRAINING_UNSUPPORTED["ace_music"] and "relora" in TRAINING_UNSUPPORTED["ace_music"]
+    assert FullParameterTrainer._refuse_unsupported_full_finetune("release") == "ace_music"
 
 
 def test_training_api_and_openapi_share_defaults():
@@ -228,8 +255,16 @@ def test_training_api_and_openapi_share_defaults():
     request = TrainingRunCreateRequest(training_method="lora", base_model_path="x")
     spec = yaml.safe_load((Path(__file__).parents[2] / "openapi.yaml").read_text(encoding="utf-8"))
     props = spec["components"]["schemas"]["TrainingRunCreateRequest"]["properties"]
-    for key in ("ace_music_training_objective", "ace_music_lora_scope", "ace_music_plan_caption_type"):
+    for key in ("ace_music_training_objective", "ace_music_lora_scope", "ace_music_plan_caption_type",
+                "ace_music_train_embeddings"):
         assert getattr(request, key) == TRAINING_DEFAULTS[key] == props[key]["default"]
+        assert "example" in props[key]
+    from core.training.training_config import _build_train_section
+    full = TrainingRunCreateRequest(training_method="full_finetune", base_model_path="x",
+                                    ace_music_train_embeddings=True)
+    section = _build_train_section(full.model_dump(), total_steps=1, epochs=None, train_unet=True,
+                                   train_text_encoder=False, arch="ace_music")
+    assert section["ace_music_train_embeddings"] is True
 
 
 def test_edits_refuse_loras():

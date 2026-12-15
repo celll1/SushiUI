@@ -1397,7 +1397,7 @@ _ACE_MUSIC_INERT_CONTROLS = {
 def _apply_ace_music_training_contract(
     base_model_path: str, network_type: str, train_config: Dict[str, Any]
 ) -> bool:
-    """Refuse settings the plan-stage token loop cannot honor (ACE_MUSIC_V1_FLASH_INTEGRATION.md §12)."""
+    """Refuse settings the plan-stage token loop cannot honor (ACE_MUSIC_V1_FLASH_INTEGRATION.md §12-13)."""
     from core.model_loader import ModelLoader
 
     try:
@@ -1405,8 +1405,25 @@ def _apply_ace_music_training_contract(
             return False
     except Exception:
         return False
-    if network_type != "lora":
-        raise ValueError("ACE Music V1 Flash trains plan-stage LoRA only (network.type='lora')")
+    if network_type not in {"lora", "full_finetune"}:
+        raise ValueError("ACE Music V1 Flash trains the plan stage by LoRA or full fine-tuning "
+                         "(network.type='lora' or 'full_finetune')")
+    embeddings = _normalize_scope_flag(train_config, "ace_music_train_embeddings",
+                                       TRAINING_DEFAULTS["ace_music_train_embeddings"])
+    if network_type == "lora" and embeddings:
+        raise ValueError("ace_music_train_embeddings applies to full_finetune only")
+    if network_type == "full_finetune":
+        from core.training.ops.ace_music_ops import FULL_FINETUNE_OPTIMIZERS
+        if not _normalize_scope_flag(train_config, "gradient_checkpointing",
+                                     TRAINING_DEFAULTS["gradient_checkpointing"]):
+            raise ValueError("ACE Music full_finetune requires gradient_checkpointing=true")
+        optimizer = str(train_config.get("optimizer") or TRAINING_DEFAULTS["optimizer"]).lower()
+        if optimizer not in FULL_FINETUNE_OPTIMIZERS:
+            raise ValueError(f"ACE Music full_finetune requires one of {list(FULL_FINETUNE_OPTIMIZERS)}; "
+                             f"got {optimizer!r}")
+        if train_config.get("optimizer_stochastic_rounding") is False:
+            raise ValueError("ACE Music full_finetune requires optimizer_stochastic_rounding=true for BF16 updates")
+        train_config["optimizer_stochastic_rounding"] = True
     objective = str(train_config.get("ace_music_training_objective",
                                      TRAINING_DEFAULTS["ace_music_training_objective"])).strip().lower()
     if objective != "plan":

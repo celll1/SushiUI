@@ -2003,5 +2003,10 @@
     "status": "他architecture専用（静的評価）",
     "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
     "scope": "ACE Music言語モデルのplan stage LoRAのobjective/scopeとplan caption種別。IrisはRGB velocity回帰とIris Linear target registryを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "ace_music_train_embeddings": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "ACE Music言語モデルのplan stage full finetuneでtied token embedding/output headも学習するか。IrisはRGB velocity回帰とIris Linear target registryを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
   }
 }

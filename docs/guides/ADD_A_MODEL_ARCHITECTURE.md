@@ -8,8 +8,8 @@ MiniMax Music 3, YuE2, ACE Music V1 Flash). `ModelType` in `backend/core/model_l
 authoritative *generation* list — check it rather than this sentence if the
 two ever disagree. `ARCH_REGISTRY` in `backend/core/training/arch/__init__.py`
 is the authoritative *training-capable* list; it has 19 entries, including MOSS. MiniMax Music
-3 is generation-only; MOSS exposes LoRA/Full and conditional FP32 ReLoRA; YuE2 exposes Phase-A ABC-planner LoRA only;
-ACE Music V1 Flash exposes plan-stage language-model LoRA only. The former's
+3 is generation-only; MOSS exposes LoRA/Full and conditional FP32 ReLoRA; YuE2 exposes Phase-A ABC-planner LoRA and conditional dense-BF16 Full;
+ACE Music V1 Flash exposes plan-stage language-model LoRA and Full. The former's
 boundary is in `docs/guides/MINIMAX_MUSIC3_DESIGN.md`; the latter is recorded
 in `docs/guides/MODEL_FACTS.md`. Do not assume the two lists
 are always the same size — they diverge with each generation-only or partially-trainable

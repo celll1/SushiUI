@@ -160,7 +160,7 @@ def render(data):
         "|---|---|",
         "| API/defaults/admission | param_defaults, arch_capabilities, training_config, train_runner: shared transport/policy; native per-run guards retain structure/precision constraints. |",
         "| YuE2 ABC | Native train_abc_ar_loop: masked causal-LM tokens, no diffusion timesteps/latents; LoRA and dense-BF16 planner Full use its own loop. |",
-        "| ACE Music plan | Native train_plan_loop: masked causal-LM plan tokens on the LM alone; plan-stage LoRA only; shares ops/token_lm_loop.py with YuE2. |",
+        "| ACE Music plan | Native train_plan_loop: masked causal-LM plan tokens on the LM alone; plan-stage LoRA and full finetune (LM overlay checkpoint); shares ops/token_lm_loop.py with YuE2. |",
         "| Lifecycle | BaseTrainer: data/bucket/cache, MNT/GAS, shared loss helpers, optimizer scheduling, OOM/save/resume/sample/metrics; native hooks provide tensor/objective semantics. |",
         "| Parameters/artifacts | Training adapters: method × architecture ownership; architecture-neutral adapter algebra/capability lives in core/adapters. |",
         "| Geometry/conditioning/objective | ArchHandler + native ops: image/video/audio, RGB/latent/token, text encoder and timestep conventions differ; do not flatten these contracts. |",

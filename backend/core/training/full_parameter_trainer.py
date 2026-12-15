@@ -40,6 +40,7 @@ from .adapters import (
     AceStepFullParameterAdapter,
     SenseNovaFullParameterAdapter,
     YuE2FullParameterAdapter,
+    AceMusicFullParameterAdapter,
 )
 
 
@@ -160,6 +161,14 @@ class FullParameterTrainer(BaseTrainer):
                     writer = getattr(self, "writer", None)
                     if writer is not None:
                         writer.close()
+            if getattr(self, "is_ace_music", False):
+                from core.training.ops.ace_music_ops import train_plan_loop
+                try:
+                    return train_plan_loop(self, *args, **kwargs)
+                finally:
+                    writer = getattr(self, "writer", None)
+                    if writer is not None:
+                        writer.close()
             if "resume_from_checkpoint" not in kwargs:
                 requested = getattr(self, "resume_from_checkpoint", None)
                 if requested:
@@ -275,6 +284,9 @@ class FullParameterTrainer(BaseTrainer):
         elif self.is_yue2:
             self.adapter = YuE2FullParameterAdapter(self)
             print(f"{self.log_prefix} Using YuE2FullParameterAdapter")
+        elif getattr(self, "is_ace_music", False):
+            self.adapter = AceMusicFullParameterAdapter(self)
+            print(f"{self.log_prefix} Using AceMusicFullParameterAdapter")
         elif self.is_sdxl:
             self.adapter = SDXLFullParameterAdapter(self)
             print(f"{self.log_prefix} Using SDXLFullParameterAdapter")

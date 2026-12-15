@@ -422,6 +422,11 @@ class LoRATrainer(BaseTrainer):
                 if metadata.get(field) != value:
                     raise ValueError(f"ACE Music checkpoint metadata {field}={metadata.get(field)!r} "
                                      f"does not match this run's {value!r}")
+            base = str((getattr(self, "ace_music_model_identity", {}) or {}).get("finetune", ""))
+            if metadata.get("ace_music_base_finetune", "") != base:
+                raise ValueError(f"ACE Music LoRA checkpoint was trained on base finetune "
+                                 f"{metadata.get('ace_music_base_finetune', '') or 'none (the release)'}; "
+                                 f"this run's base is {base or 'the release'}")
 
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.convrot_training import validate_resume_metadata

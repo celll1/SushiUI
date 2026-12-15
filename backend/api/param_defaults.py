@@ -3593,6 +3593,8 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "ace_music_lora_scope": "attention",
     # Caption type holding the plan's caption; "" uses the training caption.
     "ace_music_plan_caption_type": "",
+    # Full finetune: also train the tied token embedding / output head.
+    "ace_music_train_embeddings": False,
 
     # ---- REPA (Representation Alignment) ----
     # Aligns a DiT intermediate hidden state with frozen clean-image patch features
@@ -4013,6 +4015,7 @@ FULL_FINETUNE_FORCED_STOCHASTIC_ROUNDING_BY_ARCH: Dict[str, bool] = {
     "_default": False,
     "sensenova": True,
     "yue2": True,
+    "ace_music": True,
 }
 
 

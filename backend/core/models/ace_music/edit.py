@@ -155,9 +155,12 @@ def _crossfade(old, new, length):
     return out
 
 
-def _result(artifacts, song, latent, waveform, seed, windows, edit, timings, components):
+def _result(artifacts, song, latent, waveform, seed, windows, edit, timings, components, stages_run=()):
     effective = dict(artifacts.metadata["effective_config"])
     effective["edit"] = edit
+    effective.pop("lm_finetune", None)
+    if components.get("lm_overlay") is not None:
+        effective["lm_finetune"] = components["lm_overlay"].report(stages_run)
     return AceMusicTxt2AudResult(torch.from_numpy(np.ascontiguousarray(waveform.T)), p.SAMPLE_RATE, seed, song,
                                  latent, windows, effective, timings, dict(components["model_identity"]))
 
@@ -244,17 +247,24 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     settings = _settings(artifacts)
     check = _checker(cancelled)
     lm = components["lm"]
+    overlay = components.get("lm_overlay")
     timings = {}
     started = time.perf_counter()
     try:
         lm.set_depth(int(settings["loop_depth"]))
         _move(lm, device)
+        if overlay is not None:
+            overlay.stage("music")
         runner = StageRunner(lm, components["lm_tokenizer"], device=device)
         result = runner.sample("music", prefix_ids, kept_ids, seed=seed + 1, limit=limit, recipe=sampling,
                                cancelled=cancelled, on_token=lambda stage, n: progress("music", n, limit))
     finally:
-        _move(lm, "cpu")
-        torch.cuda.empty_cache()
+        try:
+            if overlay is not None:
+                overlay.rest()
+        finally:
+            _move(lm, "cpu")
+            torch.cuda.empty_cache()
     timings["lm"] = {"seconds": time.perf_counter() - started, "tokens": result.tokens, "reason": result.reason}
     tokens = p.raw_music_tokens(result.ids, runner.first, runner.last)
     if len(tokens) <= keep_frames:
@@ -302,7 +312,7 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     new_song = dataclasses.replace(song, music_ids=result.ids, music_tokens=tokens, condition=condition)
     edit = dict(edit, seed=seed, frames=[keep_frames, len(tokens)], lm_reason=result.reason, crossfade_samples=fade)
     return _result(artifacts, new_song, latent, out, seed,
-                   [(w.start, w.end, w.overlap, w.redo) for w in windows], edit, timings, components)
+                   [(w.start, w.end, w.overlap, w.redo) for w in windows], edit, timings, components, ("music",))
 
 
 def _music_sampling(artifacts):

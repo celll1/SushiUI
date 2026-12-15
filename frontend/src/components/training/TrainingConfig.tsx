@@ -1906,6 +1906,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       params.train_unet, params.train_text_encoder, senseNovaBlockSwap, isMossImageModel, mossFrozenBlockSwapAllowed, trainingDefaults, params.tread_enable, params.block_skip_rate, params.blockskip_enable,
       params.block_swap_h2d_only, baseModelArch, blocksToSwap, params.num_optimizer_groups]);
 
+  // The backend refuses ace_music_train_embeddings outside full_finetune.
+  useEffect(() => {
+    if (restoringFromYAMLRef.current || preservingRestoredRecipe) return;
+    if (trainingMethod !== "full_finetune" && params.ace_music_train_embeddings) {
+      updateParam("ace_music_train_embeddings", false);
+    }
+  }, [trainingMethod, params.ace_music_train_embeddings, preservingRestoredRecipe, updateParam]);
+
   // SD/SDXL and Iris use architecture-specific Vision sources.
   useEffect(() => {
     if (restoringFromYAMLRef.current || preservingRestoredRecipe || !baseModelPath) return;
@@ -8186,22 +8194,41 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {/* ACE Music V1 Flash plan-stage language-model LoRA */}
-            {baseModelArch === "ace_music" && trainingMethod === "lora" && (() => {
+            {/* ACE Music V1 Flash plan-stage language-model LoRA / full finetune */}
+            {baseModelArch === "ace_music" && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (() => {
               const scope = params.ace_music_lora_scope ?? schemaTrainingDefaults?.ace_music_lora_scope;
+              const full = trainingMethod === "full_finetune";
               return (
                 <div className="space-y-3 rounded border border-cyan-900/60 bg-cyan-950/20 p-3">
                   <div>
                     <div className="text-xs font-medium text-cyan-200">ACE Music plan stage</div>
                     <p className="mt-1 text-xs text-gray-400">
-                      Trains a LoRA on the language model&apos;s plan (caption, duration, bpm, key, time signature,
+                      {full
+                        ? "Trains every language-model tensor, including the loop injection, except the tied token embedding unless the option below is on, "
+                        : "Trains a LoRA "}
+                      on the language model&apos;s plan (caption, duration, bpm, key, time signature,
                       language) from the training caption and the &quot;lyrics&quot; caption type. Plan fields come from
                       the caption types bpm, keyscale, timesignature and language and from the audio duration.
-                      Generation applies the adapter during the plan stage only. Music-token and DiT training are
+                      {full
+                        ? " Requires gradient checkpointing and adamw8bit, adamw8bit_ringbuffer, lion8bit_ringbuffer or adafactor; stochastic rounding is forced on. Each checkpoint holds the language-model tensors that differ from the release (the trained ones, plus those changed by a finetune file used as the base) and the absolute path of the release directory it applies to; generation uses them during the plan stage only."
+                        : " Generation applies the adapter during the plan stage only."}
+                      {" "}Music-token and DiT training are
                       not available: the release has no audio tokenizer or encoder.
                     </p>
                   </div>
-                  <div>
+                  {full && (
+                    <label className="flex items-start gap-2 text-xs text-gray-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={!!(params.ace_music_train_embeddings ?? schemaTrainingDefaults?.ace_music_train_embeddings)}
+                        disabled={!schemaTrainingDefaults}
+                        onChange={(e) => updateParam("ace_music_train_embeddings", e.target.checked)}
+                        className="mt-0.5 w-3.5 h-3.5"
+                      />
+                      <span>Also train the tied token embedding / output head (280,845 x 2048)</span>
+                    </label>
+                  )}
+                  {!full && <div>
                     <div className="text-xs text-gray-300 mb-1">LoRA targets</div>
                     <label className="flex items-center gap-1.5 text-xs text-gray-300">
                       <input type="checkbox" checked readOnly className="w-3.5 h-3.5" />
@@ -8219,7 +8246,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       />
                       Also train MLP gate/up/down projections
                     </label>
-                  </div>
+                  </div>}
                   <div>
                     <label htmlFor="ace-music-plan-caption-type" className="block text-xs text-gray-300 mb-1">
                       Plan caption type

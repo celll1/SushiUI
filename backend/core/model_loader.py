@@ -649,6 +649,10 @@ class ModelLoader:
         if isinstance(model_path, str) and model_path.startswith("scratch:minit2i:"):
             return "minit2i"
 
+        from core.models.ace_music.lm_finetune import is_ace_music_file
+        if is_ace_music_file(model_path):
+            return "ace_music"
+
         from core.models.iris_3b.loader import is_iris_package
         if is_iris_package(model_path):
             return "iris_3b"
@@ -2427,6 +2431,10 @@ class ModelLoader:
         if model_type == "yue2":
             from core.models.yue2.loader import load_yue2_from_path
             return load_yue2_from_path(file_path, torch.bfloat16)
+
+        if model_type == "ace_music":
+            from core.models.ace_music.loader import load_ace_music_from_path
+            return load_ace_music_from_path(file_path, torch.bfloat16)
 
         is_v_prediction = ModelLoader.detect_v_prediction(file_path)
 

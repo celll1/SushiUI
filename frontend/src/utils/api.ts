@@ -7626,10 +7626,12 @@ export interface TrainingRunCreateRequest {
   yue2_lora_scope?: "attention" | "attention,mlp";
   yue2_abc_mode?: "full" | "melody";
   yue2_allow_truncated_targets?: boolean;
-  // ACE Music V1 Flash plan-stage language-model LoRA.
+  // ACE Music V1 Flash plan-stage language-model LoRA / full finetune.
   ace_music_training_objective?: "plan";
   ace_music_lora_scope?: "attention" | "attention,mlp";
   ace_music_plan_caption_type?: string;
+  // full_finetune only: also train the tied token embedding / output head.
+  ace_music_train_embeddings?: boolean;
   // VAE swap: train into another VAE's latent space. "registry:<key>" |
   // "file:<path>" | "model:<path>"; "" keeps the base model's own VAE.
   // Candidates come from GET /training/vae-sources; full_finetune only.

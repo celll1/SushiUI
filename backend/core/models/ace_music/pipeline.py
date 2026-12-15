@@ -107,15 +107,33 @@ class Residency:
 
 @torch.inference_mode()
 def generate(components, params, device, seed, cancelled, progress, on_stage=None) -> AceMusicTxt2AudResult:
-    """``on_stage(stage)`` runs before each language-model stage and with ``None`` once the LM is done."""
+    """``on_stage(stage)`` runs before each language-model stage and with ``None`` once the LM is done.
+
+    A loaded finetune (``lm_overlay``) is swapped in for its stages first and the base restored in every case.
+    """
     dit = components["dit"]
     residency = Residency(device, bool(params.get("keep_models_hot")),
                           (components["lm"], dit.prompt_encoder, dit.lyrics_encoder, dit.model, components["decoder"]))
+    overlay = components.get("lm_overlay")
+    finetuned = []
+    hook = on_stage
+    if overlay is not None:
+        def hook(stage):
+            overlay.stage(stage)
+            finetuned.append(stage)
+            if on_stage is not None:
+                on_stage(stage)
     try:
-        return _generate(components, params, device, seed, cancelled, progress, residency, on_stage)
+        result = _generate(components, params, device, seed, cancelled, progress, residency, hook)
     except BaseException:
         residency.abort()
         raise
+    finally:
+        if overlay is not None:
+            overlay.rest()
+    if overlay is not None:
+        result.effective_config["lm_finetune"] = overlay.report(finetuned)
+    return result
 
 
 def _generate(components, params, device, seed, cancelled, progress, residency, on_stage) -> AceMusicTxt2AudResult:

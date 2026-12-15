@@ -4542,6 +4542,13 @@ class BaseTrainer(ABC):
             print(f"{self.log_prefix} YuE2 checkpoint loaded successfully as base model")
             return
 
+        if self.is_ace_music:
+            self.model_path = checkpoint_path
+            from core.training.ops import ace_music_ops
+            ace_music_ops.load_components(self)
+            print(f"{self.log_prefix} ACE Music finetune loaded over its base release")
+            return
+
         if self.is_sensenova:
             self.model_path = checkpoint_path
             from core.training.ops import sensenova_ops

@@ -7821,6 +7821,26 @@ paths:
                   gradient_checkpointing: true
                   optimizer: adafactor
                   sample_every: 0
+              ace_music_plan_full_finetune:
+                summary: ACE Music V1 Flash plan-stage full finetune of the language model
+                value:
+                  training_method: full_finetune
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: ace-music-plan-full
+                  dataset_configs:
+                  - dataset_id: 1
+                  total_steps: 1000
+                  train_unet: true
+                  train_text_encoder: false
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  gradient_checkpointing: true
+                  optimizer: adamw8bit
+                  attention_backend: native
+                  ace_music_training_objective: plan
+                  ace_music_plan_caption_type: ''
+                  ace_music_train_embeddings: false
+                  sample_every: 0
               moss_convrot_relora:
                 summary: MOSS ReLoRA with explicit owned-target FP32 materialization
                 value:
@@ -26712,8 +26732,10 @@ components:
         `.acemusic.json`/`.acemusic.npz` sidecar with the plan, score, tokens and latents. ACE Music applies ordinary LoRA
         files with `model_type` ace_music to its language model only while the stages listed in their `ace_music_apply_stages`
         metadata run (the plan stage for a trained plan LoRA), and unloads them before the DiT; its edits on /generate/aud2aud
-        and /generate/outpaint/audio refuse LoRA. ACE Music refuses negative prompts, reference audio, block swapping and
-        runtime quantization.
+        and /generate/outpaint/audio refuse LoRA. A loaded plan-stage full finetune (an LM overlay file) holds its tensors
+        in the language model only while the stages in its `ace_music_apply_stages` metadata run and the release values
+        otherwise; edits use it only when `music` is listed. `effective_config.lm_finetune` names the stages that ran with
+        it. ACE Music refuses negative prompts, reference audio, block swapping and runtime quantization.
       properties:
         ace_music_auto_duration:
           type: boolean
@@ -40554,10 +40576,17 @@ components:
           enum:
           - plan
           default: plan
-          description: ACE Music V1 Flash training objective (LoRA only). Supervises the language model's plan (the YAML
-            between <think> and </think>) after the chat prompt built from the training caption and the lyrics caption;
-            the prompt tokens are masked. The adapter is saved with ace_music_apply_stages=plan and is applied only
-            during the plan stage at generation. Loop depth is fixed at the release default 2.
+          description: ACE Music V1 Flash training objective (LoRA or full_finetune). Supervises the language model's plan
+            (the YAML between <think> and </think>) after the chat prompt built from the training caption and the lyrics
+            caption; the prompt tokens are masked. The adapter or finetune is saved with ace_music_apply_stages=plan and is
+            applied only during the plan stage at generation. Loop depth is fixed at the release default 2. A full_finetune
+            trains every language-model tensor, including the loop injection, except the tied token embedding unless
+            ace_music_train_embeddings is true, and requires gradient_checkpointing=true and an optimizer among adamw8bit,
+            adamw8bit_ringbuffer, lion8bit_ringbuffer and adafactor; optimizer_stochastic_rounding is forced on. Its
+            checkpoint holds the language-model tensors that differ from the release (the trained ones, plus those changed
+            by a finetune file used as the base), named lm.<key in lm/model.safetensors>, lm_loop.projection.weight, and
+            lm_loop.scale / lm_loop.decay as the module holds them (the release stores dt_bias / log_a), with the absolute
+            release path and digest in its metadata; loading it as a model reads that release and overlays the file.
           example: plan
         ace_music_lora_scope:
           type: string
@@ -40576,6 +40605,12 @@ components:
             the training caption. The plan's bpm, keyscale, timesignature and language come from the caption types of
             those names and its duration from the audio item.
           example: ''
+        ace_music_train_embeddings:
+          type: boolean
+          default: false
+          description: ACE Music V1 Flash full_finetune only. Also trains the tied token embedding / output head
+            (280,845 x 2048); the checkpoint then also holds it. Refused with training_method lora.
+          example: false
         run_name:
           type: string
           nullable: true

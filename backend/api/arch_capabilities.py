@@ -1287,10 +1287,9 @@ _add_training_unsupported(
 _add_training_unsupported(
     "yue2", "relora",
     "YuE2 Phase A supports ordinary LoRA only; merging into its ConvRot INT8 base is not implemented")
-for _method in ("relora", "full_finetune"):
-    _add_training_unsupported(
-        "ace_music", _method,
-        "ACE Music V1 Flash trains plan-stage LoRA on its language model only; ReLoRA and full fine-tuning are not implemented")
+_add_training_unsupported(
+    "ace_music", "relora",
+    "ACE Music V1 Flash trains its language model's plan stage by LoRA or full fine-tuning; ReLoRA is not implemented")
 _add_training_unsupported(
     "qwen_image_21", "relora",
     "Qwen-Image 2.1 ReLoRA merging is not implemented; use LoRA or full_finetune")

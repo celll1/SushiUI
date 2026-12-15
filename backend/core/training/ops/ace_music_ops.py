@@ -1,14 +1,17 @@
-"""ACE Music V1 Flash plan-stage LoRA training (design: docs/plans/ACE_MUSIC_V1_FLASH_INTEGRATION.md §12)."""
+"""ACE Music V1 Flash plan-stage LoRA and full-finetune training (docs/plans/ACE_MUSIC_V1_FLASH_INTEGRATION.md §12-13)."""
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import Counter
+from pathlib import Path
 
 import torch
 
 ACE_MUSIC_TRAINING_PROTOCOL_VERSION = "ace-music-plan-v1"
 LYRICS_CAPTION_TYPE = "lyrics"
+FULL_FINETUNE_OPTIMIZERS = ("adamw8bit", "adamw8bit_ringbuffer", "lion8bit_ringbuffer", "adafactor")
 
 
 def caption_types(train_config: dict) -> list[str]:
@@ -21,14 +24,17 @@ def caption_types(train_config: dict) -> list[str]:
 
 
 def load_components(trainer) -> None:
-    """Load the language model and its tokenizer only; the DiT and decoder stay on disk."""
+    """Load the language model and its tokenizer only; the DiT and decoder stay on disk.
+
+    ``trainer.model_path`` is the release directory or a finetune file (a full-finetune resume).
+    """
     from api.param_defaults import TRAINING_DEFAULTS
     config = trainer.config or {}
     objective = str(config.get("ace_music_training_objective", TRAINING_DEFAULTS["ace_music_training_objective"]))
     if objective != "plan":
         raise ValueError(f"ACE Music training objective {objective!r} is not available; only 'plan' is")
-    if getattr(trainer, "trains_base_weights", False):
-        raise ValueError("ACE Music trains plan-stage LoRA only; full fine-tuning is not implemented")
+    if getattr(trainer, "trains_base_weights", False) and not getattr(trainer, "gradient_checkpointing", False):
+        raise ValueError("ACE Music full_finetune requires gradient_checkpointing=true")
     if getattr(trainer, "train_text_encoder", False):
         raise ValueError("ACE Music's prompt is read by the language model being trained; "
                          "train_text_encoder must be false")
@@ -49,6 +55,8 @@ def load_components(trainer) -> None:
     trainer.noise_scheduler = None
     trainer.vae_latent_channels = 128
     trainer.ace_music_model_identity = {**components["model_identity"], "loop_depth": LOOP_DEPTH}
+    trainer.ace_music_base_release = components["root"]
+    trainer.ace_music_overlaid = tuple(components["overlaid"])
     lm.requires_grad_(False)
     lm.gradient_checkpointing = bool(getattr(trainer, "gradient_checkpointing", False))
     lm.to(trainer.device)
@@ -168,6 +176,25 @@ def plan_step(lm, batch: dict) -> torch.Tensor:
     return loss
 
 
+def resume_full_weights(trainer, resume_from_checkpoint):
+    """The step of the finetune file ``BaseTrainer`` loaded as the base; ``None`` when ``latest`` found none."""
+    from core.models.ace_music.lm_finetune import read_metadata
+    loaded = Path(getattr(trainer, "_loaded_checkpoint_path", "") or "")
+    if not loaded.is_file():
+        if str(resume_from_checkpoint).lower() == "latest":
+            return None
+        raise ValueError("ACE Music full-finetune resume was not loaded as the base model")
+    match = re.search(r"_step_(\d+)", loaded.name)
+    if match is None:
+        raise ValueError(f"Cannot determine the ACE Music resume step from {loaded.name}")
+    metadata = read_metadata(loaded) or {}
+    for field, value in trainer.adapter.resume_metadata().items():
+        if metadata.get(field) != value:
+            raise ValueError(f"ACE Music checkpoint metadata {field}={metadata.get(field)!r} "
+                             f"does not match this run's {value!r}")
+    return int(match.group(1))
+
+
 def train_plan_loop(trainer, *, datasets, batch_size=1, gradient_accumulation_steps=1, **kwargs):
     """Token-native plan-stage loop; it never enters image/latent cache code."""
     from core.models.ace_music.plan_training import collate
@@ -181,6 +208,10 @@ def train_plan_loop(trainer, *, datasets, batch_size=1, gradient_accumulation_st
                            text_encoding_mode=config.get("text_encoding_mode", TRAINING_DEFAULTS["text_encoding_mode"]))
     if batch_size < 1 or gradient_accumulation_steps < 1:
         raise ValueError("ACE Music batch size and gradient accumulation must be positive")
+    full = bool(getattr(trainer, "trains_base_weights", False))
+    if full and str(kwargs.get("optimizer_type", "adamw")).lower() not in FULL_FINETUNE_OPTIMIZERS:
+        raise ValueError(f"ACE Music full_finetune requires one of {list(FULL_FINETUNE_OPTIMIZERS)}; "
+                         f"got {kwargs.get('optimizer_type')!r}")
     examples = prepare_plan_items(trainer, datasets)
     pad_id = _pad_id(trainer.tokenizer)
 
@@ -195,6 +226,7 @@ def train_plan_loop(trainer, *, datasets, batch_size=1, gradient_accumulation_st
         trainer, label="ACE Music", examples=examples, collate=collate_batch, compute_loss=plan_step,
         refresh_examples=_refresh_examples(trainer, datasets, built_for=0),
         datasets=datasets, dataset_fingerprint=_dataset_fingerprint(trainer, datasets),
-        resume_weights=lambda request: resume_adapter_weights(trainer, request, label="ACE Music"),
+        resume_weights=(lambda request: resume_full_weights(trainer, request)) if full else
+        (lambda request: resume_adapter_weights(trainer, request, label="ACE Music")),
         batch_size=batch_size, gradient_accumulation_steps=gradient_accumulation_steps,
         **{name: kwargs[name] for name in names if name in kwargs})

@@ -16231,10 +16231,11 @@ class TrainingRunCreateRequest(BaseModel):
     yue2_lora_scope: Literal["attention", "attention,mlp"] = TRAINING_DEFAULTS["yue2_lora_scope"]
     yue2_abc_mode: Literal["full", "melody"] = TRAINING_DEFAULTS["yue2_abc_mode"]
     yue2_allow_truncated_targets: bool = TRAINING_DEFAULTS["yue2_allow_truncated_targets"]
-    # ACE Music V1 Flash plan-stage LoRA (loop depth fixed at the release default).
+    # ACE Music V1 Flash plan-stage LoRA / full finetune (loop depth fixed at the release default).
     ace_music_training_objective: Literal["plan"] = TRAINING_DEFAULTS["ace_music_training_objective"]
     ace_music_lora_scope: Literal["attention", "attention,mlp"] = TRAINING_DEFAULTS["ace_music_lora_scope"]
     ace_music_plan_caption_type: str = TRAINING_DEFAULTS["ace_music_plan_caption_type"]
+    ace_music_train_embeddings: bool = TRAINING_DEFAULTS["ace_music_train_embeddings"]
     # REPA (Representation Alignment). Accepted for every architecture whose
     # handler answers repa_tap(); refused (never ignored) for the others.
     repa_enable: bool = TRAINING_DEFAULTS["repa_enable"]

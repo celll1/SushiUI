@@ -52,6 +52,10 @@ def ortho_epsilon(directory) -> float | None:
 
 
 class LoopInjection(nn.Module):
+    # Buffer -> release tensor copied unchanged; derived buffer -> release tensor of its shape and dtype.
+    STORED = {"projection": "projection.weight"}
+    DERIVED = {"scale": "dt_bias", "decay": "log_a"}
+
     def __init__(self, width: int, context: int = CONTEXT, ortho_eps: float | None = None):
         super().__init__()
         self.ortho_eps = ortho_eps
@@ -72,7 +76,7 @@ class LoopInjection(nn.Module):
             raise ValueError("ACE Music loop weights are not finite")
         loop = cls(width, context, ortho_eps)
         step = torch.nn.functional.softplus(dt_bias.float())
-        loop.projection = projection.to(dtype).contiguous()
+        loop.projection = saved[cls.STORED["projection"]].to(dtype).contiguous()
         loop.scale = step.to(dtype)
         loop.decay = torch.exp(-step * log_a.float().exp()).to(dtype)
         # The release ships no state table; the reference builds it from this CPU seed.

@@ -196,32 +196,61 @@ def _model_identity(root: Path, torch_dtype) -> dict:
             "source": "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash"}
 
 
+def _finetune(path):
+    """The overlay file's preflight when ``path`` is a finetune file rather than the release directory."""
+    from .lm_finetune import is_ace_music_file, preflight_finetune
+    if release_root(path) is None and is_ace_music_file(path):
+        return preflight_finetune(path)
+    return None
+
+
 def load_ace_music_lm(path, torch_dtype=torch.bfloat16, *, depth: int = LOOP_DEPTH) -> dict:
-    """Load only the language model and its tokenizer onto the CPU (plan-stage training)."""
+    """Load only the language model and its tokenizer onto the CPU (plan-stage training).
+
+    A finetune file is applied to every tensor it holds; ``overlaid`` names them.
+    """
+    from .lm_finetune import apply_finetune, finetune_identity
     from .vendor.lm import LoopedLM
     from .vendor.qwen35 import TowerConfig
+    finetune = _finetune(path)
+    if finetune is not None:
+        path = finetune["root"]
     preflight_ace_music(path)
     root = release_root(path)
     config = TowerConfig.from_dict(json.loads((root / "lm/config.json").read_text(encoding="utf-8")))
     with torch.device("meta"):
         lm = LoopedLM(config, depth=depth)
     _load_lm_weights(root, lm, torch_dtype)
+    identity = _model_identity(root, torch_dtype)
+    if finetune is not None:
+        apply_finetune(lm, finetune, torch_dtype, staged=False)
+        identity.update(finetune_identity(finetune))
     _finish((lm,))
     lm_tokenizer = load_lm_tokenizer(root)
     if len(lm_tokenizer) != lm.config.vocab_size:
         raise ValueError("The ACE Music LM tokenizer does not match its vocabulary")
-    return dict(type="ace_music", root=str(root), lm=lm, lm_tokenizer=lm_tokenizer,
-                model_identity=_model_identity(root, torch_dtype))
+    return dict(type="ace_music", root=str(root), lm=lm, lm_tokenizer=lm_tokenizer, model_identity=identity,
+                overlaid=tuple(finetune["modules"].values()) if finetune is not None else ())
 
 
 def load_ace_music_from_path(path, torch_dtype=torch.bfloat16, *, depth: int = LOOP_DEPTH) -> dict:
-    """Load the LM, DiT and decoder onto the CPU; generation stages them onto the device."""
+    """Load the LM, DiT and decoder onto the CPU; generation stages them onto the device.
+
+    A finetune file overlays the LM during the stages in its ``ace_music_apply_stages`` (``lm_overlay``).
+    """
+    from .lm_finetune import apply_finetune, covers_every_stage, finetune_identity
     from .vendor.decoder import unfold_bundle
+    finetune = _finetune(path)
+    if finetune is not None:
+        path = finetune["root"]
     preflight_ace_music(path)
     root = release_root(path)
     lm, dit, decoder, dit_raw, decoder_config = build_empty(root, depth)
     from .vendor.qwen35 import Rotary, TowerConfig
     _load_lm_weights(root, lm, torch_dtype)
+    overlay = None
+    if finetune is not None:
+        overlay = apply_finetune(lm, finetune, torch_dtype, staged=not covers_every_stage(finetune["stages"]))
     dit.load_state_dict(_read(root / "dit/weights.safetensors"), strict=True, assign=True)
     dit.model.transformer.rotary = Rotary(TowerConfig.from_dict(dit_raw["tower"]))
     for encoder in (dit.prompt_encoder, dit.lyrics_encoder):
@@ -232,8 +261,11 @@ def load_ace_music_from_path(path, torch_dtype=torch.bfloat16, *, depth: int = L
     lm_tokenizer, dit_tokenizer = load_tokenizers(root)
     if len(lm_tokenizer) != lm.config.vocab_size:
         raise ValueError("The ACE Music LM tokenizer does not match its vocabulary")
+    identity = _model_identity(root, torch_dtype)
+    if finetune is not None:
+        identity.update(finetune_identity(finetune))
     return dict(type="ace_music", root=str(root), lm=lm, dit=dit, decoder=decoder,
                 lm_tokenizer=lm_tokenizer, dit_tokenizer=dit_tokenizer,
                 sampler_settings=dict(dit_raw.get("sampler") or {}), decoder_config=decoder_config,
                 sample_rate=48000, frame_rate=25, latent_channels=128,
-                model_identity=_model_identity(root, torch_dtype))
+                model_identity=identity, lm_overlay=overlay)

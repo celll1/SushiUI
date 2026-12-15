@@ -10,7 +10,7 @@ list is `ModelType` in `backend/core/model_loader.py`; the authoritative
 *training-capable* list is `ARCH_REGISTRY` in
 `backend/core/training/arch/__init__.py` (19 entries — MiniMax Music 3 is
 generation-only; YuE2 trains Phase-A ABC-planner LoRA and conditional dense-BF16 Full;
-ACE Music V1 Flash trains plan-stage language-model LoRA only). SenseNova U1.5 trains LoRA and either
+ACE Music V1 Flash trains plan-stage language-model LoRA and Full). SenseNova U1.5 trains LoRA and either
 MoT half by full parameter, refuses `relora` and `controlnet`, and carries a
 per-run contract enforced before the model loads — the contract itself lives in
 `docs/guides/SENSENOVA_TRAINING_DESIGN.md`, and a copy here has already drifted

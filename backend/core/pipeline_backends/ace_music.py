@@ -132,6 +132,12 @@ class AceMusicMixin:
                 raise ValidationError("ACE Music score is too long",
                                       detail=f"The score has {count} tokens; the score stage holds {ABC_TOKENS}.")
         lora_files = self._prepare_ace_music_loras(params.get("loras") or [], params["ace_music_loop_depth"])
+        overlay = self.ace_music_components.get("lm_overlay")
+        if overlay is not None and overlay.loop_depth.isdigit() and \
+                int(overlay.loop_depth) != int(params["ace_music_loop_depth"]):
+            self._ace_music_lora_warn(
+                f"ACE Music finetune '{overlay.name}' was trained at loop depth {overlay.loop_depth}; "
+                f"this generation uses {int(params['ace_music_loop_depth'])}", "ace_music_finetune_loop_depth")
         applied = {}
 
         def on_stage(stage):
@@ -156,6 +162,11 @@ class AceMusicMixin:
                     self._ace_music_lora_warn(
                         f"ACE Music LoRA '{file.name}' applies to {', '.join(stages)}; "
                         f"this generation ran {', '.join(applied)}", "ace_music_lora_stage_not_run")
+        finetune = result.effective_config.get("lm_finetune")
+        if finetune is not None and not finetune["stages"]:
+            self._ace_music_lora_warn(
+                f"ACE Music finetune '{finetune['file']}' applies to {', '.join(finetune['apply_stages'])}; "
+                f"this generation ran none of them", "ace_music_finetune_stage_not_run")
         return result
 
     def _ace_music_edit(self, params, reference_audio, progress_callback, run):

@@ -429,11 +429,12 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             if text_encoder_file or clip_projection_file or kwargs.get("vae_path") or kwargs.get("text_encoder_path"):
                 raise ValueError("YuE2 currently loads its bundled tokenizer and VAE only")
             preflight_yue2(source, require_runtime=True)
+        from core.models.ace_music.lm_finetune import is_ace_music_file, preflight_finetune
         from core.models.ace_music.loader import is_ace_music_root, preflight_ace_music
-        if is_ace_music_root(source):
+        if is_ace_music_root(source) or is_ace_music_file(source):
             if text_encoder_file or clip_projection_file or kwargs.get("vae_path") or kwargs.get("text_encoder_path"):
                 raise ValueError("ACE Music V1 Flash loads its own language model, DiT and decoder only")
-            preflight_ace_music(source)
+            preflight_ace_music(source if is_ace_music_root(source) else preflight_finetune(source)["root"])
         hybrid_preflight = None
         if hybrid is not None:
             # HEADER-ONLY, and before anything is torn down: a refused hybrid
@@ -676,8 +677,13 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 self.current_attention_type = "normal"
                 self._sushi_wiring = ACE_MUSIC_WIRING
                 identity = model_result["model_identity"]
+                if identity.get("finetune"):
+                    from utils.hash_cache import get_cached_file_hash
+                    model_hash = get_cached_file_hash(source)
+                else:
+                    model_hash = identity["release_digest"]
                 self.current_model_info = dict(source_type=source_type, source=source, type="ace_music",
-                    is_audio=True, is_v_prediction=False, model_hash=identity["release_digest"],
+                    is_audio=True, is_v_prediction=False, model_hash=model_hash,
                     sample_rate=48000, frame_rate=25, latent_frame_rate=25, latent_channels=128,
                     weight_license=identity["license"], weight_source=identity["source"])
                 self._save_last_model(source_type, source, pipeline_type)

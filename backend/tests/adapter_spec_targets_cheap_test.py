@@ -365,6 +365,7 @@ SHIPPED_PAIRS = {
     "ming_image_01": ORDINARY_ONLY,
     "moss_image": WITH_DENSE_DORA,
     "yue2": ORDINARY_ONLY,
+    "ace_music": ORDINARY_ONLY,
     "flux2": ADDITIVE_LYCORIS,
     "ltx2": ADDITIVE_LYCORIS,
     "minimax_h3": ADDITIVE_LYCORIS,
@@ -447,7 +448,7 @@ class TestArchAdapterCapability:
 
     def test_each_architecture_declares_its_additive_design_boundary(self):
         for name, handler in self._registry().items():
-            assert handler.adapter_capability.additive_family is (name != "yue2"), name
+            assert handler.adapter_capability.additive_family is (name not in {"yue2", "ace_music"}), name
 
     def test_a_decomposed_non_lora_pair_names_every_half_that_is_missing(self):
         """DoHa/DoKr are blocked twice over where the additive algebra is not
@@ -499,7 +500,7 @@ class TestArchAdapterCapability:
             "ltx2": "dense_only", "minimax_h3": "deferred",
             "acestep": "dense_only", "sensenova": "deferred",
             "qwen_image_21": "deferred", "ming_image_01": "deferred", "moss_image": "dense",
-            "yue2": "refused",
+            "yue2": "refused", "ace_music": "deferred",
         }
         actual = {name: handler.adapter_capability.initial_dora
                   for name, handler in self._registry().items()}

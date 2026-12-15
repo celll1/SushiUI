@@ -141,6 +141,10 @@ def inline_x0_sign(ops_path: Path) -> Optional[str]:
     return _unique(signs, ops_path.name)
 
 
+#: Token-native loops (cross-entropy) have no velocity target and no ops train_step.
+TOKEN_NATIVE = {"yue2", "ace_music"}
+
+
 def ops_module_path(handler_cls) -> Path:
     """The ops module the handler's train_step delegates to, read from its source."""
     src = inspect.getsource(handler_cls.train_step)
@@ -152,7 +156,9 @@ def ops_module_path(handler_cls) -> Path:
 def handlers_by_ops_module() -> dict:
     """ops module file name -> the handler class names whose train_step uses it."""
     owners: dict = {}
-    for cls in ARCH_REGISTRY.values():
+    for name, cls in ARCH_REGISTRY.items():
+        if name in TOKEN_NATIVE:
+            continue
         owners.setdefault(ops_module_path(cls).name, set()).add(cls.__name__)
     return owners
 
@@ -172,12 +178,17 @@ class DeclarationTest(unittest.TestCase):
     def test_declaration_matches_the_target_construction(self):
         for name, cls in ARCH_REGISTRY.items():
             with self.subTest(arch=name):
+                if name in TOKEN_NATIVE:
+                    self.assertIsNone(cls.velocity_sign)
+                    continue
                 self.assertEqual(target_sign(ops_module_path(cls)), cls.velocity_sign)
 
     def test_declaration_matches_the_inline_x0_recovery(self):
         """Only the modules that still recover x_0 inline; the rest derive None."""
         seen = set()
         for name, cls in ARCH_REGISTRY.items():
+            if name in TOKEN_NATIVE:
+                continue
             derived = inline_x0_sign(ops_module_path(cls))
             if derived is None:
                 continue

@@ -2175,12 +2175,9 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           top_k: aceSource.top_k,
           repetition_penalty: aceSource.repetition_penalty,
         } : {}),
-        // LoRA is not applied on MiniMax Music 3 (arch_capabilities "lora";
-        // the UI hides the selector for it below), but the field is still
-        // carried through unconditionally: on ACE-Step it is the real
-        // generation-time LoRA list, and on Music 3 an empty/hidden selector
-        // means `params.loras` is always [] there anyway.
-        loras: ownAudioControls ? [] : params.loras,
+        // ACE-Step and ACE Music apply the selected LoRAs (ACE Music during the
+        // stages each file declares); YuE2 and MiniMax Music 3 show no selector.
+        loras: freshIsYue2 ? [] : params.loras,
         // Weight-only quantization (both axes). The panel controls are rendered
         // from arch capabilities, and `acestep` is now in runtime_int8_archs +
         // quantized_linear_archs, so these must be carried into the audio
@@ -4208,7 +4205,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           </Card>
         )}
 
-        {isAudio && !isMusic3 && !isYue2 && !isAceMusic && visibility.lora && (
+        {isAudio && !isMusic3 && !isYue2 && visibility.lora && (
           <LoRASelector
             value={params.loras || []}
             onChange={(loras) => {

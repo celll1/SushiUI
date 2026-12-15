@@ -3315,6 +3315,7 @@ class BaseTrainer(ABC):
         self.is_acestep = (model_type == "acestep")
         self.is_sensenova = (model_type == "sensenova")
         self.is_yue2 = (model_type == "yue2")
+        self.is_ace_music = (model_type == "ace_music")
         self.is_sdxl = False
 
         # P3a: zimage + sd/sdxl loader BODIES moved to ops/ free functions. They
@@ -3341,6 +3342,9 @@ class BaseTrainer(ABC):
             ming_image_01_ops.load_components(self)
         elif self.is_yue2:
             yue2_ops.load_components(self)
+        elif self.is_ace_music:
+            from core.training.ops import ace_music_ops
+            ace_music_ops.load_components(self)
         elif self.is_sensenova:
             sensenova_ops.load_components(self)
         elif self.is_ltx2:
@@ -4478,6 +4482,7 @@ class BaseTrainer(ABC):
         self.is_acestep = (model_type == "acestep")
         self.is_sensenova = (model_type == "sensenova")
         self.is_yue2 = (model_type == "yue2")
+        self.is_ace_music = (model_type == "ace_music")
         self.is_sdxl = False
 
         if self.is_iris_3b:
@@ -7747,6 +7752,9 @@ class BaseTrainer(ABC):
         if getattr(self, 'is_yue2', False) and getattr(self, 'train_unet', True):
             lrs.append(resolve_component_lr(self, 'unet_lr', label="YuE2 AR planner"))
             names.append("YuE2-AR")
+        if getattr(self, 'is_ace_music', False) and getattr(self, 'train_unet', True):
+            lrs.append(resolve_component_lr(self, 'unet_lr', label="ACE Music language model"))
+            names.append("ACE-Music-LM")
 
         # ControlNetTrainer sets train_unet=False (it never trains the base UNet)
         # but still creates a single optimizer group over ITS OWN module at

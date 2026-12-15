@@ -277,7 +277,7 @@ for _method in ("relora", "controlnet"):
 TRAINING_DECLARED_ARCHS = frozenset({
     "iris_3b", "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
     "krea2", "qwen_image_21", "flux2", "ltx2", "minimax_h3", "acestep", "sensenova",
-    "yue2", "ming_image_01", "moss_image",
+    "yue2", "ming_image_01", "moss_image", "ace_music",
 })
 
 # ---------------------------------------------------------------------------
@@ -1287,6 +1287,10 @@ _add_training_unsupported(
 _add_training_unsupported(
     "yue2", "relora",
     "YuE2 Phase A supports ordinary LoRA only; merging into its ConvRot INT8 base is not implemented")
+for _method in ("relora", "full_finetune"):
+    _add_training_unsupported(
+        "ace_music", _method,
+        "ACE Music V1 Flash trains plan-stage LoRA on its language model only; ReLoRA and full fine-tuning are not implemented")
 _add_training_unsupported(
     "qwen_image_21", "relora",
     "Qwen-Image 2.1 ReLoRA merging is not implemented; use LoRA or full_finetune")
@@ -1326,6 +1330,9 @@ _add_training_feature_unsupported(
 _add_training_feature_unsupported(
     "yue2", "block_swap",
     "YuE2 retains only the AR planner on the training device and has no training block-swap conductor")
+_add_training_feature_unsupported(
+    "ace_music", "block_swap",
+    "ACE Music plan training keeps only the 3.6 GiB language model on the training device and has no training block-swap conductor")
 # --- Fused optimizer groups -------------------------------------------------
 # `num_optimizer_groups` is only read inside the `if self.blocks_to_swap > 0`
 # branch of base_trainer.setup_optimizer, so it governs nothing wherever block
@@ -1337,6 +1344,9 @@ for _a in ["sd15", "sdxl"]:
 _add_training_feature_unsupported(
     "yue2", "fused_optimizer_groups",
     "fused optimizer groups are only set up with training block swap, which YuE2 does not implement")
+_add_training_feature_unsupported(
+    "ace_music", "fused_optimizer_groups",
+    "fused optimizer groups are only set up with training block swap, which ACE Music does not implement")
 _add_training_feature_unsupported(
     "sensenova", "fused_optimizer_groups",
     "SenseNova full fine-tuning applies and releases each gradient through per-parameter optimizer hooks; batched fused optimizer groups would violate that memory contract",
@@ -1365,6 +1375,7 @@ for _a, _why in [
     ("acestep", "AceStepLoRAAdapter/AceStepFullParameterAdapter keep the Qwen3-Embedding-0.6B text encoder frozen"),
     ("minimax_h3", "the Qwen3-VL conditioner is read one decoder layer at a time off a memory-mapped 48 GiB file precisely so it never becomes resident; there is no configuration in which its weights and the DiT's are both on the GPU"),
     ("yue2", "YuE2 trains the embedded AR score planner; it has no separate trainable text encoder"),
+    ("ace_music", "ACE Music trains the language model that reads the prompt; the DiT's prompt and lyric encoders are not loaded"),
 ]:
     _add_training_feature_unsupported(_a, "text_encoder_training", _why)
 _add_training_feature_unsupported(
@@ -1490,6 +1501,9 @@ _add_training_feature_unsupported(
 _add_training_feature_unsupported(
     "yue2", "training_samples",
     "YuE2 training-time audio previews are not wired; generation remains available through the normal txt2aud endpoint")
+_add_training_feature_unsupported(
+    "ace_music", "training_samples",
+    "ACE Music training loads only the language model, so it renders no audio previews; generation remains available through txt2aud")
 
 # --- VAE --------------------------------------------------------------------
 # --- VAE swap ---------------------------------------------------------------
@@ -1578,6 +1592,12 @@ _add_training_feature_unsupported(
 _add_training_feature_unsupported(
     "yue2", "vae_swap",
     "YuE2 ABC-planner training never enters the acoustic latent path, so replacing the audio VAE has no defined training effect")
+_add_training_feature_unsupported(
+    "ace_music", "vae",
+    "ACE Music plan training reads text only; the DiT and audio decoder are not loaded")
+_add_training_feature_unsupported(
+    "ace_music", "vae_swap",
+    "ACE Music plan training never enters the latent path, so replacing the audio decoder has no defined training effect")
 # --- Layer-wise LR decay ----------------------------------------------------
 # `lr_layer_decay` scales a param group by the depth of the block its
 # parameters sit in, and depth comes from ArchHandler.depth_blocks -- the same
@@ -1702,6 +1722,7 @@ _GUIDANCE_LOSS_REFUSALS = {
     "minimax_h3": "guidance-distilled: inference has no CFG uncond branch to extrapolate from",
     "acestep": "guidance-distilled: inference has no CFG uncond branch to extrapolate from",
     "yue2": "no diffusion CFG training path",
+    "ace_music": "no diffusion CFG training path",
 }
 for _a in sorted(TRAINING_DECLARED_ARCHS - GUIDANCE_LOSS_ARCHS):
     _add_training_feature_unsupported(_a, "guidance_loss", _GUIDANCE_LOSS_REFUSALS.get(
@@ -2444,12 +2465,13 @@ _add("yue2", "block_swap",
 _add("yue2", "vae_tiling",
      "YuE2 uses vae_decode_mode and vae_tile_frames instead of image VAE tiling controls")
 
-# ACE Music V1 Flash: the evaluated PyTorch recipe runs the DiT without guidance.
+# ACE Music V1 Flash: the evaluated PyTorch recipe runs the DiT without guidance. LoRA applies to the
+# language model during the stages a file declares (ace_music_apply_stages); edits refuse it.
 for _feature in FEATURE_PARAMS:
-    _add("ace_music", _feature, "ACE Music V1 Flash does not implement this shared generation control")
+    if _feature != "lora":
+        _add("ace_music", _feature, "ACE Music V1 Flash does not implement this shared generation control")
 _add("ace_music", "negative_prompt",
      "ACE Music V1 Flash has no negative-text conditioning; its DiT runs without guidance")
-_add("ace_music", "lora", "generation-time LoRA is not implemented for ACE Music V1 Flash")
 _add("ace_music", "block_swap", "ACE Music V1 Flash stages its language model, DiT and decoder; block swapping is not implemented")
 _add("ace_music", "vae_tiling", "ACE Music V1 Flash decodes in fixed 128-frame chunks; image VAE tiling does not apply")
 _add("ace_music", "vae_override", "the ACE Music decoder is specific to its 128-channel latent")

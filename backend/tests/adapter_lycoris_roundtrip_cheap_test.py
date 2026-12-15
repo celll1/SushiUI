@@ -1056,10 +1056,10 @@ def test_flux2_covers_both_components_at_their_own_strength_rules(
 # --------------------------------------------------------------------------
 
 #: Shared session fixtures whose additive families remain closed.
-NOT_ENABLED = ("qwen_image_21",)
+NOT_ENABLED = ("qwen_image_21", "ace_music")
 
 
-@pytest.mark.parametrize("unenabled", ("sd15", "sdxl", "qwen_image_21"))
+@pytest.mark.parametrize("unenabled", ("sd15", "sdxl", "qwen_image_21", "ace_music"))
 @pytest.mark.parametrize("algorithm", ALGEBRAS)
 def test_the_capability_gate_still_refuses_a_family_no_row_enables(
         algorithm, unenabled):
@@ -1103,7 +1103,7 @@ def test_every_session_architecture_is_on_exactly_one_side_of_the_boundary():
     assert all((Path(__file__).parent/name).is_file() for name in separate.values())
     for name in NAMES:
         assert {(a,False) for a in ALGEBRAS}<=ENABLED_ADAPTER_PAIRS[name],name
-    for name in ('sd15','sdxl','qwen_image_21','ming_image_01','yue2'):
+    for name in ('sd15','sdxl','qwen_image_21','ming_image_01','yue2','ace_music'):
         assert ENABLED_ADAPTER_PAIRS[name]==frozenset({ORDINARY_LORA}),name
     assert ENABLED_ADAPTER_PAIRS['moss_image']==frozenset(ADAPTER_PAIRS)
 

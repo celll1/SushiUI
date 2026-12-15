@@ -32,6 +32,7 @@ ARCH_DISPLAY_NAMES: Dict[str, str] = {
     "minimax_h3": "MiniMax H3",
     "minimax_music3": "MiniMax Music 3",
     "yue2": "YuE2",
+    "ace_music": "ACE Music V1 Flash",
     "sensenova": "SenseNova U1.5",
     "qwen_image_21": "Qwen-Image 2.1",
     "ming_image_01": "Ming-Image 0.1",

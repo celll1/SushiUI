@@ -1681,7 +1681,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     } else if (
       arch === "anima" || arch === "lens" || arch === "ideogram4" ||
       arch === "minit2i" || arch === "krea2" || arch === "ltx2" || arch === "acestep" ||
-      arch === "minimax_h3" || arch === "yue2"
+      arch === "minimax_h3" || arch === "yue2" || arch === "ace_music"
     ) {
       // Other bf16-native DiT archs: same bf16 dtype preset as Z-Image/FLUX.2.
       // These models' weights are bfloat16, so bf16 training is the correct default
@@ -8185,6 +8185,60 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
               </div>
             )}
+
+            {/* ACE Music V1 Flash plan-stage language-model LoRA */}
+            {baseModelArch === "ace_music" && trainingMethod === "lora" && (() => {
+              const scope = params.ace_music_lora_scope ?? schemaTrainingDefaults?.ace_music_lora_scope;
+              return (
+                <div className="space-y-3 rounded border border-cyan-900/60 bg-cyan-950/20 p-3">
+                  <div>
+                    <div className="text-xs font-medium text-cyan-200">ACE Music plan stage</div>
+                    <p className="mt-1 text-xs text-gray-400">
+                      Trains a LoRA on the language model&apos;s plan (caption, duration, bpm, key, time signature,
+                      language) from the training caption and the &quot;lyrics&quot; caption type. Plan fields come from
+                      the caption types bpm, keyscale, timesignature and language and from the audio duration.
+                      Generation applies the adapter during the plan stage only. Music-token and DiT training are
+                      not available: the release has no audio tokenizer or encoder.
+                    </p>
+                  </div>
+                  <div>
+                    <div className="text-xs text-gray-300 mb-1">LoRA targets</div>
+                    <label className="flex items-center gap-1.5 text-xs text-gray-300">
+                      <input type="checkbox" checked readOnly className="w-3.5 h-3.5" />
+                      Attention and gated delta-net projections (all 24 layers)
+                    </label>
+                    <label className="mt-1 flex items-center gap-1.5 text-xs text-gray-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={scope === "attention,mlp"}
+                        disabled={!schemaTrainingDefaults}
+                        onChange={(e) => updateParam(
+                          "ace_music_lora_scope", e.target.checked ? "attention,mlp" : "attention"
+                        )}
+                        className="w-3.5 h-3.5"
+                      />
+                      Also train MLP gate/up/down projections
+                    </label>
+                  </div>
+                  <div>
+                    <label htmlFor="ace-music-plan-caption-type" className="block text-xs text-gray-300 mb-1">
+                      Plan caption type
+                    </label>
+                    <input
+                      id="ace-music-plan-caption-type"
+                      type="text"
+                      value={params.ace_music_plan_caption_type ?? schemaTrainingDefaults?.ace_music_plan_caption_type ?? ""}
+                      onChange={(e) => updateParam("ace_music_plan_caption_type", e.target.value)}
+                      placeholder="empty = training caption"
+                      className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
+                    />
+                    <p className="mt-1 text-xs text-gray-500">
+                      Caption type written as the plan&apos;s caption; items without it use the training caption.
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
 
             {isIris3BModel && trainingMethod === "lora" && (
               <div>

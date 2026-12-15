@@ -13,6 +13,7 @@ class YuE2ArchHandler(ArchHandler):
         additive_reason=PHASE2_PENDING,
         quantized_base_reason="YuE2 Phase A supports ordinary LoRA over its frozen ConvRot INT8 base",
     )
+    velocity_sign = None  # token cross-entropy, no velocity target
     pixel_align = 1
     consumes_reconstruction_loss_weight = False
     consumes_crop_decode_loss = False

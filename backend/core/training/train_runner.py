@@ -173,7 +173,8 @@ def _is_bf16_native_base_model(base_model_path: str) -> bool:
     try:
         from core.model_loader import ModelLoader
         return ModelLoader.detect_model_type(base_model_path) in (
-            "lens", "ltx2", "acestep", "minimax_h3", "sensenova", "yue2", "qwen_image_21", "ming_image_01")
+            "lens", "ltx2", "acestep", "minimax_h3", "sensenova", "yue2", "ace_music", "qwen_image_21",
+            "ming_image_01")
     except Exception:
         return False
 
@@ -1383,6 +1384,61 @@ def _apply_yue2_training_contract(
     return True
 
 
+_ACE_MUSIC_INERT_CONTROLS = {
+    "blocks_to_swap": "block swap", "num_optimizer_groups": "fused optimizer groups", "use_ema": "EMA checkpoints",
+    "repa_enable": "REPA", "regularization_type": "diffusion regularization losses",
+    "torch_compile": "torch_compile", "fp8_base_dtype": "fp8_base_dtype",
+    "guidance_loss_weight": "the guidance-target loss", "cfg_uncond_drop_rate": "CFG null-condition training",
+    "use_reference_images": "reference images", "tread_enable": "TREAD", "block_skip_rate": "stochastic depth",
+    "blockskip_enable": "BlockSkip", "vae_swap_source": "VAE swap", "latent_refiner": "the latent refiner",
+}
+
+
+def _apply_ace_music_training_contract(
+    base_model_path: str, network_type: str, train_config: Dict[str, Any]
+) -> bool:
+    """Refuse settings the plan-stage token loop cannot honor (ACE_MUSIC_V1_FLASH_INTEGRATION.md §12)."""
+    from core.model_loader import ModelLoader
+
+    try:
+        if ModelLoader.detect_model_type(base_model_path) != "ace_music":
+            return False
+    except Exception:
+        return False
+    if network_type != "lora":
+        raise ValueError("ACE Music V1 Flash trains plan-stage LoRA only (network.type='lora')")
+    objective = str(train_config.get("ace_music_training_objective",
+                                     TRAINING_DEFAULTS["ace_music_training_objective"])).strip().lower()
+    if objective != "plan":
+        raise ValueError("ACE Music supports ace_music_training_objective='plan' only")
+    scope = str(train_config.get("ace_music_lora_scope", TRAINING_DEFAULTS["ace_music_lora_scope"])).strip().lower()
+    if scope not in {"attention", "attention,mlp"}:
+        raise ValueError("ACE Music ace_music_lora_scope must be 'attention' or 'attention,mlp'")
+    plan_type = train_config.get("ace_music_plan_caption_type", TRAINING_DEFAULTS["ace_music_plan_caption_type"])
+    if not isinstance(plan_type, str):
+        raise ValueError("ACE Music ace_music_plan_caption_type must be a caption type name or ''")
+    train_config["ace_music_training_objective"] = objective
+    train_config["ace_music_lora_scope"] = scope
+    train_config["ace_music_plan_caption_type"] = plan_type.strip()
+    if not _normalize_scope_flag(train_config, "train_unet", True):
+        raise ValueError("ACE Music plan training requires train_unet=true")
+    for key, what in (("train_text_encoder", "a separate text encoder"), ("train_image_encoder", "an image encoder"),
+                      ("train_vision_encoder", "a vision encoder")):
+        if _normalize_scope_flag(train_config, key, False):
+            raise ValueError(f"ACE Music has no trainable {what}; set {key}=false")
+    backend = train_config.get("attention_backend") or ("flash" if train_config.get("use_flash_attention") else "native")
+    if backend != "native":
+        raise ValueError("ACE Music training supports native attention only")
+    if int(train_config.get("multi_noise_timesteps", 1) or 1) != 1:
+        raise ValueError("ACE Music plan training is a causal-LM objective; multi_noise_timesteps must be 1")
+    for key, what in _ACE_MUSIC_INERT_CONTROLS.items():
+        value = train_config.get(key)
+        if value in (None, TRAINING_DEFAULTS.get(key)) or value in (False, 0, "", "off", "none"):
+            continue
+        raise ValueError(f"ACE Music plan training does not implement {what}; unset {key}")
+    return True
+
+
 def _apply_dit_checkpoint_contract(
     base_model_path: str, train_config: Dict[str, Any]
 ) -> None:
@@ -1578,6 +1634,7 @@ def _prepare_training_process_config(
         raise ValueError("Residual rewiring supports LoRA/Full and MOSS ReLoRA training")
     _apply_dit_checkpoint_contract(base_model_path, train_config)
     _apply_yue2_training_contract(base_model_path, network_type, train_config)
+    _apply_ace_music_training_contract(base_model_path, network_type, train_config)
     _preflight_sensenova_before_dataset_config(
         base_model_path, network_type, train_config
     )
@@ -1646,14 +1703,24 @@ def _preflight_cfg_null_caption_conflict(
                          else exc.message)
 
 
-def _preflight_minimax_h3_caption_contract(
+_CAPTION_DROPOUT_REFUSALS = {
+    "minimax_h3": ("MiniMax-H3", "requires a non-empty caption for every item and cannot use "
+                                 "whole-caption dropout because its text encoder rejects an empty presentation"),
+    "ace_music": ("ACE Music", "plan training needs a caption for every item: generation always gives the plan "
+                               "stage a caption, and the plan stage has no null-condition branch"),
+}
+
+
+def _preflight_caption_dropout_contract(
     base_model_path: str, dataset_configs: List[Dict[str, Any]], datasets_db,
 ) -> None:
-    """Reject whole-caption dropout for MiniMax-H3 before dataset/model work."""
+    """Reject whole-caption dropout before dataset/model work for architectures that need every caption."""
     from core.training.training_config import _detect_arch
 
-    if _detect_arch(base_model_path) != "minimax_h3":
+    refusal = _CAPTION_DROPOUT_REFUSALS.get(_detect_arch(base_model_path))
+    if refusal is None:
         return
+    label, reason = refusal
 
     offenders = []
     for ds_config in dataset_configs:
@@ -1667,12 +1734,12 @@ def _preflight_minimax_h3_caption_contract(
             rate = float(processing.get("caption_dropout_rate", 0.0) or 0.0)
         except (TypeError, ValueError) as exc:
             raise ValueError(
-                f"MiniMax-H3 dataset {dataset.name or dataset.path!r} has an invalid "
+                f"{label} dataset {dataset.name or dataset.path!r} has an invalid "
                 "caption_dropout_rate; expected a number in [0, 1]."
             ) from exc
         if not 0.0 <= rate <= 1.0:
             raise ValueError(
-                f"MiniMax-H3 dataset {dataset.name or dataset.path!r} has an invalid "
+                f"{label} dataset {dataset.name or dataset.path!r} has an invalid "
                 f"caption_dropout_rate={rate:g}; expected a number in [0, 1]."
             )
         if rate > 0.0:
@@ -1680,11 +1747,16 @@ def _preflight_minimax_h3_caption_contract(
 
     if offenders:
         detail = ", ".join(f"{name!r}={rate:g}" for name, rate in offenders)
-        raise ValueError(
-            "MiniMax-H3 requires a non-empty caption for every item and cannot use "
-            "whole-caption dropout because its text encoder rejects an empty "
-            f"presentation. Set caption_dropout_rate=0 for: {detail}."
-        )
+        raise ValueError(f"{label} {reason}. Set caption_dropout_rate=0 for: {detail}.")
+
+
+def _architecture_caption_types(base_model_path: str, train_config: Dict[str, Any]) -> List[str]:
+    """Caption types an architecture's examples read beyond the training caption."""
+    from core.model_loader import ModelLoader
+    if ModelLoader.detect_model_type(base_model_path) == "ace_music":
+        from core.training.ops.ace_music_ops import caption_types
+        return caption_types(train_config)
+    return []
 
 
 def _validate_minimax_h3_captions(
@@ -2959,7 +3031,7 @@ def main():
         # cannot share a run with whole-caption dropout.
         _preflight_cfg_null_caption_conflict(
             train_config, run.base_model_path, dataset_configs, datasets_db)
-        _preflight_minimax_h3_caption_contract(
+        _preflight_caption_dropout_contract(
             run.base_model_path, dataset_configs, datasets_db)
         _preflight_minimax_h3_reference_dataset_contract(
             run.base_model_path, dataset_configs, datasets_db)
@@ -3020,7 +3092,8 @@ def main():
             from core.training.sensenova_tasks import required_caption_types
             task_caption_types = required_caption_types(task_views)
             from core.training.concept_matching import auxiliary_caption_types
-            task_caption_types = list(dict.fromkeys([*task_caption_types, *auxiliary_caption_types(train_config.get("concept_batch_order"))]))
+            task_caption_types = list(dict.fromkeys([*task_caption_types, *auxiliary_caption_types(train_config.get("concept_batch_order")),
+                                                     *_architecture_caption_types(run.base_model_path, train_config)]))
             output_dir = Path(run.output_dir)
             is_resume = start_epoch > 0
             dataset_items = get_dataset_items_cached(
@@ -3122,7 +3195,8 @@ def main():
 
                 auxiliary_types = required_caption_types(task_views)
                 from core.training.concept_matching import auxiliary_caption_types
-                auxiliary_types = list(dict.fromkeys([*auxiliary_types, *auxiliary_caption_types(train_config.get("concept_batch_order"))]))
+                auxiliary_types = list(dict.fromkeys([*auxiliary_types, *auxiliary_caption_types(train_config.get("concept_batch_order")),
+                                                      *_architecture_caption_types(run.base_model_path, train_config)]))
 
                 items = get_dataset_items_cached(
                     db=datasets_db,
@@ -3416,10 +3490,10 @@ def main():
             from core.model_loader import ModelLoader
 
             model_type = ModelLoader.detect_model_type(run.base_model_path)
-            if model_type == "yue2":
+            if model_type in ("yue2", "ace_music"):
                 trainer.noise_process = "token_causal"
                 trainer.prediction_target = "cross_entropy"
-                print("[TrainRunner] YuE2 objective: token_causal + cross_entropy")
+                print(f"[TrainRunner] {model_type} objective: token_causal + cross_entropy")
             else:
                 model_pred_config = ModelLoader.detect_prediction_config(
                     run.base_model_path, model_type
@@ -4311,11 +4385,11 @@ def main():
             from core.model_loader import ModelLoader
 
             model_type = ModelLoader.detect_model_type(run.base_model_path)
-            if model_type == "yue2":
+            if model_type in ("yue2", "ace_music"):
                 model_pred_config = {
                     "noise_process": "token_causal",
                     "prediction_target": "cross_entropy",
-                    "source": "YuE2 ABC planner contract",
+                    "source": f"{model_type} token-native planner contract",
                 }
             else:
                 model_pred_config = ModelLoader.detect_prediction_config(run.base_model_path, model_type)
@@ -4373,7 +4447,7 @@ def main():
             trainer.noise_process = training_noise_process
             trainer.prediction_target = training_prediction_target
 
-            if model_type != "yue2":
+            if model_type not in ("yue2", "ace_music"):
                 _validate_latent_io(trainer, train_config)
 
             if getattr(trainer,"is_moss_image",False):

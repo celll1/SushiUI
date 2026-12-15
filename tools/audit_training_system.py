@@ -55,7 +55,9 @@ def collect():
         cls, hooks = _class_hooks(path)
         records[arch] = {
             "handler": cls, "source": path,
-            "execution_loop": "core.training.ops.yue2_ops.train_abc_ar_loop" if arch == "yue2" else "core.training.base_trainer.BaseTrainer.train",
+            "execution_loop": {"yue2": "core.training.ops.yue2_ops.train_abc_ar_loop",
+                               "ace_music": "core.training.ops.ace_music_ops.train_plan_loop"}.get(
+                arch, "core.training.base_trainer.BaseTrainer.train"),
             "methods": {method: {"refusal": cap.TRAINING_UNSUPPORTED.get(arch, {}).get(method),
                 "features": {feature: cap.training_feature_unsupported_reason(arch, feature, method)
                              for feature in sorted(cap.TRAINING_FEATURE_PARAMS)},
@@ -158,6 +160,7 @@ def render(data):
         "|---|---|",
         "| API/defaults/admission | param_defaults, arch_capabilities, training_config, train_runner: shared transport/policy; native per-run guards retain structure/precision constraints. |",
         "| YuE2 ABC | Native train_abc_ar_loop: masked causal-LM tokens, no diffusion timesteps/latents; LoRA and dense-BF16 planner Full use its own loop. |",
+        "| ACE Music plan | Native train_plan_loop: masked causal-LM plan tokens on the LM alone; plan-stage LoRA only; shares ops/token_lm_loop.py with YuE2. |",
         "| Lifecycle | BaseTrainer: data/bucket/cache, MNT/GAS, shared loss helpers, optimizer scheduling, OOM/save/resume/sample/metrics; native hooks provide tensor/objective semantics. |",
         "| Parameters/artifacts | Training adapters: method × architecture ownership; architecture-neutral adapter algebra/capability lives in core/adapters. |",
         "| Geometry/conditioning/objective | ArchHandler + native ops: image/video/audio, RGB/latent/token, text encoder and timestep conventions differ; do not flatten these contracts. |",

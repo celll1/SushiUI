@@ -76,6 +76,7 @@ ENABLED_ADAPTER_PAIRS: Mapping[str, FrozenSet[AdapterPair]] = MappingProxyType({
     "acestep": _ADDITIVE_LYCORIS,
     "sensenova": _ADDITIVE_LYCORIS,
     "yue2": _ORDINARY_ONLY,
+    "ace_music": _ORDINARY_ONLY,
 })
 
 #: THE TRAINING axis: which families a trainer may CONSTRUCT, save and resume
@@ -108,6 +109,7 @@ TRAINABLE_ADAPTER_PAIRS: Mapping[str, FrozenSet[AdapterPair]] = MappingProxyType
     "acestep": _ADDITIVE_LYCORIS,
     "sensenova": _ORDINARY_ONLY,
     "yue2": _ORDINARY_ONLY,
+    "ace_music": _ORDINARY_ONLY,
 })
 
 #: The two axes a caller may ask about. ``require()`` takes one explicitly:
@@ -265,6 +267,7 @@ BLOCK_SWAP_ADAPTER_ORDER: Mapping[str, str] = MappingProxyType({
     "acestep": PACKED_WITH_BLOCK,
     "sensenova": PACKED_WITH_BLOCK,
     "yue2": NO_BLOCK_SWAP,
+    "ace_music": NO_BLOCK_SWAP,
     # The offloader is already built when the adapters install, so a branch over
     # a swapped-out block is built on the HOST and nothing ever moves it:
     # _minit2i_stage_transformer / _ensure_ltx2_block_swap_wrapper, and

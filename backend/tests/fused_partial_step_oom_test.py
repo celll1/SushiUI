@@ -873,10 +873,10 @@ def test_the_fused_install_is_not_gated_on_any_architecture():
 
 
 def test_every_training_capable_architecture_reaches_it():
-    """Diffusion wrappers delegate; YuE2 alone uses its native AR loop."""
+    """Diffusion wrappers delegate; YuE2 and ACE Music use their token-native loops."""
     from core.training.arch import ARCH_REGISTRY
 
-    assert len(ARCH_REGISTRY) == 18
+    assert len(ARCH_REGISTRY) == 19
     for module in ("lora_trainer.py", "full_parameter_trainer.py"):
         tree = ast.parse((BACKEND / "core" / "training" / module).read_text(encoding="utf-8"))
         overrides = [
@@ -892,13 +892,21 @@ def test_every_training_capable_architecture_reaches_it():
             direct=[item for item in outer[0].body if isinstance(item,ast.Return)]
             assert len(direct)==1 and ast.unparse(direct[0])=="return super().train(*args, **kwargs)"
             returns=[item for statement in outer[0].body for item in ast.walk(statement) if isinstance(item,ast.Return)]
-            assert {ast.unparse(item) for item in returns}=={
-                "return super().train(*args, **kwargs)","return train_abc_ar_loop(self, *args, **kwargs)"}
+            expected={"return super().train(*args, **kwargs)","return train_abc_ar_loop(self, *args, **kwargs)"}
+            if module == "lora_trainer.py":
+                expected.add("return train_plan_loop(self, *args, **kwargs)")
+            assert {ast.unparse(item) for item in returns}==expected
             yue=next(item for item in outer[0].body if isinstance(item,ast.If)
                 and isinstance(item.test,ast.Call) and isinstance(item.test.func,ast.Name)
                 and item.test.func.id=="getattr" and item.test.args[1].value=="is_yue2")
             assert [ast.unparse(item) for item in ast.walk(yue) if isinstance(item,ast.Return)]==[
                 "return train_abc_ar_loop(self, *args, **kwargs)"]
+            if module == "lora_trainer.py":
+                ace=next(item for item in outer[0].body if isinstance(item,ast.If)
+                    and isinstance(item.test,ast.Call) and isinstance(item.test.func,ast.Name)
+                    and item.test.func.id=="getattr" and item.test.args[1].value=="is_ace_music")
+                assert [ast.unparse(item) for item in ast.walk(ace) if isinstance(item,ast.Return)]==[
+                    "return train_plan_loop(self, *args, **kwargs)"]
 
 
 @pytest.mark.parametrize("optimizer_type", [

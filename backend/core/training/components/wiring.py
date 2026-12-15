@@ -27,6 +27,7 @@ from core.models.components.wiring import (  # noqa: F401
     MINIMAX_H3_WIRING,
     SENSENOVA_WIRING,
     YUE2_WIRING,
+    ACE_MUSIC_WIRING,
     TemporalSpec,
     LTX2_TEMPORAL,
     MINIMAX_H3_TEMPORAL,
@@ -58,4 +59,5 @@ __all__ = [
     "MINIMAX_H3_WIRING",
     "SENSENOVA_WIRING",
     "YUE2_WIRING",
+    "ACE_MUSIC_WIRING",
 ]

@@ -72,7 +72,7 @@ function latentRefusalReason(
 // (backend/core/extensions/lora_manager.py). "unknown" stays last.
 const LORA_ARCH_GROUP_ORDER = [
   "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4",
-  "minit2i", "krea2", "moss_image", "sensenova", "ltx2", "minimax_h3", "acestep", "unknown",
+  "minit2i", "krea2", "moss_image", "sensenova", "ltx2", "minimax_h3", "acestep", "ace_music", "unknown",
 ];
 
 interface LoRASelectorProps {

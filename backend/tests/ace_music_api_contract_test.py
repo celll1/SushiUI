@@ -20,7 +20,8 @@ def test_validation_accepts_defaults_and_refuses_foreign_controls():
     from api.generation_utils import validate_ace_music_request
     defaults = audio_defaults_for_arch("ace_music")
     validate_ace_music_request(resolved(), {"prompt": "x"}, defaults)
-    for supplied, overrides in (({"negative_prompt": "noise"}, {}), ({"loras": [{"path": "a"}]}, {}),
+    validate_ace_music_request(resolved(), {"loras": [{"path": "a", "strength": 1.0}]}, defaults)
+    for supplied, overrides in (({"negative_prompt": "noise"}, {}),
                                 ({"yue2_cot": "off"}, {}), ({"wat": 1}, {}),
                                 ({}, {"ace_music_language": "xx"}), ({}, {"ace_music_score": "no header"}),
                                 ({}, {"top_k": 0}), ({}, {"prompt": " "}),

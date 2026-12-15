@@ -3,6 +3,105 @@ import random
 
 
 class AceMusicMixin:
+    @staticmethod
+    def _ace_music_resolve_lora_path(raw_path):
+        from core.extensions.lora_manager import lora_manager
+        return lora_manager._resolve_lora_path(raw_path)
+
+    @staticmethod
+    def _ace_music_lora_warn(message, code):
+        try:
+            from api.generation_status import add_warning
+            add_warning(message, code=code)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _ace_music_prepare_lora_file(file):
+        from core.adapters import AdapterIncompatible
+        from core.models.ace_music.ace_music_lora import group_lora_tensors, normalize_stages
+        declared = str(file.metadata.get("model_type") or file.metadata.get("modelspec.architecture") or "").lower()
+        if declared and declared != "ace_music":
+            raise AdapterIncompatible(
+                f"ACE Music LoRA '{file.name}' must declare model_type='ace_music', got {declared}")
+        try:
+            stages = normalize_stages(str(file.metadata.get("ace_music_apply_stages") or ""))
+        except ValueError as exc:
+            raise AdapterIncompatible(f"ACE Music LoRA '{file.name}': {exc}") from exc
+        grouped = group_lora_tensors(file.tensors)
+        if not grouped:
+            raise AdapterIncompatible(f"ACE Music LoRA '{file.name}' has no recognized complete branches")
+        return {"stages": stages, "grouped": grouped}
+
+    @staticmethod
+    def _ace_music_declared_branches(tensors, _components):
+        from core.adapters.groups import declared_groups
+        from core.models.ace_music.ace_music_lora import STEM_PREFIX
+        return len(declared_groups(tensors, lambda stem: stem if stem.startswith(STEM_PREFIX) else None))
+
+    @property
+    def _ace_music_lora_session(self):
+        session = getattr(self, "_ace_music_lora_session_instance", None)
+        if session is None:
+            from core.adapters import AdapterSession
+            session = AdapterSession(
+                resolve_path=self._ace_music_resolve_lora_path, warn=self._ace_music_lora_warn,
+                architecture="ace_music", label="ACE Music LoRA",
+                prepare_file=self._ace_music_prepare_lora_file,
+                count_declared_branches=self._ace_music_declared_branches)
+            self._ace_music_lora_session_instance = session
+        return session
+
+    @staticmethod
+    def _ace_music_build_lora_branch(request):
+        from core.adapters import PreparedBranch, SHAPE_MISMATCH, build_adapter_branch, lora_branch_dtype
+        from core.models.ace_music.ace_music_lora import lora_stem
+        group = request.prepared["grouped"].get(lora_stem(request.module_path))
+        if group is None:
+            return None
+        alpha = request.file.metadata.get("lora_alpha")
+        branch = build_adapter_branch(
+            request.base, group, metadata_alpha=float(alpha) if alpha else None,
+            lora_dtype=lora_branch_dtype(request.base), lora_name=request.module_path)
+        if branch is SHAPE_MISMATCH:
+            return branch
+        return PreparedBranch(branch, request.file.strength)
+
+    def _ace_music_lm_component(self):
+        from core.adapters import AdapterComponent
+        from core.models.ace_music.ace_music_lora import iter_ace_music_lora_targets
+
+        def targets(lm):
+            for target in iter_ace_music_lora_targets(lm, {"attention": True, "mlp": True}):
+                yield target.parent, target.attr, target.path
+
+        return AdapterComponent(name="lm", module=(self.ace_music_components or {}).get("lm"), kind="unet",
+                                iter_targets=targets, build_branch=self._ace_music_build_lora_branch)
+
+    def _prepare_ace_music_loras(self, configs, loop_depth):
+        """Read and check every selected file before the language model moves to the device."""
+        session = self._ace_music_lora_session
+        session.unload([self._ace_music_lm_component()])
+        files = session.parse(configs or [])
+        for file in files:
+            session.prepare(file)
+            trained = str(file.metadata.get("ace_music_loop_depth") or "")
+            if trained.isdigit() and int(trained) != int(loop_depth):
+                self._ace_music_lora_warn(
+                    f"ACE Music LoRA '{file.name}' was trained at loop depth {trained}; "
+                    f"this generation uses {int(loop_depth)}", "ace_music_lora_loop_depth")
+        return files
+
+    def _set_ace_music_adapter_stage(self, files, stage):
+        """Install exactly the files whose stages include ``stage``; ``None`` unloads every file."""
+        session = self._ace_music_lora_session
+        component = self._ace_music_lm_component()
+        session.unload([component])
+        selected = [file for file in files if stage is not None and stage in session.prepare(file)["stages"]]
+        if not selected:
+            return 0
+        return session.load(selected, [component]).applied
+
     def _generate_txt2aud_ace_music(self, params, progress_callback=None, step_callback=None):
         from core.inference.cancellation import raise_if_cancelled
         from core.models.ace_music.pipeline import generate
@@ -32,11 +131,32 @@ class AceMusicMixin:
                 from api.error_handlers import ValidationError
                 raise ValidationError("ACE Music score is too long",
                                       detail=f"The score has {count} tokens; the score stage holds {ABC_TOKENS}.")
+        lora_files = self._prepare_ace_music_loras(params.get("loras") or [], params["ace_music_loop_depth"])
+        applied = {}
+
+        def on_stage(stage):
+            count = self._set_ace_music_adapter_stage(lora_files, stage)
+            if stage is not None:
+                applied[stage] = count
+
         try:
-            return generate(self.ace_music_components, params, self.device, seed, cancelled, progress)
+            result = generate(self.ace_music_components, params, self.device, seed, cancelled, progress,
+                              on_stage=on_stage if lora_files else None)
         except LanguageUnavailable as exc:
             from api.error_handlers import ValidationError
             raise ValidationError("ACE Music needs the lyrics language", detail=str(exc)) from exc
+        finally:
+            if lora_files:
+                self._set_ace_music_adapter_stage(lora_files, None)
+        if lora_files:
+            result.effective_config["lora_modules_by_stage"] = applied
+            for file in lora_files:
+                stages = self._ace_music_lora_session.prepare(file)["stages"]
+                if not set(stages) & set(applied):
+                    self._ace_music_lora_warn(
+                        f"ACE Music LoRA '{file.name}' applies to {', '.join(stages)}; "
+                        f"this generation ran {', '.join(applied)}", "ace_music_lora_stage_not_run")
+        return result
 
     def _ace_music_edit(self, params, reference_audio, progress_callback, run):
         """Load the song's sidecar and audio, then run one edit with the request's seed."""
@@ -48,6 +168,10 @@ class AceMusicMixin:
         from core.models.ace_music.vendor.protocol import SAMPLE_RATE, SAMPLES_PER_FRAME
         if not self.ace_music_components:
             raise ValueError("Load the ACE Music V1 Flash release directory before editing music")
+        if params.get("loras"):
+            raise ValidationError(
+                "ACE Music edits do not apply LoRA",
+                detail="Edits run only the music stage of the language model; LoRA applies during txt2aud stages.")
         if not isinstance(reference_audio, str):
             raise ValidationError("ACE Music edits need a song generated on this server")
         try:

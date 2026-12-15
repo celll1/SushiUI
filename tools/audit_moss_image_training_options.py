@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 
 ROOT=Path(__file__).resolve().parents[1]
-FOREIGN=('anima_','lens_','ideogram4_','minit2i_','krea2_','yue2_','sensenova_','sdxl_','ming_')
+FOREIGN=('anima_','lens_','ideogram4_','minit2i_','krea2_','yue2_','ace_music_','sensenova_','sdxl_','ming_')
 BLOCKED=('blocks_to_swap','block_swap_','use_pinned_memory','num_optimizer_groups','repa_','tread_',
     'blockskip_','block_skip_','dit_partition_','qwen_partition_','qwen_convrot_','qwen_full_kv_',
     'qwen_cfg_null_','debug_latents','qwen_debug_','convergence_diagnostics_',

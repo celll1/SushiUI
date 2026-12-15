@@ -1684,11 +1684,11 @@ def validate_ace_music_request(params: Dict[str, Any], supplied: Dict[str, Any],
                 "ace_music_redo", "ace_music_loop_depth", "ace_music_decoder_half", "ace_music_listening_master",
                 "ace_music_penalty_window", "keep_models_hot",
                 "temperature", "top_p", "top_k", "repetition_penalty")
-    supported = {"prompt", "lyrics", "audio_duration", "seed", "ace_music_bpm", "ace_music_steps", *controls}
+    supported = {"prompt", "lyrics", "audio_duration", "seed", "ace_music_bpm", "ace_music_steps", "loras", *controls}
     ignored = {"inference_steps", "guidance_scale", "shift", "sampler_mode", "vocal_language",
                "num_inference_steps", "flow_guidance_scale", "yue2_nar_kv_cache", "yue2_cot", "yue2_abc",
                "yue2_abc_max_tokens", "vae_decode_mode", "vae_tile_frames"}
-    refused = {"negative_prompt", "loras", "unet_quantization", "quantized_gemm_mode", "blocks_to_swap",
+    refused = {"negative_prompt", "unet_quantization", "quantized_gemm_mode", "blocks_to_swap",
                "use_pinned_memory", "block_swap_ring_size", "reference_audio", "reference_audio_path",
                "reference_audio_enable", "is_cover", "denoising_strength", "controlnets", "nag_enable",
                "spectrum_enable", "fbcache_enable", "tread_enable", "blockskip_enable", "enable_block_swap",

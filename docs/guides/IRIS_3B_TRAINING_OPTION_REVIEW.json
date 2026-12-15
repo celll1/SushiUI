@@ -1988,5 +1988,20 @@
     "status": "他architecture専用（静的評価）",
     "evidence": "backend/core/rewiring/multiscale_spec.py",
     "scope": "Anima/MOSSのpooled coarse DiT＋fine CNN合流部専用。Irisは対応するshared multiscale architectureに含まれず、通常CNN/U-Net全体を一律にscaleしない。nullは未指定。Iris個別の実行受入を主張しない。"
+  },
+  "ace_music_training_objective": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "ACE Music言語モデルのplan stage LoRAのobjective/scopeとplan caption種別。IrisはRGB velocity回帰とIris Linear target registryを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "ace_music_lora_scope": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "ACE Music言語モデルのplan stage LoRAのobjective/scopeとplan caption種別。IrisはRGB velocity回帰とIris Linear target registryを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
+  },
+  "ace_music_plan_caption_type": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "docs/audits/IRIS_3B_ARCH_SPECIFIC_OPTIONS_2026_10.md",
+    "scope": "ACE Music言語モデルのplan stage LoRAのobjective/scopeとplan caption種別。IrisはRGB velocity回帰とIris Linear target registryを使う。 具体的field一覧と実行経路は当audit。これはIrisでのruntime拒否/無影響テストではない。"
   }
 }

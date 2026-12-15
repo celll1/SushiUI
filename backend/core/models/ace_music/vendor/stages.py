@@ -1,7 +1,7 @@
 # Adapted from ACE-Music/ACE-Music-V1-Flash commit 6a0c54cd3d9c, Apache-2.0:
 # acemusic/lm/stages.py (LMStages.run_stages) and acemusic/backend/pytorch/lm_transformers.py (sampling).
 # Modifications: synchronous single-song driver without the worker protocol, pause or resume events;
-# forced plan re-prefills are bounded and count as a failed plan attempt; CUDA-graph decode.
+# forced plan re-prefills are bounded and count as a failed plan attempt; CUDA-graph decode; a per-stage hook.
 """Plan, optional ABC score and music-token stages of the ACE Music language model."""
 from __future__ import annotations
 
@@ -177,8 +177,12 @@ class StageRunner:
                     logits = self.lm.logits(self.lm(step, cache))[0, -1].float()
         return StageResult(ids, reason, produced, time.perf_counter() - started, prefill)
 
-    def run(self, options: dict, *, cancelled=None, on_token=None, log=None) -> SongPlan:
-        """Plan, optional ABC and music tokens for one song (``acemusic.lm.stages.run_stages``)."""
+    def run(self, options: dict, *, cancelled=None, on_token=None, log=None, on_stage=None) -> SongPlan:
+        """Plan, optional ABC and music tokens for one song (``acemusic.lm.stages.run_stages``).
+
+        ``on_stage(stage)`` runs before the first sampling call of each stage that samples.
+        """
+        on_stage = on_stage or (lambda _stage: None)
         o = options
         sampling = o["sampling"]
         seed = int(o["seed"])
@@ -203,6 +207,7 @@ class StageRunner:
             entry["passes"] += 1
             entry["reason"] = result.reason
 
+        on_stage("plan")
         while True:
             if not ids and "bpm" in given:
                 ids = self.encode(f"<think>\nbpm: {given['bpm']}\n")
@@ -249,6 +254,7 @@ class StageRunner:
             music_prefix = self.encode(chat + plan + "\n<abc>\n" + score + "\n\n")
         elif o["abc"]:
             abc_prompt_ids = self.encode(chat + plan + "\n<abc>\n")
+            on_stage("abc")
             result = self.sample("abc", abc_prompt_ids, [], seed=seed, limit=p.ABC_TOKENS, recipe=sampling["abc"],
                                  cancelled=cancelled, on_token=on_token)
             timed("abc", result)
@@ -274,6 +280,7 @@ class StageRunner:
                 music_prefix = self.encode(chat + plan + "\n<abc>\n" + score + "\n\n")
         else:
             music_prefix = self.encode(chat + plan + "\n\n")
+        on_stage("music")
         result = self.sample("music", music_prefix, [], seed=seed + 1, limit=music_limit, recipe=sampling["music"],
                              cancelled=cancelled, on_token=on_token)
         timed("music", result)

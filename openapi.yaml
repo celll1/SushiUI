@@ -26709,8 +26709,11 @@ components:
         acoustic sampler uses the fixed official 32 midpoint steps. ACE Music V1 Flash ("ACE Music", https://acemusic.ai) writes
         a plan, an optional ABC score and 25 Hz music tokens with its language model, renders them with its DiT without guidance
         and decodes 48 kHz stereo; the caption is required, lyrics are optional, and the response's saved song carries an
-        `.acemusic.json`/`.acemusic.npz` sidecar with the plan, score, tokens and latents. ACE Music refuses negative prompts,
-        LoRA, reference audio, block swapping and runtime quantization.
+        `.acemusic.json`/`.acemusic.npz` sidecar with the plan, score, tokens and latents. ACE Music applies ordinary LoRA
+        files with `model_type` ace_music to its language model only while the stages listed in their `ace_music_apply_stages`
+        metadata run (the plan stage for a trained plan LoRA), and unloads them before the DiT; its edits on /generate/aud2aud
+        and /generate/outpaint/audio refuse LoRA. ACE Music refuses negative prompts, reference audio, block swapping and
+        runtime quantization.
       properties:
         ace_music_auto_duration:
           type: boolean
@@ -27219,6 +27222,10 @@ components:
             A partial bind is refused before denoising and answers 400
 
             (`lora_partial`). Not applied on MiniMax Music 3 requests.
+
+            On ACE Music V1 Flash the files apply to the language model only
+
+            while the stages in their `ace_music_apply_stages` metadata run.
 
             '
           items:
@@ -34008,6 +34015,7 @@ components:
           - acestep
           - sensenova
           - yue2
+          - ace_music
           - unknown
           example: sdxl
         adapter_type:
@@ -40541,6 +40549,33 @@ components:
           default: false
           description: Permit ABC targets longer than the 24576-token context to be cut and terminated with ABC_END. False
             also rejects generation sidecars that record ABC truncation.
+        ace_music_training_objective:
+          type: string
+          enum:
+          - plan
+          default: plan
+          description: ACE Music V1 Flash training objective (LoRA only). Supervises the language model's plan (the YAML
+            between <think> and </think>) after the chat prompt built from the training caption and the lyrics caption;
+            the prompt tokens are masked. The adapter is saved with ace_music_apply_stages=plan and is applied only
+            during the plan stage at generation. Loop depth is fixed at the release default 2.
+          example: plan
+        ace_music_lora_scope:
+          type: string
+          enum:
+          - attention
+          - attention,mlp
+          default: attention
+          description: ACE Music language-model LoRA targets. attention wraps the q/k/v/o projections of the 6 attention
+            layers and the in_proj_qkv/in_proj_z/in_proj_b/in_proj_a/out_proj projections of the 18 gated delta-net
+            layers; attention,mlp also wraps gate/up/down in all 24 layers.
+          example: attention
+        ace_music_plan_caption_type:
+          type: string
+          default: ''
+          description: Caption type whose content becomes the plan's caption field. Empty, or absent on an item, uses
+            the training caption. The plan's bpm, keyscale, timesignature and language come from the caption types of
+            those names and its duration from the audio item.
+          example: ''
         run_name:
           type: string
           nullable: true

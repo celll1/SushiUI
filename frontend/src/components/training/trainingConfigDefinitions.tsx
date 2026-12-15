@@ -19,6 +19,7 @@ export const FORCED_BF16_ARCHITECTURES = new Set([
   // non-bf16 default (fp32) the whole 50-block stack runs fp32 and the per-block
   // dequantized-weight transient roughly doubles -- silently.
   "minimax_h3",
+  "ace_music",
 ]);
 
 // Optimizer configuration: defines available options and defaults for each optimizer

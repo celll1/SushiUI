@@ -641,7 +641,7 @@ export interface LoRAConfig {
 export type LoRAArch =
   | "sd15" | "sdxl" | "zimage" | "anima" | "lens" | "ideogram4" | "minit2i"
   | "krea2" | "qwen_image_21" | "ming_image_01" | "iris_3b" | "moss_image" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "yue2"
-  | "unknown";
+  | "ace_music" | "unknown";
 
 // What GET /loras reports per file, detected from the file, never from the
 // loaded model.
@@ -7626,6 +7626,10 @@ export interface TrainingRunCreateRequest {
   yue2_lora_scope?: "attention" | "attention,mlp";
   yue2_abc_mode?: "full" | "melody";
   yue2_allow_truncated_targets?: boolean;
+  // ACE Music V1 Flash plan-stage language-model LoRA.
+  ace_music_training_objective?: "plan";
+  ace_music_lora_scope?: "attention" | "attention,mlp";
+  ace_music_plan_caption_type?: string;
   // VAE swap: train into another VAE's latent space. "registry:<key>" |
   // "file:<path>" | "model:<path>"; "" keeps the base model's own VAE.
   // Candidates come from GET /training/vae-sources; full_finetune only.

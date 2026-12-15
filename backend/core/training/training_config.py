@@ -767,6 +767,8 @@ def _build_train_section(
     train["yue2_allow_truncated_targets"] = bool(p.get(
         "yue2_allow_truncated_targets",
         TRAINING_DEFAULTS["yue2_allow_truncated_targets"]))
+    for key in ("ace_music_training_objective", "ace_music_lora_scope", "ace_music_plan_caption_type"):
+        train[key] = p.get(key, TRAINING_DEFAULTS[key])
 
     train["acestep_lora_scope"] = p.get("acestep_lora_scope", "attention")
 

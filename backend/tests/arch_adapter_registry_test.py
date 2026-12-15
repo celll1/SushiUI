@@ -102,6 +102,14 @@ def _legacy_plan(trainer):
         kwargs = {"objective": str(trainer.config.get("yue2_training_objective", "abc_ar")),
                   "scope": {"attention": "attention" in wanted, "mlp": "mlp" in wanted}}
         return YuE2LoRAAdapter, kwargs, f" (objective={kwargs['objective']}, scope={kwargs['scope']})"
+    if getattr(trainer, "is_ace_music", False):
+        from core.training.adapters import AceMusicLoRAAdapter
+        scope_csv = (getattr(trainer, "ace_music_lora_scope", "")
+                     or trainer.config.get("ace_music_lora_scope", "") or "attention")
+        wanted = {part.strip() for part in scope_csv.split(",") if part.strip()}
+        kwargs = {"objective": str(trainer.config.get("ace_music_training_objective", "plan")),
+                  "scope": {"attention": "attention" in wanted, "mlp": "mlp" in wanted}}
+        return AceMusicLoRAAdapter, kwargs, f" (objective={kwargs['objective']}, scope={kwargs['scope']})"
     if getattr(trainer, "is_sensenova", False):
         return SenseNovaLoRAAdapter, {}, ""
     elif trainer.is_zimage:
@@ -202,6 +210,8 @@ PROBES = {
     "ming_image_01": [({}, {})],
     "yue2": [({}, {}), ({}, {"yue2_lora_scope": "mlp"}),
              ({"yue2_lora_scope": "attention"}, {"yue2_lora_scope": "mlp"})],
+    "ace_music": [({}, {}), ({}, {"ace_music_lora_scope": "attention,mlp"}),
+                  ({"ace_music_lora_scope": "attention"}, {"ace_music_lora_scope": "attention,mlp"})],
     "sd15": [({}, {})],
     "sdxl": [({}, {})],
     "zimage": [({}, {})],

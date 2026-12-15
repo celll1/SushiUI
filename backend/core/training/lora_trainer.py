@@ -145,7 +145,8 @@ class LoRATrainer(BaseTrainer):
 
         self._create_adapter()
 
-        if resume_request and not getattr(self, "is_yue2", False):
+        token_native = getattr(self, "is_yue2", False) or getattr(self, "is_ace_music", False)
+        if resume_request and not token_native:
             checkpoint = resolve_lora_resume_checkpoint(self, resume_request)
             if checkpoint is not None:
                 from core.rewiring.training_adapters import prepare_hybrid_resume
@@ -179,7 +180,7 @@ class LoRATrainer(BaseTrainer):
             configure_training(self)
         if initialization:
             self.load_checkpoint(initialization,_moss_initialization=True)
-        if not getattr(self, "is_yue2", False):
+        if not token_native:
             self._load_resume_adapter(resume_request)
 
         # Block swap deferred until after LoRA wraps Linear modules — the
@@ -223,6 +224,14 @@ class LoRATrainer(BaseTrainer):
                 from core.training.ops.yue2_ops import train_abc_ar_loop
                 try:
                     return train_abc_ar_loop(self, *args, **kwargs)
+                finally:
+                    writer = getattr(self, "writer", None)
+                    if writer is not None:
+                        writer.close()
+            if getattr(self, "is_ace_music", False):
+                from core.training.ops.ace_music_ops import train_plan_loop
+                try:
+                    return train_plan_loop(self, *args, **kwargs)
                 finally:
                     writer = getattr(self, "writer", None)
                     if writer is not None:
@@ -407,6 +416,12 @@ class LoRATrainer(BaseTrainer):
                         f"YuE2 checkpoint metadata {field}={metadata.get(field)!r} "
                         f"does not match this run's {value!r}"
                     )
+
+        if getattr(self, "is_ace_music", False):
+            for field, value in self.adapter.resume_metadata().items():
+                if metadata.get(field) != value:
+                    raise ValueError(f"ACE Music checkpoint metadata {field}={metadata.get(field)!r} "
+                                     f"does not match this run's {value!r}")
 
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.convrot_training import validate_resume_metadata

@@ -24,6 +24,7 @@ VAE_SWAP_ALIGNMENT = {
     ), "paired_spatial"),
     "acestep": "paired_temporal",
     "yue2": None,
+    "ace_music": None,
     "iris_3b": None,
     "moss_image":"paired_spatial",
 }

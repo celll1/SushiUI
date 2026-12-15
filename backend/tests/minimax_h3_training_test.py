@@ -961,7 +961,7 @@ def test_h3_caption_preflight_refuses_whole_caption_dropout(monkeypatch):
     })()
 
     with pytest.raises(ValueError, match="caption_dropout_rate=0"):
-        train_runner._preflight_minimax_h3_caption_contract(
+        train_runner._preflight_caption_dropout_contract(
             "h3.safetensors", [{"dataset_id": 1}], _H3DatasetDb(dataset))
 
 
@@ -973,7 +973,7 @@ def test_h3_caption_preflight_leaves_other_architectures_unchanged(monkeypatch):
         "name": "images", "path": "/images",
         "caption_processing": {"caption_dropout_rate": 0.5},
     })()
-    train_runner._preflight_minimax_h3_caption_contract(
+    train_runner._preflight_caption_dropout_contract(
         "sdxl.safetensors", [{"dataset_id": 1}], _H3DatasetDb(dataset))
 
 

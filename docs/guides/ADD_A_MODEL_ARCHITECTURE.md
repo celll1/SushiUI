@@ -7,8 +7,9 @@ also generate audio jointly (LTX-2.3, MiniMax-H3) and 4 audio (ACE-Step 1.5,
 MiniMax Music 3, YuE2, ACE Music V1 Flash). `ModelType` in `backend/core/model_loader.py` is the
 authoritative *generation* list — check it rather than this sentence if the
 two ever disagree. `ARCH_REGISTRY` in `backend/core/training/arch/__init__.py`
-is the authoritative *training-capable* list; it has 18 entries, including MOSS. MiniMax Music
-3 is generation-only; MOSS exposes LoRA/Full and conditional FP32 ReLoRA; YuE2 exposes Phase-A ABC-planner LoRA only. The former's
+is the authoritative *training-capable* list; it has 19 entries, including MOSS. MiniMax Music
+3 is generation-only; MOSS exposes LoRA/Full and conditional FP32 ReLoRA; YuE2 exposes Phase-A ABC-planner LoRA only;
+ACE Music V1 Flash exposes plan-stage language-model LoRA only. The former's
 boundary is in `docs/guides/MINIMAX_MUSIC3_DESIGN.md`; the latter is recorded
 in `docs/guides/MODEL_FACTS.md`. Do not assume the two lists
 are always the same size — they diverge with each generation-only or partially-trainable
@@ -19,7 +20,7 @@ Ming-Image 0.1 has native Design/Layer generation and package inspection
 (`ModelType` has 19 entries). Native CPU integration is verified; official-weight
 GPU acceptance and advanced Qwen feature parity remain pending. See
 `docs/guides/MING_IMAGE_01_DESIGN.md`. Layer's frame axis denotes ordered RGBA
-image layers, not video; the training registry has 18 handlers, including MOSS.
+image layers, not video; the training registry has 19 handlers, including MOSS.
 
 This is the procedure for adding the next one. Sections 1-8 are the common
 surface; **section 9 is the additional surface a video (or audio) architecture

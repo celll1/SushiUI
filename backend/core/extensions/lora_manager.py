@@ -86,7 +86,7 @@ def classify_lora_keys(keys, metadata=None) -> Dict[str, Any]:
     Returns ``{"arch": str, "blocks": List[str]}``. ``arch`` is one of the 15
     ``core.training.arch.ARCH_REGISTRY`` keys -- "sd15", "sdxl", "zimage",
     "anima", "lens", "ideogram4", "minit2i", "krea2", "qwen_image_21",
-    "flux2", "ltx2", "minimax_h3", "acestep", "sensenova", "yue2" -- or "unknown" ("unknown" is a
+    "flux2", "ltx2", "minimax_h3", "acestep", "sensenova", "yue2", "ace_music" -- or "unknown" ("unknown" is a
     first-class value, not an error).
 
     ORDERING RULE: each architecture's signature is ANCHORED on the key prefix
@@ -259,6 +259,14 @@ def classify_lora_keys(keys, metadata=None) -> Dict[str, Any]:
             if match:
                 blocks.add(f"L{int(match.group(1)):02d}")
         return classified("acestep")
+
+    # --- ACE Music V1 Flash language model (ace_music_lora.lora_stem) -------
+    if any(re.match(r'lora_lm_layers_\d+_(?:self_attn|linear_attn|mlp)_', key) for key in keys):
+        for key in keys:
+            match = re.match(r'lora_lm_layers_(\d+)_', key)
+            if match:
+                blocks.add(f"L{int(match.group(1)):02d}")
+        return classified("ace_music")
 
     # --- YuE2 AR/NAR MoT halves ------------------------------------------
     # Trainer keys flatten model.layers.N.{self_attn,mlp}; NAR adds nar_ to
@@ -601,7 +609,7 @@ def _sort_lora_blocks(blocks) -> List[str]:
     DUAL alone (Lens); DIT/LAD/LAPROJ (Anima DiT blocks, LLM-adapter blocks,
     LLM-adapter projections); TPRE/MMB/EMB (MiniT2I); MMB/TFL/TFR/TFP/PROJ
     (Krea 2); MMB (LTX-2.3); TREF/MMB/FINAL (MiniMax-H3); L00-.. (SenseNova
-    layers, ACE-Step decoder layers); AR00-../NAR00-.. (YuE2 MoT halves).
+    layers, ACE-Step decoder layers, ACE Music LM layers); AR00-../NAR00-.. (YuE2 MoT halves).
 
     Each architecture's own labels carry distinct group indices, so its list is
     totally ordered; indices are reused ACROSS architectures, which is harmless

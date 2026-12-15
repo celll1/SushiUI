@@ -106,18 +106,19 @@ class Residency:
 
 
 @torch.inference_mode()
-def generate(components, params, device, seed, cancelled, progress) -> AceMusicTxt2AudResult:
+def generate(components, params, device, seed, cancelled, progress, on_stage=None) -> AceMusicTxt2AudResult:
+    """``on_stage(stage)`` runs before each language-model stage and with ``None`` once the LM is done."""
     dit = components["dit"]
     residency = Residency(device, bool(params.get("keep_models_hot")),
                           (components["lm"], dit.prompt_encoder, dit.lyrics_encoder, dit.model, components["decoder"]))
     try:
-        return _generate(components, params, device, seed, cancelled, progress, residency)
+        return _generate(components, params, device, seed, cancelled, progress, residency, on_stage)
     except BaseException:
         residency.abort()
         raise
 
 
-def _generate(components, params, device, seed, cancelled, progress, residency) -> AceMusicTxt2AudResult:
+def _generate(components, params, device, seed, cancelled, progress, residency, on_stage) -> AceMusicTxt2AudResult:
     lm, dit, decoder = components["lm"], components["dit"], components["decoder"]
     options = resolve_options(params, seed)
     sampler = params["ace_music_sampler"]
@@ -149,7 +150,9 @@ def _generate(components, params, device, seed, cancelled, progress, residency) 
     residency.enter(lm)
     runner = StageRunner(lm, components["lm_tokenizer"], device=device)
     song = runner.run(options, cancelled=cancelled, on_token=on_token,
-                      log=lambda message: print(f"[ACE Music] {message}"))
+                      log=lambda message: print(f"[ACE Music] {message}"), on_stage=on_stage)
+    if on_stage is not None:
+        on_stage(None)
     timings["lm"] = {"seconds": time.perf_counter() - started, "stages": song.timings}
     residency.leave(lm)
     check()

@@ -12,7 +12,9 @@ Iris exposes native RGB Full/LoRA/ReLoRA/Control. MOSS exposes native
 LoRA/Full/ReLoRA/Control with per-run precision and topology guards. YuE2 uses
 its token-native Phase-A ABC planner loop: ordinary LoRA over the frozen ConvRot
 base, or Full over a complete dense-BF16 file under strict optimizer/checkpoint
-constraints; semantic/NAR/audio-VAE training remain refused. See
+constraints; semantic/NAR/audio-VAE training remain refused. ACE Music V1 Flash
+shares that token-native loop (`ops/token_lm_loop.py`) for plan-stage language-model
+LoRA only. See
 [MODEL_FACTS](MODEL_FACTS.md) and the architecture design documents.
 
 Ming-Image 0.1 has native Design/Layer generation, package inspection and

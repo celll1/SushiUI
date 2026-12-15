@@ -154,22 +154,23 @@ def _read(path, keys=None, *, rename=lambda name: name):
     return state
 
 
+def load_lm_tokenizer(root: Path):
+    from transformers import AutoTokenizer
+    from .vendor.protocol import validate_music_tokenizer
+    tokenizer = AutoTokenizer.from_pretrained(str(root / "lm"), extra_special_tokens={}, local_files_only=True)
+    validate_music_tokenizer(tokenizer)
+    return tokenizer
+
+
 def load_tokenizers(root: Path):
     from transformers import AutoTokenizer
-    lm_tokenizer = AutoTokenizer.from_pretrained(str(root / "lm"), extra_special_tokens={}, local_files_only=True)
     dit_tokenizer = AutoTokenizer.from_pretrained(str(root / "dit/tokenizer"), local_files_only=True)
-    return lm_tokenizer, dit_tokenizer
+    return load_lm_tokenizer(root), dit_tokenizer
 
 
-def load_ace_music_from_path(path, torch_dtype=torch.bfloat16, *, depth: int = LOOP_DEPTH) -> dict:
-    """Load the LM, DiT and decoder onto the CPU; generation stages them onto the device."""
-    from .vendor.decoder import unfold_bundle
+def _load_lm_weights(root: Path, lm, torch_dtype) -> None:
     from .vendor.lm import LoopInjection, checkpoint_key, ortho_epsilon
-    from .vendor.protocol import validate_music_tokenizer
-    preflight_ace_music(path)
-    root = release_root(path)
-    lm, dit, decoder, dit_raw, decoder_config = build_empty(root, depth)
-    from .vendor.qwen35 import Rotary, TowerConfig
+    from .vendor.qwen35 import Rotary
     lm_state = {k: v.to(torch_dtype) for k, v in _read(root / "lm/model.safetensors", rename=checkpoint_key).items()}
     result = lm.load_state_dict(lm_state, strict=False, assign=True)
     if result.unexpected_keys or any(not key.startswith("loop.") for key in result.missing_keys):
@@ -178,27 +179,61 @@ def load_ace_music_from_path(path, torch_dtype=torch.bfloat16, *, depth: int = L
     lm.loop = LoopInjection.from_weights(_read(root / "lm/loop/weights.safetensors"), width=lm.config.hidden_size,
                                          dtype=torch_dtype, ortho_eps=ortho_epsilon(root / "lm/loop"))
     lm.rotary = Rotary(lm.config)
+
+
+def _finish(modules) -> None:
+    for module in modules:
+        module.eval().requires_grad_(False)
+        stray = [name for name, tensor in [*module.named_parameters(), *module.named_buffers()] if tensor.is_meta]
+        if stray:
+            raise RuntimeError(f"ACE Music tensors were left uninitialized: {stray[:4]}")
+
+
+def _model_identity(root: Path, torch_dtype) -> dict:
+    return {"release": RELEASE_ID, "upstream_revision": UPSTREAM_REVISION, "root": root.name,
+            "release_digest": release_digest(root), "weight_dtype": str(torch_dtype),
+            "license": "ACE Music v1 Flash Community License",
+            "source": "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash"}
+
+
+def load_ace_music_lm(path, torch_dtype=torch.bfloat16, *, depth: int = LOOP_DEPTH) -> dict:
+    """Load only the language model and its tokenizer onto the CPU (plan-stage training)."""
+    from .vendor.lm import LoopedLM
+    from .vendor.qwen35 import TowerConfig
+    preflight_ace_music(path)
+    root = release_root(path)
+    config = TowerConfig.from_dict(json.loads((root / "lm/config.json").read_text(encoding="utf-8")))
+    with torch.device("meta"):
+        lm = LoopedLM(config, depth=depth)
+    _load_lm_weights(root, lm, torch_dtype)
+    _finish((lm,))
+    lm_tokenizer = load_lm_tokenizer(root)
+    if len(lm_tokenizer) != lm.config.vocab_size:
+        raise ValueError("The ACE Music LM tokenizer does not match its vocabulary")
+    return dict(type="ace_music", root=str(root), lm=lm, lm_tokenizer=lm_tokenizer,
+                model_identity=_model_identity(root, torch_dtype))
+
+
+def load_ace_music_from_path(path, torch_dtype=torch.bfloat16, *, depth: int = LOOP_DEPTH) -> dict:
+    """Load the LM, DiT and decoder onto the CPU; generation stages them onto the device."""
+    from .vendor.decoder import unfold_bundle
+    preflight_ace_music(path)
+    root = release_root(path)
+    lm, dit, decoder, dit_raw, decoder_config = build_empty(root, depth)
+    from .vendor.qwen35 import Rotary, TowerConfig
+    _load_lm_weights(root, lm, torch_dtype)
     dit.load_state_dict(_read(root / "dit/weights.safetensors"), strict=True, assign=True)
     dit.model.transformer.rotary = Rotary(TowerConfig.from_dict(dit_raw["tower"]))
     for encoder in (dit.prompt_encoder, dit.lyrics_encoder):
         encoder.transformer.rotary = Rotary(TowerConfig.from_dict(dit_raw["text_tower"]))
     decoder.load_state_dict(unfold_bundle(decoder, _read(root / "decoder/weights.safetensors")), strict=True,
                             assign=True)
-    for module in (lm, dit, decoder):
-        module.eval().requires_grad_(False)
-        stray = [name for name, tensor in [*module.named_parameters(), *module.named_buffers()] if tensor.is_meta]
-        if stray:
-            raise RuntimeError(f"ACE Music tensors were left uninitialized: {stray[:4]}")
+    _finish((lm, dit, decoder))
     lm_tokenizer, dit_tokenizer = load_tokenizers(root)
-    validate_music_tokenizer(lm_tokenizer)
     if len(lm_tokenizer) != lm.config.vocab_size:
         raise ValueError("The ACE Music LM tokenizer does not match its vocabulary")
     return dict(type="ace_music", root=str(root), lm=lm, dit=dit, decoder=decoder,
                 lm_tokenizer=lm_tokenizer, dit_tokenizer=dit_tokenizer,
                 sampler_settings=dict(dit_raw.get("sampler") or {}), decoder_config=decoder_config,
                 sample_rate=48000, frame_rate=25, latent_channels=128,
-                model_identity={"release": RELEASE_ID, "upstream_revision": UPSTREAM_REVISION,
-                                "root": root.name, "release_digest": release_digest(root),
-                                "weight_dtype": str(torch_dtype),
-                                "license": "ACE Music v1 Flash Community License",
-                                "source": "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash"})
+                model_identity=_model_identity(root, torch_dtype))

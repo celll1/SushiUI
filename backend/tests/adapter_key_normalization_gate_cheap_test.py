@@ -128,6 +128,19 @@ ARCHES: Dict[str, _Arch] = {
             "lokr": (_lokr("lora_unet_decoder_layers_0_self_attn_q_proj"), 1),
         },
     ),
+    "ace_music": _Arch(
+        "core.pipeline_backends.ace_music", "AceMusicMixin", "_ace_music_lora_session",
+        ("lm",),
+        {
+            "sd-scripts": (_canonical("lora_lm_layers_3_self_attn_q_proj"), False, 1),
+        },
+        truncated=({**_canonical("lora_lm_layers_3_self_attn_q_proj"),
+                    **_half("lora_lm_layers_3_self_attn_k_proj")}, 2),
+        variants={
+            "loha": (_loha("lora_lm_layers_3_self_attn_q_proj"), 1),
+            "lokr": (_lokr("lora_lm_layers_3_self_attn_q_proj"), 1),
+        },
+    ),
     "anima": _Arch(
         "core.pipeline_backends.anima", "AnimaMixin", "_anima_lora_session",
         ("transformer",),

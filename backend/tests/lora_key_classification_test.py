@@ -47,6 +47,7 @@ from core.training.adapters.acestep_adapter import AceStepLoRAAdapter  # noqa: E
 from core.training.adapters.minimax_h3_adapter import MiniMaxH3LoRAAdapter  # noqa: E402
 from core.training.adapters.sensenova_adapter import SenseNovaLoRAAdapter  # noqa: E402
 from core.training.adapters.yue2_adapter import YuE2LoRAAdapter  # noqa: E402
+from core.training.adapters.ace_music_adapter import AceMusicLoRAAdapter  # noqa: E402
 
 D = 8
 RANK, ALPHA = 2, 4
@@ -430,6 +431,26 @@ def keys_yue2(tmp_path):
     return save_keys(adapter, layers, tmp_path, "yue2")
 
 
+def _ace_music_stack():
+    def layer(index):
+        mlp = named("MLP", gate_proj=lin(), up_proj=lin(), down_proj=lin())
+        if index % 4 == 3:
+            mixer = named("Attention", q_proj=lin(), k_proj=lin(), v_proj=lin(), o_proj=lin())
+            return named("DecoderLayer", self_attn=mixer, mlp=mlp)
+        mixer = named("GatedDeltaNet", in_proj_qkv=lin(), in_proj_z=lin(), in_proj_b=lin(), in_proj_a=lin(),
+                      out_proj=lin())
+        return named("DecoderLayer", linear_attn=mixer, mlp=mlp)
+    return named("LoopedLM", layers=nn.ModuleList([layer(index) for index in range(4)]))
+
+
+def keys_ace_music(tmp_path):
+    trainer = SimpleNamespace(transformer=_ace_music_stack(), config={}, learning_rate=1e-4, unet_lr=None)
+    adapter = AceMusicLoRAAdapter(trainer, RANK, ALPHA, torch.float32, scope={"attention": True, "mlp": True})
+    layers = {}
+    assert adapter.apply_lora_to_unet(layers) == 3 * 5 + 4 + 4 * 3
+    return save_keys(adapter, layers, tmp_path, "ace_music")
+
+
 BUILDERS = {
     "sd15": keys_sd15,
     "sdxl": keys_sdxl,
@@ -445,6 +466,7 @@ BUILDERS = {
     "minimax_h3": keys_minimax_h3,
     "sensenova": keys_sensenova,
     "yue2": keys_yue2,
+    "ace_music": keys_ace_music,
 }
 
 # The block prefix each architecture's own list must lead with, and the count of
@@ -464,6 +486,7 @@ EXPECTED_BLOCKS = {
     "minimax_h3": ["MMB00", "MMB01"],
     "sensenova": [f"L{i:02d}" for i in range(SENSENOVA_LAYERS)],
     "yue2": ["AR00", "AR01"],
+    "ace_music": ["L00", "L01", "L02", "L03"],
 }
 
 

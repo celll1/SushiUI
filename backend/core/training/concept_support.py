@@ -24,6 +24,8 @@ for _arch in ("ltx2", "minimax_h3", "acestep"):
         "Concept ordering requires image samples; clip/audio duration batching is not supported")
 CONCEPT_ORDER_SUPPORT["yue2"] = ConceptOrderSupport(False,
     "YuE2's token-native ABC loop has no occurrence-aware concept batch plan or caption encoder")
+CONCEPT_ORDER_SUPPORT["ace_music"] = ConceptOrderSupport(False,
+    "ACE Music's token-native plan loop has no occurrence-aware concept batch plan or caption encoder")
 
 
 

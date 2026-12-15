@@ -2,7 +2,7 @@
 # acemusic/backend/pytorch/lm_transformers.py, acemusic/backend/pytorch/loop_boundary.py,
 # acemusic/lm/loop_config.py.
 # Modifications: built on the SushiUI Qwen3.5 layers with per-visit caches; depth is a load argument;
-# single-token decode replayed from a CUDA graph (GraphStep).
+# single-token decode replayed from a CUDA graph (GraphStep); per-visit gradient checkpointing.
 """ACE Music V1 Flash looped language model: 8 prelude, 8 core x depth, 8 coda layers."""
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path
 
 import torch
 from torch import nn
+from torch.utils.checkpoint import checkpoint
 
 from .qwen35 import DecoderLayer, FULL, GDNState, KVCache, RMSNorm, Rotary, TowerConfig
 
@@ -89,6 +90,8 @@ class LMCache:
 
 
 class LoopedLM(nn.Module):
+    gradient_checkpointing = False
+
     def __init__(self, config: TowerConfig, depth: int = 2):
         super().__init__()
         if len(config.layer_types) != len(PREFIX) + len(CORE) + len(SUFFIX):
@@ -134,7 +137,10 @@ class LoopedLM(nn.Module):
                     state = hidden
                 hidden = inject(state, loop.decay, write, loop.ortho_eps)
             slot = None if cache is None else cache.slots[visit]
-            hidden = self.layers[physical](hidden, cos, sin, causal=True, cache=slot, position=position)
+            if self.gradient_checkpointing and cache is None and torch.is_grad_enabled():
+                hidden = checkpoint(self.layers[physical], hidden, cos, sin, causal=True, use_reentrant=False)
+            else:
+                hidden = self.layers[physical](hidden, cos, sin, causal=True, cache=slot, position=position)
         if cache is not None and position is None:
             cache.length = start + length
         return self.norm(hidden)

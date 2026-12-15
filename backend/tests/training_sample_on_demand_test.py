@@ -518,7 +518,7 @@ def test_endpoints_are_documented_in_openapi():
     assert "minutes" in post["description"]
 
 
-@pytest.mark.parametrize("arch", ["minimax_h3", "acestep", "yue2"])
+@pytest.mark.parametrize("arch", ["minimax_h3", "acestep", "yue2", "ace_music"])
 def test_architectures_that_cannot_sample_are_refused(arch):
     from api.arch_capabilities import training_feature_unsupported_reason
     assert training_feature_unsupported_reason(arch, "training_samples", "lora")

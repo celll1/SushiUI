@@ -3588,6 +3588,12 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "yue2_abc_mode": "full",
     "yue2_allow_truncated_targets": False,
 
+    # ---- ACE Music V1 Flash plan-stage language-model training ----
+    "ace_music_training_objective": "plan",
+    "ace_music_lora_scope": "attention",
+    # Caption type holding the plan's caption; "" uses the training caption.
+    "ace_music_plan_caption_type": "",
+
     # ---- REPA (Representation Alignment) ----
     # Aligns a DiT intermediate hidden state with frozen clean-image patch features
     # from a vision encoder (our anime tagger, or off-the-shelf SigLIP2) via a

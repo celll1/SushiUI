@@ -255,6 +255,14 @@ def _ops_modules_of(arch_name: str) -> set:
         assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                    and node.func.id == "train_abc_ar_loop" for node in ast.walk(tree))
         return {"yue2_ops"}
+    if arch_name == "ace_music":
+        from core.training.lora_trainer import LoRATrainer
+        tree = ast.parse(Path(inspect.getsourcefile(LoRATrainer)).read_text(encoding="utf-8"))
+        assert any(isinstance(node, ast.ImportFrom) and node.module == "core.training.ops.ace_music_ops"
+                   for node in ast.walk(tree))
+        assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and node.func.id == "train_plan_loop" for node in ast.walk(tree))
+        return {"ace_music_ops"}
     tree = ast.parse(Path(inspect.getsourcefile(cls)).read_text(encoding="utf-8"))
     def imported_aliases(nodes):
         aliases = {}
@@ -392,7 +400,7 @@ def test_crop_decode_non_consuming_archs_match_shipped_boundaries():
     """These handlers retain the non-consuming boundary."""
     assert set(ARCH_REGISTRY) - _crop_consuming_archs() == {
         "acestep", "ltx2", "minit2i", "minimax_h3",
-        "yue2", "qwen_image_21", "ming_image_01"}
+        "yue2", "qwen_image_21", "ming_image_01", "ace_music"}
 
 
 def test_crop_decode_controlnet_follows_architecture_forward(capsys):

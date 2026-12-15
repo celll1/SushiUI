@@ -226,7 +226,7 @@ The **sidecar, not the seed, is the reproduction contract** (F8; same rule as `d
 
 LoRA targets per tower: attention `q/k/v/o_proj` (6 layers), GDN `in_proj_qkv/in_proj_z/out_proj` (18), MLP `gate/up/down` (24). Start with `_ORDINARY_ONLY` rows in `backend/core/adapters/capability.py`.
 
-Local dataset: 44 tracks, 2.27 h, 31.8–319 s. No tags, 1 track with lyrics, no captions or ABC. It also contains `.webm` files, which `backend/utils/dataset_scanner.py:20` `AUDIO_EXTS` does not include. Captions, lyrics and scores must be authored before even Phase-A.
+Local dataset: 44 tracks, 2.27 h, 31.8–319 s. No tags, 1 track with lyrics, no captions or ABC. Each track is there as `.opus` and as an audio-only `.webm`; the scanner registers the `.opus` and skips the `.webm` as an unreadable video. Captions, lyrics and scores must be authored before even Phase-A.
 
 ## 7. SushiUI feature mapping
 
@@ -308,7 +308,8 @@ Proposed request fields (namespace `ace_music_*`; every default lives in `param_
 | P2 txt2music | done (API, sidecar, UI controls, gallery) | A.8 |
 | P3 edits | rerender, retake and extend_forward done (API); ABC retake, score-only cover UI and regenerate_range not implemented | A.9 |
 | P5 LM speed | CUDA-graph single-token decode done (falls back to eager with a warning if capture fails); fused GDN step / fla not done | A.10 |
-| P6 features | opt-in `keep_models_hot` for txt2aud (LM, text towers, DiT and decoder stay resident, 10.0 GiB; offloaded below 1.5 GB free VRAM or on any error); LoRA, compile, guidance ports not done | A.11 |
+| P6 features | opt-in `keep_models_hot` for txt2aud (LM, text towers, DiT and decoder stay resident, 10.0 GiB; offloaded below 1.5 GB free VRAM or on any error); generation LoRA (stage-scoped, txt2aud only); compile and guidance ports not done | A.11 |
+| P7 training | plan-stage LM LoRA done (API, UI, trainer, generation stage scope); ABC-stage LoRA not implemented; music-stage and DiT training blocked (B1) | A.12 |
 
 Decisions taken in P2 (owner may revisit):
 - The windowed render assembles the full latent and **decodes it once**. Upstream streams each window through the decoder and crossfades PCM over the 256-frame overlap. The single decode makes `decode(sidecar latent)` equal the saved audio, which P3 edits rely on.
@@ -320,6 +321,22 @@ Decisions taken in P2 (owner may revisit):
   - `retake` follows `Session.fork`: keep the LM ids up to an even frame, sample the music stage with the request seed, re-render from the cut behind a 256-frame lock with redo 0, and crossfade old to new audio over up to 256 frames.
   - `extend_forward` rewrites the plan duration inside the saved music prefix, continues after the last music token for `25 x seconds` tokens, renders behind a 256-frame lock and crossfades the last 0.1 s before the old end.
 - Music-stage sampling is exposed through the shared `temperature`/`top_p`/`top_k`/`repetition_penalty` fields and `ace_music_penalty_window`; the plan and ABC stages keep the release recipe.
+
+## 12. P7 plan-stage training (owner decision 2026-12-15: plan LoRA first, full finetune later)
+
+Only the language model's plan stage is trainable from the available data (B1 blocks the music stage and the DiT).
+
+- **Target.** `<think>\n` + `yaml.dump(fields, sort_keys=True, allow_unicode=True)` + `</think>`. This reproduces the model's own plans byte for byte. Fields: `bpm`, `caption`, `duration`, `keyscale`, `language`, `timesignature`; a field with no usable value is left out, as the model does (`backend/core/models/ace_music/plan_training.py`).
+- **Example.** The prompt is `chat_for(caption, lyrics, use_abc)` with labels -100, followed by the target. `use_abc` is split evenly and reproducibly per item and epoch: the plan does not depend on it and generation sends either value. Loss is next-token cross-entropy on the target only; logits are computed only at the labelled positions (280,845-entry tied head).
+- **Item fields.**
+  - User caption (the request): the processed training caption, rebuilt every epoch through `reload_for_epoch`, so tag shuffle and tag/token dropout augment it. A request emptied by dropout uses the unaugmented caption for that epoch. Whole-caption dropout is refused before the scan (`_preflight_caption_dropout_contract`): generation always sends a caption and the plan stage has no null-condition branch.
+  - Plan caption (the target): the caption of type `ace_music_plan_caption_type` when set and present, otherwise the training caption with only its deterministic processing (tag normalization, category order).
+  - Lyrics: caption type `lyrics`.
+  - Metadata: caption types `bpm`, `keyscale`, `timesignature` (numerator), `language`, from auxiliary caption types, e.g. JSON sidecar keys.
+  - Duration: the audio item's duration, rounded to seconds.
+- **Model.** The frozen bf16 LM at loop depth 2 with per-visit gradient checkpointing. LoRA targets are the attention and GDN projections, plus MLP with scope `attention,mlp`. Core layers 8-15 are shared by both loop visits. Keys are `lora_lm_layers_N_...` (`ace_music_lora.py`).
+- **Adapter scope at generation.** Metadata `ace_music_apply_stages` (default `plan`); generation applies an adapter only while its stages run (`StageRunner.run(on_stage=...)`) and unloads it before the DiT. Files are read and checked before the LM moves to the device; a loop depth different from the trained one (`ace_music_lora_loop_depth`) and a file whose stages did not run (`ace_music_lora_stage_not_run`) are reported as warnings. Edits run only the music stage outside `StageRunner.run` and refuse LoRA.
+- **Training path.** `ARCH_REGISTRY["ace_music"]` loads the LM and its tokenizer only (`load_ace_music_lm`); `LoRATrainer.train` hands off to `ops/ace_music_ops.train_plan_loop`, which runs the token-native loop shared with YuE2 (`ops/token_lm_loop.py`). The run contract is `train_runner._apply_ace_music_training_contract`.
 
 ## Appendix A — probes run (CPU / header only)
 - A.1 Imported `acemusic.backend.pytorch.{dit_tower,dit_model,dit,lm_transformers,nanovllm}` and `acemusic.lm.{stages,conditions}` from a scratch clone in the venv: all OK; CUDA not initialised. 111 upstream files `ast.parse(feature_version=3.11)`: 0 failures.
@@ -347,3 +364,4 @@ Decisions taken in P2 (owner may revisit):
 - A.9 (P3) API on a 30 s generated song: `aud2aud` rerender 8-14 s kept every sample outside the range after the FLAC round trip; retake at 12 s kept every earlier sample (LM wrote 450 tokens to the 30 s budget, ~23 s); `outpaint/audio` extend by 10 s gave 40 s with the plan duration 40 and every sample before the 0.1 s join kept; a rerender of the extended song also ran. `mode=cover` and an arbitrary upload are refused with 400. Listening acceptance by the owner is pending.
 - A.10 (P5) Eager decode launched ~2,600 kernels per token (~52 ms with sync, ~15 ms of GPU work). The static decode writes KV rows and GDN state in place at a position tensor and attends over the zero-initialised cache capacity with a mask; one CUDA graph per stage call replays it. Measured: first-step logits equal to eager, greedy plan identical 149/149, sampled music identical for 29 tokens then bf16 drift; music decode 29.6 -> 92.3 tok/s; a 45 s lyrics+ABC song 76 s -> 38.8 s (LM 64 s -> 25 s).
 - A.11 (P6) 30 s instrumental, graph decode, four consecutive `generate()` calls (keep off, on, on, off): 20.4 s (first read of the memory-mapped weights), 15.9 s, 14.7 s, 15.7 s; 10.0 GiB stays allocated while kept and 0.1 GiB after the keep-off run. The staging cost saved per generation is about 1-3 s; no cleaner comparison was run.
+- A.12 (P7) Same GPU, rank 8, AdamW lr 1e-3, bf16 autocast, checkpointing on, scope `attention` (114 LoRA modules). Three audio-only `.webm` items in a scratch dataset (the scanner change that registered them as audio was withdrawn: the local dataset holds each track as both `.opus` and `.webm`, so it would have scanned every track twice). Through `LoRATrainer.train`: losses 3.59, 2.52, 1.39 (one item per step), load 5.5 s, 3 steps 1.9 s, peak CUDA 3.98 GiB, peak host working set 5.7 GiB; one item's bpm and another's keyscale were left out and reported once. The saved file carried `model_type=ace_music`, `ace_music_apply_stages=plan`, loop depth 2 and the release digest. Loaded through `AceMusicMixin` for a 10 s instrumental: 114 modules applied for the plan stage, 0 for the music stage, none left after generation; the song was 10.0 s, finite. No listening or quality evaluation was made.

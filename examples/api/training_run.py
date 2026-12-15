@@ -36,7 +36,7 @@ BASE_URL = "http://localhost:8000/api/v1"
 
 
 def build_create_payload(dataset_id: int, base_model_path: str, total_steps: int,
-                         *, yue2: bool = False) -> dict:
+                         *, yue2: bool = False, ace_music: bool = False) -> dict:
     """Minimal required fields per TrainingRunCreateRequest (routes.py line ~6768).
     Everything else falls back to TRAINING_DEFAULTS server-side."""
     payload = {
@@ -60,6 +60,19 @@ def build_create_payload(dataset_id: int, base_model_path: str, total_steps: int
             "yue2_abc_mode": "full",
             "yue2_allow_truncated_targets": False,
         })
+    if ace_music:
+        payload.update({
+            "weight_dtype": "bf16",
+            "training_dtype": "bf16",
+            "lora_dtype": "fp32",
+            "train_unet": True,
+            "train_text_encoder": False,
+            "attention_backend": "native",
+            "gradient_checkpointing": True,
+            "ace_music_training_objective": "plan",
+            "ace_music_lora_scope": "attention",
+            "ace_music_plan_caption_type": "",
+        })
     return payload
 
 
@@ -82,13 +95,17 @@ def main():
         "--yue2", action="store_true",
         help="Use the YuE2 ABC-planner contract (set training_method to full_finetune for a dense base)",
     )
+    parser.add_argument(
+        "--ace-music", action="store_true",
+        help="Use the ACE Music V1 Flash plan-stage LoRA contract (base model = the release directory)",
+    )
     parser.add_argument("--no-dry-run", dest="dry_run", action="store_false",
                          help="Actually create/start/poll a real training run (heavy, stateful)")
     parser.set_defaults(dry_run=True)
     args = parser.parse_args()
 
     create_body = build_create_payload(
-        args.dataset_id, args.base_model_path, args.total_steps, yue2=args.yue2
+        args.dataset_id, args.base_model_path, args.total_steps, yue2=args.yue2, ace_music=args.ace_music
     )
     create_url = f"{BASE_URL}/training/runs"
 

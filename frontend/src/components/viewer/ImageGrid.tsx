@@ -1530,6 +1530,12 @@ export default function ImageGrid() {
                 )}
                 <div className="space-y-2">
                   <div>
+                    <span className="text-gray-400">ID:</span> <span className="font-mono">{selectedImage.id}</span>
+                  </div>
+                  <div className="break-all">
+                    <span className="text-gray-400">File:</span> <span className="font-mono">{selectedImage.filename}</span>
+                  </div>
+                  <div>
                     <span className="text-gray-400">Type:</span> {selectedImage.generation_type}
                   </div>
                   <div>

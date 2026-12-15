@@ -1986,8 +1986,9 @@ export interface OutpaintAudioParams {
   // repo (backend/api/param_defaults.py's OUTPAINT_AUDIO_ARCH_OVERLAYS
   // deliberately omits one). The only value the causal autoregressive stage
   // can ever honor is "extend_forward"; omitting this field is a 400, not a
-  // silent fallback -- see `audioOutpaintPlacements()`.
-  placement?: "extend_forward";
+  // silent fallback -- see `audioOutpaintPlacements()`. ACE Music also takes
+  // "extend_backward" (an intro chosen by a likelihood search).
+  placement?: "extend_forward" | "extend_backward";
   // How much MORE audio to generate, in seconds -- an UPPER BOUND, not a
   // target (same "duration is an upper bound" semantics as txt2aud's
   // audio_duration; on ACE Music the plan duration grows by it). `undefined` lets the
@@ -2006,6 +2007,11 @@ export interface OutpaintAudioParams {
   ace_music_extend_from_sec?: number | null;
   ace_music_end_allowance_sec?: number;
   ace_music_end_fade_sec?: number;
+  // ACE Music extend_backward (intro); `undefined` resolves from the outpaint overlay.
+  ace_music_prepend_candidates?: number;
+  ace_music_prepend_score_sec?: number;
+  ace_music_prepend_transition_sec?: number;
+  ace_music_prepend_intro_tag?: boolean;
   blocks_to_swap?: number;
   use_pinned_memory?: boolean;
   block_swap_ring_size?: number;
@@ -5181,6 +5187,10 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
   appendGenerationScalar(formData, params, "ace_music_extend_from_sec");
   appendGenerationScalar(formData, params, "ace_music_end_allowance_sec");
   appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
+  appendGenerationScalar(formData, params, "ace_music_prepend_candidates");
+  appendGenerationScalar(formData, params, "ace_music_prepend_score_sec");
+  appendGenerationScalar(formData, params, "ace_music_prepend_transition_sec");
+  appendGenerationScalar(formData, params, "ace_music_prepend_intro_tag");
 
   // Weight-only quantization (both axes). Appended only when set, so an unset
   // field leaves the backend default (and the process GEMM flags) untouched.

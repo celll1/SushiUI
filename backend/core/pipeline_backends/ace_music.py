@@ -241,13 +241,23 @@ class AceMusicMixin:
     def _generate_audoutpaint_ace_music(self, params, reference_audio, progress_callback=None):
         from api.error_handlers import ValidationError
         from core.models.ace_music import edit
-        if params.get("placement") != "extend_forward":
+        placement = params.get("placement")
+        if placement not in ("extend_forward", "extend_backward"):
             raise ValidationError(
-                "ACE Music V1 Flash extends songs forward only",
-                detail="Its language model is causal: placement must be 'extend_forward'.")
+                "ACE Music V1 Flash extends songs forward or prepends an intro",
+                detail="placement must be 'extend_forward' or 'extend_backward'.")
         seconds = float(params.get("extend_duration_sec") or 0)
         if seconds <= 0:
             raise ValidationError("extend_duration_sec must be positive")
+        if placement == "extend_backward":
+            return self._ace_music_edit(
+                params, reference_audio, progress_callback,
+                lambda c, a, audio, seed, device, cancelled, progress: edit.extend_backward(
+                    c, a, audio, seconds, seed, device, cancelled, progress,
+                    candidates=params["ace_music_prepend_candidates"],
+                    score_sec=params["ace_music_prepend_score_sec"],
+                    transition_sec=params["ace_music_prepend_transition_sec"],
+                    intro_tag=params["ace_music_prepend_intro_tag"]))
         return self._ace_music_edit(
             params, reference_audio, progress_callback,
             lambda c, a, audio, seed, device, cancelled, progress: edit.extend_forward(

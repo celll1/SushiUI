@@ -5740,9 +5740,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             ) : (
               <div className="mt-2">
                 <p className="text-xs text-gray-400 mb-2">
-                  Redraws [start, end) with the DiT from the song&apos;s own music tokens; the audio outside the
-                  range is unchanged sample for sample. The range is aligned to 40 ms frames and must cover at
-                  least two.
+                  Redraws [start, end) with the DiT from the song&apos;s own music tokens. The new range is spliced in
+                  with 10 ms crossfades just outside each edge; audio more than 10 ms outside the range is unchanged
+                  sample for sample. The range is aligned to 40 ms frames and must cover at least two.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>

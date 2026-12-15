@@ -2448,6 +2448,13 @@ OUTPAINT_AUDIO_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         # Where the kept audio ends, in seconds. None = automatic: the start of the
         # song's ending when the language model ended the song, else the song's end.
         "ace_music_extend_from_sec": None,
+        # placement=extend_backward (intro): intros sampled, seconds of the original
+        # opening that score each one, seconds of the original re-rendered at the join.
+        "ace_music_prepend_candidates": 4,
+        "ace_music_prepend_score_sec": 4.0,
+        "ace_music_prepend_transition_sec": 2.0,
+        # Put an [Intro] section (a tag the release documents) before the lyrics of a song with sung words.
+        "ace_music_prepend_intro_tag": True,
     },
 }
 

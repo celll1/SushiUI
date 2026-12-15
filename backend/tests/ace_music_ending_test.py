@@ -289,7 +289,8 @@ def _outpaint(env, **overrides):
                                              "block_swap_ring_size"),
                    placement="extend_forward", extend_duration_sec=None, num_inference_steps=None,
                    flow_guidance_scale=None, ace_music_extend_from_sec=None, ace_music_end_allowance_sec=None,
-                   ace_music_end_fade_sec=None, loras="[]",
+                   ace_music_end_fade_sec=None, ace_music_prepend_candidates=None, ace_music_prepend_score_sec=None,
+                   ace_music_prepend_transition_sec=None, ace_music_prepend_intro_tag=None, loras="[]",
                    reference_audio=UploadFile(file=io.BytesIO(env.content), filename="song.flac"), db=env.session)
     return env.routes.generate_outpaint_audio(**(kwargs | overrides))
 

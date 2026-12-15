@@ -1647,6 +1647,10 @@ paths:
                       ace_music:
                         extend_duration_sec: 30.0
                         ace_music_extend_from_sec: null
+                        ace_music_prepend_candidates: 4
+                        ace_music_prepend_score_sec: 4.0
+                        ace_music_prepend_transition_sec: 2.0
+                        ace_music_prepend_intro_tag: true
                   image_arch_overlays:
                     type: object
                     description: Architecture name -> the image default keys (`steps`, `cfg_scale`) that differ from the shared
@@ -22204,7 +22208,15 @@ components:
 
             extension and mid-song infill are structurally impossible, not
 
-            merely unimplemented. ACE-Step is ABSENT from this map: its own
+            merely unimplemented. ACE Music V1 Flash lists
+
+            `["extend_forward", "extend_backward"]`: its language model is causal
+
+            as well, and extend_backward prepends an intro chosen by a likelihood
+
+            search over sampled candidates (see `OutpaintAudioRequest`). ACE-Step is
+
+            ABSENT from this map: its own
 
             placement is a continuous `total_duration`/`input_offset_sec`
 
@@ -22220,6 +22232,9 @@ components:
           example:
             minimax_music3:
             - extend_forward
+            ace_music:
+            - extend_forward
+            - extend_backward
         aud2aud_music3_repaint_modes:
           type: object
           description: 'Architecture name -> which `music3_repaint_mode` values
@@ -27974,7 +27989,9 @@ components:
           default: null
           description: ACE Music V1 Flash only, repaint mode only, on a song this server generated with ACE Music (matched
             by content hash; its .acemusic sidecar supplies the tokens and latents). rerender redraws [repaint_start,
-            repaint_end) with the DiT and keeps the music tokens; audio outside the range is unchanged sample for sample.
+            repaint_end) with the DiT and keeps the music tokens; the range (aligned to 40 ms frames) is spliced in with
+            10 ms crossfades that lie just outside each edge, and audio more than 10 ms outside it is unchanged sample
+            for sample.
             retake keeps everything before repaint_start (snapped down to an even 40 ms frame) and the language model writes
             a new continuation with the request seed, crossfaded over up to 256 frames. Its budget covers the larger of the
             generation's fixed duration and the song's planned duration (an extended song plans past it), plus
@@ -28260,6 +28277,7 @@ components:
           nullable: true
           enum:
           - extend_forward
+          - extend_backward
           default: null
           description: 'MiniMax Music 3 ONLY, REQUIRED when this architecture is loaded
 
@@ -28275,9 +28293,11 @@ components:
 
             refused with that same reason, not silently approximated by
 
-            this one value. No effect on ACE-Step. ACE Music V1 Flash also requires
+            this one value. No effect on ACE-Step. ACE Music V1 Flash requires one
 
-            `"extend_forward"`: it continues a song this server generated with ACE
+            of `"extend_forward"` / `"extend_backward"`. `"extend_forward"` continues
+
+            a song this server generated with ACE
 
             Music (matched by content hash, read from its .acemusic sidecar) from
 
@@ -28289,7 +28309,29 @@ components:
 
             with the DiT locked to the 256 frames before it; the old audio after
 
-            the join is not used.
+            the join is not used. `"extend_backward"` prepends an intro of
+
+            `extend_duration_sec` (at least 2 s) floored to an even 40 ms frame: the
+
+            plan duration grows by it, the language model samples
+
+            `ace_music_prepend_candidates` intros of that many frames (seeds
+
+            seed, seed+1, ...; stop tokens masked), and the intro under which
+
+            it gives the first `ace_music_prepend_score_sec` of the original''s
+
+            music tokens the highest mean log-probability (teacher forcing, music
+
+            vocabulary) is kept. The DiT renders the intro and re-renders the first
+
+            `ace_music_prepend_transition_sec` of the original, with the original
+
+            latents locked after them; the original audio from that point on is kept
+
+            sample for sample, shifted by the intro, after a 10 ms crossfade that
+
+            ends there. MiniMax Music 3 still refuses extend_backward.
 
             '
           example: extend_forward
@@ -28323,7 +28365,11 @@ components:
 
             after the join, and the music-token budget is the new plan duration
 
-            plus `ace_music_end_allowance_sec` (null resolves to 30.0).
+            plus `ace_music_end_allowance_sec` (null resolves to 30.0). With
+
+            `extend_backward` it is the intro length, floored to an even 40 ms
+
+            frame (at least 2 s; the song stays within 600 s).
 
             '
           example: 30.0
@@ -28362,6 +28408,49 @@ components:
           description: ACE Music V1 Flash only. When the budget, not the language model's stop token, ends the
             continuation, a raised-cosine fade over its last seconds (inside the new audio); 0 = off. null resolves to 2.0.
           example: 2.0
+        ace_music_prepend_candidates:
+          type: integer
+          nullable: true
+          default: null
+          minimum: 1
+          maximum: 8
+          description: ACE Music V1 Flash, placement extend_backward only. Intros the language model samples (seeds seed,
+            seed+1, ...); each costs one sampling pass of the intro length and one scoring pass. null resolves to 4.
+          example: 4
+        ace_music_prepend_score_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0.5
+          maximum: 20
+          description: ACE Music V1 Flash, placement extend_backward only. Seconds of the original opening (its first
+            music tokens, at most the whole song) whose mean teacher-forced log-probability after each intro picks the
+            intro. `effective_config.edit.candidates` lists every seed and score and `chosen` the kept index. null
+            resolves to 4.0.
+          example: 4.0
+        ace_music_prepend_transition_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0.5
+          maximum: 10
+          description: ACE Music V1 Flash, placement extend_backward only. Seconds at the start of the original that the
+            DiT re-renders together with the intro to join them (floored to an even 40 ms frame, at least two frames,
+            shorter than the song); the original audio from there on is kept sample for sample and recorded as
+            `effective_config.edit.kept_from_sec`. null resolves to 2.0.
+          example: 2.0
+        ace_music_prepend_intro_tag:
+          type: boolean
+          nullable: true
+          default: null
+          description: ACE Music V1 Flash, placement extend_backward only. For a song with sung words whose lyrics do not
+            start with an intro tag, put an `[Intro]` section (a section tag the release documents in docs/PROMPTING.md)
+            before the lyrics in the language-model prompt used for sampling and scoring, in the DiT lyric condition and
+            in the saved prompt, so later edits use the same lyrics. Without it, an intro of a song with lyrics can sing
+            the opening lines that the original then repeats. `effective_config.edit.intro_tag` records added,
+            not_requested, instrumental, already_tagged or chat_mismatch (the saved chat is not what the release builds
+            from the stored caption and lyrics, so nothing is changed). null resolves to true.
+          example: true
         num_inference_steps:
           type: integer
           nullable: true

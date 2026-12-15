@@ -70,6 +70,7 @@ export type AudioSendTargetId =
   | "music3_extend"
   | "ace_music_extend"
   | "ace_music_extend_point"
+  | "ace_music_prepend"
   | "txt2img"
   | "studio_whole"
   | "studio_range";
@@ -108,6 +109,7 @@ const TARGETS: readonly TargetDefinition[] = [
   { id: "music3_extend", panel: "outpaint", scope: "whole", label: "Extend forward", requiredArch: "minimax_music3", sourceArch: "minimax_music3" },
   { id: "ace_music_extend", panel: "outpaint", scope: "whole", label: "Extend forward", requiredArch: "ace_music", sourceArch: "ace_music" },
   { id: "ace_music_extend_point", panel: "outpaint", scope: "point", label: "Extend from point", requiredArch: "ace_music", sourceArch: "ace_music" },
+  { id: "ace_music_prepend", panel: "outpaint", scope: "whole", label: "Add intro (extend backward)", requiredArch: "ace_music", sourceArch: "ace_music" },
   { id: "txt2img", panel: "txt2img", scope: "whole", label: "Prompt, lyrics and parameters", requiredArch: null, sourceArch: null },
   { id: "studio_whole", panel: "studio", scope: "whole", label: "Whole song", requiredArch: null, sourceArch: null },
   { id: "studio_range", panel: "studio", scope: "range", label: "Selection (in/out points)", requiredArch: null, sourceArch: null },
@@ -289,6 +291,11 @@ export function buildAudioSend(
         ? { ...prompt, ace_music_extend_from: "end" }
         : { ...prompt, ace_music_extend_from: "point", ace_music_extend_point_sec: p });
     }
+    case "ace_music_prepend":
+      return plan(null, null, {
+        ...prompt, input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0,
+        ace_music_placement: "extend_backward",
+      });
     case "outpaint_range": {
       const { snap, minLength } = AUDIO_SEND_GRID.outpaintKept;
       if (duration + 1e-9 < minLength) return tooShort;

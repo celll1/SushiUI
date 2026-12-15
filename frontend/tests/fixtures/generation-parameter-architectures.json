@@ -703,6 +703,18 @@
       ],
       "ace_music_extend_from_sec": [
         "ace_music"
+      ],
+      "ace_music_prepend_candidates": [
+        "ace_music"
+      ],
+      "ace_music_prepend_score_sec": [
+        "ace_music"
+      ],
+      "ace_music_prepend_transition_sec": [
+        "ace_music"
+      ],
+      "ace_music_prepend_intro_tag": [
+        "ace_music"
       ]
     }
   },

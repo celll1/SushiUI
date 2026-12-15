@@ -3,7 +3,7 @@
 # Modifications: synchronous single-song driver without the worker protocol, pause or resume events;
 # forced plan re-prefills are bounded and count as a failed plan attempt; CUDA-graph decode; a per-stage hook;
 # the music budget takes an end allowance; music stop tokens can be masked for a minimum count (extend); a stage
-# ended by the context cap reports reason "context".
+# ended by the context cap reports reason "context"; teacher-forced scoring of given tokens (prepend search).
 """Plan, optional ABC score and music-token stages of the ACE Music language model."""
 from __future__ import annotations
 
@@ -186,6 +186,29 @@ class StageRunner:
                     step = torch.tensor([[token]], dtype=torch.long, device=self.device)
                     logits = self.lm.logits(self.lm(step, cache))[0, -1].float()
         return StageResult(ids, reason, produced, time.perf_counter() - started, prefill)
+
+    @torch.inference_mode()
+    def score(self, stage, prefix, targets, *, chunk=128) -> list[float]:
+        """Teacher-forced log-probability of each of ``targets`` after ``prefix`` under the stage's vocabulary mask.
+
+        Prefills ``prefix`` on a fresh cache, then feeds ``targets[:-1]`` in one cached pass.
+        """
+        prefix, targets = list(prefix), list(targets)
+        if not prefix or not targets:
+            raise ValueError("Scoring needs a prefix and at least one target token")
+        cache = self.lm.new_cache(len(prefix) + len(targets))
+        hidden = [self.lm(torch.tensor([prefix], dtype=torch.long, device=self.device), cache)[:, -1:]]
+        if len(targets) > 1:
+            hidden.append(self.lm(torch.tensor([targets[:-1]], dtype=torch.long, device=self.device), cache))
+        hidden = torch.cat(hidden, dim=1)[0]
+        wanted = torch.tensor(targets, dtype=torch.long, device=self.device)
+        mask = self.mask(stage)
+        scores = []
+        for start in range(0, len(targets), chunk):
+            logits = self.lm.logits(hidden[start:start + chunk]).float().masked_fill(mask, float("-inf"))
+            picked = torch.log_softmax(logits, dim=-1).gather(1, wanted[start:start + chunk, None])
+            scores.extend(picked[:, 0].tolist())
+        return scores
 
     def run(self, options: dict, *, cancelled=None, on_token=None, log=None, on_stage=None) -> SongPlan:
         """Plan, optional ABC and music tokens for one song (``acemusic.lm.stages.run_stages``).

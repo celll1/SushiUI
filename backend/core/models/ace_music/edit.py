@@ -8,13 +8,14 @@ from __future__ import annotations
 import copy
 import dataclasses
 import math
+import re
 import time
 
 import numpy as np
 import torch
 
 from .artifacts import AceMusicArtifacts
-from .pipeline import AceMusicTxt2AudResult, _move, edge_fades, ending, fade_samples
+from .pipeline import FADE_IN_SECONDS, AceMusicTxt2AudResult, _move, edge_fades, ending, fade_samples
 from .vendor import protocol as p
 from .vendor.decoder import AudioDecoder
 from .vendor.dit import LYRIC_TOKENS, PROMPT_TOKENS, WINDOW_FRAMES, denoise
@@ -29,6 +30,7 @@ REPAINT_MODES = ("rerender", "retake")
 ENDING_WINDOW_FRAMES = 3 * p.FRAME_RATE
 ENDING_LEVEL_DB = 12.0
 ENDING_MAX_FRAMES = 20 * p.FRAME_RATE
+PREPEND_MIN_SECONDS = 2.0
 
 
 def _settings(artifacts: AceMusicArtifacts) -> dict:
@@ -447,11 +449,7 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     tokenizer = components["lm_tokenizer"]
     stopped = bool(song.music_ids) and song.music_ids[-1] in p.stop_token_ids(tokenizer)
     join, source = extend_join(audio, frames, extend_from, stopped)
-    prefix_text = tokenizer.decode(song.music_prefix_ids, skip_special_tokens=False)
-    if prefix_text.count(song.plan) != 1:
-        raise ValueError("The saved ACE Music plan does not appear once in its music prefix")
-    plan = p.replace_cot_duration(song.plan, new_duration)
-    prefix_ids = tokenizer.encode(prefix_text.replace(song.plan, plan), add_special_tokens=False)
+    plan, prefix_ids = _grown_prefix(tokenizer, song, new_duration)
     planned = p.code_generation_budget(new_duration)
     if len(prefix_ids) + planned > 24576:
         raise ValueError("The extended ACE Music song would exceed the 24,576-token language-model context")
@@ -467,3 +465,182 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
                      kept_ids=song.music_ids[:join], limit=limit, sampling=_music_sampling(artifacts), seed=seed,
                      condition=condition, device=device, cancelled=cancelled, progress=progress, edit=edit,
                      min_new=min_new, end_allowance=float(end_allowance), end_fade=end_fade, long_crossfade=False)
+
+
+def _grown_prefix(tokenizer, song: SongPlan, new_duration: float, chat: str | None = None) -> tuple[str, list[int]]:
+    """The plan with its duration rewritten (and the chat replaced by ``chat``) in the re-encoded music prefix."""
+    prefix_text = tokenizer.decode(song.music_prefix_ids, skip_special_tokens=False)
+    if prefix_text.count(song.plan) != 1:
+        raise ValueError("The saved ACE Music plan does not appear once in its music prefix")
+    plan = p.replace_cot_duration(song.plan, new_duration)
+    prefix_text = prefix_text.replace(song.plan, plan)
+    if chat is not None:
+        if prefix_text.count(song.chat) != 1:
+            raise ValueError("The saved ACE Music chat does not appear once in its music prefix")
+        prefix_text = prefix_text.replace(song.chat, chat)
+    return plan, tokenizer.encode(prefix_text, add_special_tokens=False)
+
+
+INTRO_TAG = "[Intro]"
+
+
+def intro_lyrics(artifacts: AceMusicArtifacts, song: SongPlan, requested: bool) -> tuple[str | None, str]:
+    """Lyrics with an ``[Intro]`` section first (a section tag the release documents), and why or why not.
+
+    Only for songs with sung words whose lyrics do not start with an intro tag, and only when the saved chat is
+    exactly what the release builds from the generation's caption and lyrics.
+    """
+    lyrics = song.condition.lyrics or ""
+    if not requested:
+        return None, "not_requested"
+    if not p.lyric_words(lyrics):
+        return None, "instrumental"
+    first = next((line.strip() for line in lyrics.splitlines() if line.strip()), "")
+    if re.match(r"\[\s*intro\b", first, re.I):
+        return None, "already_tagged"
+    caption = artifacts.metadata["effective_config"]["options"].get("caption") or ""
+    use_abc = "use_abc: true" in song.chat
+    if not caption or p.chat_for(caption, lyrics, use_abc) != song.chat:
+        return None, "chat_mismatch"
+    return f"{INTRO_TAG}\n\n{lyrics}", "added"
+
+
+@torch.inference_mode()
+def extend_backward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, seconds: float, seed, device,
+                    cancelled, progress, *, candidates, score_sec, transition_sec, intro_tag):
+    """Prepend an intro of ``seconds`` (floored to an even frame) to a song the causal LM cannot continue backward.
+
+    Samples ``candidates`` intros of that length after the plan with the grown duration (seeds ``seed + c``),
+    keeps the one under which the LM gives the original opening the highest mean log-probability, and re-renders
+    the intro plus the first ``transition_sec`` of the original with the DiT; the original from there on is kept
+    sample for sample. ``intro_tag`` puts an ``[Intro]`` section before the lyrics of a song with sung words.
+    """
+    song = _song(artifacts)
+    frames = len(song.music_tokens)
+    seconds, candidates = float(seconds), int(candidates)
+    old_duration = frames / p.FRAME_RATE
+    new_duration = old_duration + seconds
+    if seconds < PREPEND_MIN_SECONDS:
+        raise ValueError(f"An ACE Music intro must be at least {PREPEND_MIN_SECONDS:g} seconds")
+    if new_duration > p.MAX_DURATION_SECONDS:
+        raise ValueError(f"ACE Music songs are limited to {p.MAX_DURATION_SECONDS} seconds")
+    intro = _frames(seconds, even=True)
+    transition = max(2, _frames(transition_sec, even=True))
+    if transition >= frames:
+        raise ValueError("The ACE Music intro transition must be shorter than the song")
+    tokenizer = components["lm_tokenizer"]
+    lyrics, intro_tag_state = intro_lyrics(artifacts, song, bool(intro_tag))
+    chat = None
+    if lyrics is not None:
+        options = artifacts.metadata["effective_config"]["options"]
+        chat = p.chat_for(options["caption"], lyrics, "use_abc: true" in song.chat)
+        song = dataclasses.replace(song, chat=chat, condition=dataclasses.replace(song.condition, lyrics=lyrics))
+    plan, prefix_ids = _grown_prefix(tokenizer, _song(artifacts), new_duration, chat)
+    original_ids = list(song.music_ids)
+    targets = original_ids[:max(1, min(_frames(score_sec, even=False), frames))]
+    if len(prefix_ids) + intro + len(original_ids) > 24576:
+        raise ValueError("The prepended ACE Music song would exceed the 24,576-token language-model context")
+    settings = _settings(artifacts)
+    sampling = _music_sampling(artifacts)
+    check = _checker(cancelled)
+    lm, overlay = components["lm"], components.get("lm_overlay")
+    intros, scores, sample_seconds, score_seconds = [], [], 0.0, 0.0
+    try:
+        lm.set_depth(int(settings["loop_depth"]))
+        _move(lm, device)
+        if overlay is not None:
+            overlay.stage("music")
+        runner = StageRunner(lm, tokenizer, device=device)
+        for index in range(candidates):
+            check()
+            started = time.perf_counter()
+            result = runner.sample("music", prefix_ids, [], seed=seed + index, limit=intro, recipe=sampling,
+                                   cancelled=cancelled, min_new=intro,
+                                   on_token=lambda stage, n, i=index: progress("music", i * intro + n,
+                                                                                candidates * intro))
+            sample_seconds += time.perf_counter() - started
+            if len(result.ids) != intro:
+                raise ValueError("The ACE Music language model could not write the whole intro")
+            started = time.perf_counter()
+            logprobs = runner.score("music", prefix_ids + result.ids, targets)
+            score_seconds += time.perf_counter() - started
+            intros.append(result.ids)
+            scores.append(sum(logprobs) / len(logprobs))
+    finally:
+        try:
+            if overlay is not None:
+                overlay.rest()
+        finally:
+            _move(lm, "cpu")
+            torch.cuda.empty_cache()
+    best = int(np.argmax(scores))
+    tokens = p.raw_music_tokens(intros[best], runner.first, runner.last) + list(song.music_tokens)
+    condition = dataclasses.replace(song.condition, duration_seconds=new_duration)
+    latent, window, dit_seconds = _render_intro(components, settings, artifacts.latents, tokens, intro, transition,
+                                                condition, seed, device, check, progress)
+    started = time.perf_counter()
+    out, fade_in = _splice_intro(components, settings, latent, audio, intro, transition, device,
+                                 lambda: (check(), progress("decode", 1, 1)))
+    new_song = dataclasses.replace(song, plan=plan, metadata=p.parse_cot_metadata(plan), music_prefix_ids=prefix_ids,
+                                   music_ids=intros[best] + original_ids, music_tokens=tokens, condition=condition)
+    timings = {"lm": {"sample_seconds": sample_seconds, "score_seconds": score_seconds, "candidates": candidates,
+                      "intro_tokens": intro, "score_tokens": len(targets)},
+               "dit": {"seconds": dit_seconds, "forwards": settings["forwards_per_window"]},
+               "decode": {"seconds": time.perf_counter() - started}}
+    edit = {"mode": "extend_backward", "seconds": seconds, "seed": seed, "old_duration": old_duration,
+            "new_plan_duration": new_duration, "intro_frames": intro,
+            "candidates": [{"seed": seed + index, "mean_logprob": score} for index, score in enumerate(scores)],
+            "chosen": best, "transition_sec": transition / p.FRAME_RATE, "score_sec": len(targets) / p.FRAME_RATE,
+            "kept_from_sec": transition / p.FRAME_RATE, "dit_frames": list(window[:2]), "intro_tag": intro_tag_state}
+    return _result(artifacts, new_song, latent, out, seed, [window], edit, timings, components, ("music",),
+                   {"fade_in_sec": fade_in / p.SAMPLE_RATE})
+
+
+def _render_intro(components, settings, latents_old, tokens, intro, transition, condition, seed, device, check,
+                  progress):
+    """DiT over ``[0, intro + transition + 256)``; rows from ``intro + transition`` on follow the original latents."""
+    latents_old = torch.from_numpy(latents_old).float()
+    hi = min(len(tokens), intro + transition + p.CONTEXT_FRAMES)
+    reference = torch.cat((torch.zeros(intro, latents_old.shape[1]), latents_old[:hi - intro]))
+    keep = torch.ones(hi, dtype=torch.bool)
+    keep[:intro + transition] = False
+    full_context = hi > WINDOW_FRAMES
+    started = time.perf_counter()
+    prompt, lyric = _encode(components, condition, settings["dit_language"], device)
+    total, done = settings["forwards_per_window"], 0
+
+    def on_forward():
+        nonlocal done
+        check()
+        done += 1
+        progress("dit", done, total)
+
+    model = components["dit"].model
+    try:
+        _move(model, device)
+        silence = components["dit"].silence_latents[0].to(device)
+        # The blend ramps toward the reference before the lock; past the transition rows it is the zero intro.
+        region = denoise_keep(model, silence, tokens[:hi], prompt, lyric, reference=reference, keep=keep, seed=seed,
+                              sampler=settings["sampler"], forwards=total, shift=settings["shift"],
+                              full_context=full_context, blend=min(int(settings["redo"]), transition),
+                              on_forward=on_forward)
+    finally:
+        _move(model, "cpu")
+        torch.cuda.empty_cache()
+    latent = torch.cat((region.float().cpu(), latents_old[hi - intro:]))
+    return latent, (0, hi, hi, 0), time.perf_counter() - started
+
+
+def _splice_intro(components, settings, latent, audio, intro, transition, device, check):
+    """Decoded intro and join, mastered with the song gain, then the original from ``transition`` on, shifted.
+
+    The 10 ms crossfade ends at the join, so the original samples from ``transition`` on are unchanged. A recorded
+    end fade reaching into the re-rendered span is reapplied there, against the new song's length.
+    """
+    cut, join = (intro + transition) * SPF, transition * SPF
+    raw, raw_start = _decode(components, latent, 0, intro + transition, settings["decoder_half"], device, check)
+    fade_in = fade_samples(FADE_IN_SECONDS)
+    new = edge_fades(_master(raw, raw_start * SPF, 0, cut, settings), 0, intro * SPF + len(audio), fade_in,
+                     settings["end_fade"])
+    tail = _crossfade(new[cut - SPLICE_CROSSFADE:cut], audio[join - SPLICE_CROSSFADE:join], SPLICE_CROSSFADE)
+    return np.concatenate((new[:cut - SPLICE_CROSSFADE], tail, audio[join:])), fade_in

@@ -4420,6 +4420,11 @@ async def generate_outpaint_audio(
     ace_music_extend_from_sec: Optional[float] = Form(None),
     ace_music_end_allowance_sec: Optional[float] = Form(None),
     ace_music_end_fade_sec: Optional[float] = Form(None),
+    # ACE Music placement=extend_backward (intro search); None resolves from the outpaint overlay.
+    ace_music_prepend_candidates: Optional[int] = Form(None),
+    ace_music_prepend_score_sec: Optional[float] = Form(None),
+    ace_music_prepend_transition_sec: Optional[float] = Form(None),
+    ace_music_prepend_intro_tag: Optional[bool] = Form(None),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     # Weight-only quantization; see the Txt2AudRequest fields for both axes.
     unet_quantization: Optional[str] = Form(OUTPAINT_AUDIO_DEFAULTS["unet_quantization"]),
@@ -4660,7 +4665,13 @@ async def generate_outpaint_audio(
     if _is_ace_music:
         params.update(_ace_music_edit_fields(_resolved_aud, ace_music_extend_from_sec=ace_music_extend_from_sec,
                                              ace_music_end_allowance_sec=ace_music_end_allowance_sec,
-                                             ace_music_end_fade_sec=ace_music_end_fade_sec))
+                                             ace_music_end_fade_sec=ace_music_end_fade_sec,
+                                             ace_music_prepend_candidates=ace_music_prepend_candidates,
+                                             ace_music_prepend_score_sec=ace_music_prepend_score_sec,
+                                             ace_music_prepend_transition_sec=ace_music_prepend_transition_sec,
+                                             ace_music_prepend_intro_tag=ace_music_prepend_intro_tag))
+        from api.generation_utils import validate_ace_music_prepend
+        validate_ace_music_prepend(params)
 
     _gen_id = start_generation("outpaint_aud")
     try:

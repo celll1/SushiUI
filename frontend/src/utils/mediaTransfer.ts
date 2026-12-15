@@ -192,7 +192,7 @@ export function usePendingMedia(
 export const PENDING_AUDIO_PARAM_KEYS: Record<"img2img.audio" | "outpaint.audio", readonly string[]> = {
   "img2img.audio": ["prompt", "mode", "repaint_start", "repaint_end", "music3_repaint_mode", "ace_music_repaint_mode"],
   "outpaint.audio": ["prompt", "input_offset_sec", "input_trim_start_sec", "input_trim_end_sec",
-    "ace_music_extend_from", "ace_music_extend_point_sec"],
+    "ace_music_extend_from", "ace_music_extend_point_sec", "ace_music_placement"],
 };
 
 /** The record's params for this receiver, with lyrics as the receiver's `lyrics` param. */

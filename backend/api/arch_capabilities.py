@@ -2343,8 +2343,9 @@ AUDIO_OUTPAINT_PLACEMENTS: Dict[str, Tuple[str, ...]] = {
     # infill with a preserved tail -- No -- the global LM is causal; there is
     # no infilling contract."
     "minimax_music3": ("extend_forward",),
-    # ACE Music V1 Flash: the same causal-LM reason; the plan duration grows.
-    "ace_music": ("extend_forward",),
+    # ACE Music V1 Flash: forward continuation; extend_backward prepends an intro chosen by a likelihood search
+    # (core.models.ace_music.edit.extend_backward), since its LM is causal too.
+    "ace_music": ("extend_forward", "extend_backward"),
     # ACE-Step has no entry: its placement is a continuous offset a client
     # picks freely inside `total_duration`, not a value from an enumerated
     # set, so a single-entry tuple here would misrepresent it as one.

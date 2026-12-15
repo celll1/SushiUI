@@ -186,6 +186,12 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   // "point" sends ace_music_extend_point_sec.
   ace_music_extend_from?: "auto" | "end" | "point";
   ace_music_extend_point_sec?: number | null;
+  // ACE Music placement (UI state, sent as `placement`) and the extend_backward (intro) search controls.
+  ace_music_placement?: "extend_forward" | "extend_backward";
+  ace_music_prepend_candidates?: number;
+  ace_music_prepend_score_sec?: number;
+  ace_music_prepend_transition_sec?: number;
+  ace_music_prepend_intro_tag?: boolean;
   // FBCache / Spectrum forecasting. Declared here because the panel reads and
   // writes them; they were used without being declared, which the LoRA
   // "apply recommended settings" path (which assigns fbcache_enable /
@@ -213,6 +219,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
 const OUTPAINT_AUDIO_PLACEMENT_RESET = {
   input_offset_sec: 0, input_trim_start_sec: 0, input_trim_end_sec: 0,
   ace_music_extend_from: "auto" as const, ace_music_extend_point_sec: null,
+  ace_music_placement: "extend_forward" as const,
 };
 
 // Mirrors backend OUTPAINT_DEFAULTS (backend/api/param_defaults.py) --
@@ -424,6 +431,12 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   // Fallback mirroring AUD2AUD_GEN_ARCH_OVERLAYS["ace_music"].
   ace_music_end_allowance_sec: 10.0,
   ace_music_end_fade_sec: 2.0,
+  ace_music_placement: "extend_forward",
+  // Fallback mirroring OUTPAINT_AUDIO_ARCH_OVERLAYS["ace_music"].
+  ace_music_prepend_candidates: 4,
+  ace_music_prepend_score_sec: 4.0,
+  ace_music_prepend_transition_sec: 2.0,
+  ace_music_prepend_intro_tag: true,
 };
 
 // Image-tab outpaint options are grouped into a single-open tabbed accordion
@@ -1324,8 +1337,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         ...generationDefaults.outpaint_audio_arch_overlays?.[_arch] } as Record<string, unknown>;
       const next: OutpaintPanelParams = { ...prev, audio_defaults_arch: _arch };
       if ("extend_duration_sec" in overlay) next.extend_duration_sec = overlay.extend_duration_sec as number;
-      for (const key of ["ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
+      for (const key of ["ace_music_end_allowance_sec", "ace_music_end_fade_sec", "ace_music_prepend_candidates",
+        "ace_music_prepend_score_sec", "ace_music_prepend_transition_sec"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
+      }
+      if ("ace_music_prepend_intro_tag" in overlay) {
+        next.ace_music_prepend_intro_tag = overlay.ace_music_prepend_intro_tag as boolean;
       }
       if ("num_inference_steps" in overlay) next.music3_num_inference_steps = overlay.num_inference_steps as number;
       if ("flow_guidance_scale" in overlay) next.flow_guidance_scale = overlay.flow_guidance_scale as number;
@@ -1616,6 +1633,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   // ACE Music V1 Flash extends like Music 3 (extend_forward + extend_duration_sec, no timeline placement).
   const isAceMusic = loadedArchType === "ace_music";
   const isForwardExtendMusic = isMusic3 || isAceMusic;
+  const aceMusicPrependSelected = (params.ace_music_placement ?? "extend_forward") === "extend_backward";
   // Applies a LoRA's own declared recommended settings (from its file
   // metadata) to params, like any ordinary user edit -- see Txt2ImgPanel's
   // twin of this function for the full rationale.
@@ -2395,7 +2413,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         alert(`ACE Music songs are limited to 600 s; this song is ${audioDurationSec.toFixed(2)} s long.`);
         return;
       }
-      const aceMusicExtendFrom = params.ace_music_extend_from ?? "auto";
+      const aceMusicPrepend = (params.ace_music_placement ?? "extend_forward") === "extend_backward";
+      if (freshIsAceMusic && aceMusicPrepend && aceMusicExtendSec != null && aceMusicExtendSec < 2) {
+        alert("An ACE Music intro must be at least 2 s long.");
+        return;
+      }
+      const aceMusicExtendFrom = aceMusicPrepend ? "auto" : params.ace_music_extend_from ?? "auto";
       let aceMusicExtendFromSec: number | undefined;
       if (freshIsAceMusic && aceMusicExtendFrom === "end") {
         if (audioDurationSec == null) {
@@ -2441,7 +2464,16 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         // entirely, not sent as undefined/null, when neither architecture is
         // loaded, so ACE-Step's request is byte-for-byte what it always
         // was.
-        ...(freshIsAceMusic ? {
+        ...(freshIsAceMusic && aceMusicPrepend ? {
+          placement: "extend_backward" as const,
+          extend_duration_sec: aceMusicExtendSec,
+          ...(params.audio_defaults_arch === "ace_music" ? {
+            ace_music_prepend_candidates: params.ace_music_prepend_candidates,
+            ace_music_prepend_score_sec: params.ace_music_prepend_score_sec,
+            ace_music_prepend_transition_sec: params.ace_music_prepend_transition_sec,
+            ace_music_prepend_intro_tag: params.ace_music_prepend_intro_tag,
+          } : {}),
+        } : freshIsAceMusic ? {
           placement: "extend_forward" as const,
           extend_duration_sec: aceMusicExtendSec,
           ace_music_extend_from_sec: aceMusicExtendFromSec,
@@ -4047,18 +4079,22 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             {musicOutpaintPlacements.length > 0 && (
               <Select
                 label="Placement"
-                value="extend_forward"
-                onChange={() => {}}
-                disabled
+                value={isAceMusic ? params.ace_music_placement ?? "extend_forward" : "extend_forward"}
+                onChange={(e) => setParams({ ...params,
+                  ace_music_placement: e.target.value as "extend_forward" | "extend_backward" })}
+                disabled={!isAceMusic}
                 options={musicOutpaintPlacements.map((p) => ({
                   value: p,
-                  label: p === "extend_forward" ? "Extend forward (append after the song's current end)" : p,
+                  label: p === "extend_forward" ? "Extend forward (append after the song's current end)"
+                    : p === "extend_backward" ? "Extend backward (intro)" : p,
                 }))}
               />
             )}
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                {isAceMusic ? "Extend duration (seconds added to the song length in the plan)" : "Extend duration upper bound (seconds)"}
+                {!isAceMusic ? "Extend duration upper bound (seconds)"
+                  : aceMusicPrependSelected ? "Intro length (seconds, at least 2)"
+                    : "Extend duration (seconds added to the song length in the plan)"}
               </label>
               <NumberInput
                 label="Extend duration upper bound (seconds)"
@@ -4071,7 +4107,42 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 className="w-full"
               />
             </div>
-            {isAceMusic ? (
+            {isAceMusic && aceMusicPrependSelected ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {([
+                    ["ace_music_prepend_candidates", "Intro candidates", 1, 8, "int"],
+                    ["ace_music_prepend_score_sec", "Opening scored (seconds)", 0.5, 20, "float"],
+                    ["ace_music_prepend_transition_sec", "Re-rendered start (seconds)", 0.5, 10, "float"],
+                  ] as const).map(([key, label, min, max, parse]) => (
+                    <label key={key} className="block text-xs font-medium text-gray-400">
+                      {label}
+                      <NumberInput label={label} value={(params[key] ?? DEFAULT_PARAMS[key]) as number}
+                        onCommit={(v) => setParams({ ...params, [key]: v })} min={min} max={max} parse={parse}
+                        step={parse === "int" ? 1 : "any"} className="mt-1 w-full" />
+                    </label>
+                  ))}
+                </div>
+                <label className="flex items-center gap-2 text-sm text-gray-300">
+                  <input type="checkbox"
+                    checked={params.ace_music_prepend_intro_tag ?? DEFAULT_PARAMS.ace_music_prepend_intro_tag ?? true}
+                    onChange={(e) => setParams({ ...params, ace_music_prepend_intro_tag: e.target.checked })} />
+                  Put an [Intro] section before the lyrics (songs with sung words whose lyrics do not start with one;
+                  also used by later edits)
+                </label>
+                <p className="text-xs text-gray-500">
+                  The language model is causal, so the intro is searched for: it writes this many intros of the
+                  intro length (floored to an even 40 ms frame) after the song&apos;s plan (with its duration grown by
+                  the intro), each with its own seed, and keeps the one under which it gives the original opening (the
+                  scored seconds of its music tokens) the highest mean log-probability. The DiT renders the intro and
+                  re-renders the original&apos;s first re-rendered-start seconds to join them; the original from there
+                  on is kept sample for sample, after a 10 ms crossfade that ends at that point. Every candidate costs
+                  one sampling pass of the intro and one scoring pass. A song is limited to 600 s in total. Without
+                  the [Intro] section, an intro of a song with lyrics can sing the opening lines that the original then
+                  repeats.
+                </p>
+              </>
+            ) : isAceMusic ? (
               <>
                 <Select
                   label="Extend from"
@@ -4101,7 +4172,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
                   allowanceLabel="End allowance (seconds past the new plan duration, 0 = release budget)" />
                 <p className="text-xs text-gray-500">
-                  Only forward extension is possible: the language model is causal. Audio before the extend point is
+                  Extend forward continues the song with the causal language model. Audio before the extend point is
                   kept and the audio after it is regenerated. Automatic: when the language model ended the song with
                   its stop token, the point is where the ending starts (after the last 40 ms frame whose next 3 s are
                   within 12 dB of the song&apos;s median level, at most 20 s before the end); otherwise the song end.

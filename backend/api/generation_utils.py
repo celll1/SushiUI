@@ -1719,6 +1719,36 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
                 f"ace_music_extend_from_sec must be null (automatic) or a positive number of seconds, got {value!r}")
 
 
+ACE_MUSIC_PREPEND_RANGES = {
+    "ace_music_prepend_candidates": (1, 8),
+    "ace_music_prepend_score_sec": (0.5, 20.0),
+    "ace_music_prepend_transition_sec": (0.5, 10.0),
+}
+
+
+def validate_ace_music_prepend(params: Dict[str, Any]) -> None:
+    """Ranges of the ACE Music intro (extend_backward) controls, before GPU work."""
+    import math
+    from api.error_handlers import ValidationError
+    from core.models.ace_music.edit import PREPEND_MIN_SECONDS
+
+    for key, (low, high) in ACE_MUSIC_PREPEND_RANGES.items():
+        value = params.get(key)
+        integral = key == "ace_music_prepend_candidates"
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                or not low <= value <= high or (integral and not float(value).is_integer()):
+            kind = "a whole number" if integral else "a number"
+            raise ValidationError(f"{key} must be {kind} from {low:g} to {high:g}, got {value!r}")
+    if not isinstance(params.get("ace_music_prepend_intro_tag"), bool):
+        raise ValidationError(f"ace_music_prepend_intro_tag must be true or false, "
+                              f"got {params.get('ace_music_prepend_intro_tag')!r}")
+    if params.get("placement") == "extend_backward":
+        seconds = params.get("extend_duration_sec")
+        if seconds is None or seconds < PREPEND_MIN_SECONDS:
+            raise ValidationError(f"An ACE Music intro (extend_backward) needs extend_duration_sec >= "
+                                  f"{PREPEND_MIN_SECONDS:g}, got {seconds!r}")
+
+
 def validate_ace_music_request(params: Dict[str, Any], supplied: Dict[str, Any],
                                defaults: Dict[str, Any]) -> None:
     """Validate ACE Music V1 Flash controls and refuse inputs it does not consume, before GPU work."""

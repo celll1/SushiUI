@@ -65,11 +65,14 @@ def test_a_synthetic_progression_names_every_chord(analysed):
     assert all(abs(t / 2.0 - round(t / 2.0)) < 0.05 for t in analysed["downbeats"]) and len(analysed["downbeats"]) >= 14
 
 
-def _classified(tonic, mode, tonic_name, chords):
+def _classified(tonic, mode, tonic_name, chords, field=None):
+    """``chords``: (root, quality) or (root, quality, bass)."""
     from utils import harmony_function as hf
     names = {"C": 0, "D♭": 1, "C♯": 1, "D": 2, "E": 4, "F": 5, "F♯": 6, "G": 7, "A♭": 8, "A": 9, "B♭": 10, "B": 11}
-    seq = [hf.Chord(names[r], q, h.QUALITY[q].intervals, h.QUALITY[q].suffix, r) for r, q in chords]
-    return [(f["degree"], f["category"], f["label"]) for f in hf.classify_sequence(seq, [(tonic, mode, tonic_name)] * len(seq))]
+    seq = [hf.Chord(names[c[0]], c[1], h.QUALITY[c[1]].intervals, h.QUALITY[c[1]].suffix, c[0],
+                    names[c[2]] if len(c) > 2 else None) for c in chords]
+    found = hf.classify_sequence(seq, [(tonic, mode, tonic_name)] * len(seq))
+    return [f.get(field) for f in found] if field else [(f["degree"], f["category"], f["label"]) for f in found]
 
 
 def test_functions_name_borrowed_and_applied_chords():
@@ -79,17 +82,24 @@ def test_functions_name_borrowed_and_applied_chords():
         ("Ⅲ7", "secondary_dominant", "Ⅴ7/Ⅵm"), ("Ⅵm7", "diatonic", "Ⅵm7"), ("Ⅴm7", "related_two", "Ⅱm7/Ⅳ"),
         ("Ⅰ7", "secondary_dominant", "Ⅴ7/Ⅳ")]
     major = _classified(0, "major", "C", [("D", "dom7"), ("G", "dom7"), ("F", "min"), ("A♭", "dom7"), ("G", "dom7"),
-                                          ("D♭", "maj"), ("C♯", "dim7"), ("D", "min")])
+                                          ("D♭", "maj"), ("G", "dom7"), ("C♯", "dim7"), ("D", "min")])
     assert major[0] == ("Ⅱ7", "secondary_dominant", "Ⅴ7/Ⅴ")
     assert major[2] == ("Ⅳm", "modal_mixture", "Ⅳm")
     assert major[3] == ("♭Ⅵ7", "tritone_substitute", "subⅤ7/Ⅴ")
     assert major[5] == ("♭Ⅱ", "neapolitan", "N")
-    assert major[6] == ("♯Ⅰdim7", "secondary_leading_tone", "Ⅶ°7/Ⅱm")
+    assert major[7] == ("♯Ⅰdim7", "secondary_leading_tone", "Ⅶ°7/Ⅱm")
     # Ⅰ in a minor key: Ⅴ/Ⅳm when it moves to Ⅳm, a borrowed (Picardy) tonic at the end.
     minor = _classified(9, "minor", "A", [("A", "maj"), ("D", "min"), ("E", "dom7"), ("A", "maj")])
     assert minor[0][1:] == ("secondary_dominant", "Ⅴ/Ⅳm") and minor[3][1] == "modal_mixture"
     # A minor key's Ⅴ is major: B7 -> E is Ⅴ7/Ⅴ.
     assert _classified(9, "minor", "A", [("B", "dom7"), ("E", "dom7")])[0][2] == "Ⅴ7/Ⅴ"
+    # ♭Ⅱ back to the tonic (rock's i ♭Ⅱ i) is the Phrygian ♭Ⅱ; toward the dominant, through a cadential 6/4 too, it
+    # is the Neapolitan.
+    phrygian = [("E", "min"), ("F", "maj"), ("E", "min")]
+    assert _classified(4, "minor", "E", phrygian)[1][1] == "modal_mixture"
+    assert _classified(4, "minor", "E", phrygian, "source")[1] == "parallel Phrygian"
+    cadence = [("A", "min"), ("B♭", "maj", "D"), ("A", "min", "E"), ("E", "dom7"), ("A", "min")]
+    assert _classified(9, "minor", "A", cadence)[1] == ("♭Ⅱ", "neapolitan", "N")
 
 
 def test_a_pivot_chord_gets_both_keys():

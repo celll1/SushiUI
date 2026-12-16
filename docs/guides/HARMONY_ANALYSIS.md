@@ -172,8 +172,8 @@ Every chord except quartal and Blackadder chords gets, in its local key:
   | diatonic | every tone in the key's scale (a minor key: natural, harmonic or melodic) | the degree; a diatonic dominant 7th resolving down a fifth off the tonic is `Ⅴ7/x` (♭Ⅶ7 -> ♭Ⅲ in minor) |
   | secondary_dominant (resolving) | major triad, dominant 7th or aug7 a fifth above a major or minor scale degree other than the tonic (a minor key's Ⅴ counts as major), followed by that degree; the following chord's third names the target | `Ⅴ7/Ⅴ` (Doppeldominante), `Ⅴ7/Ⅵm` |
   | tritone_substitute | dominant 7th followed by a chord a half step down | `subⅤ7/Ⅰ`; ♭Ⅵ7 -> Ⅴ also carries `also: augmented sixth (German)` |
-  | neapolitan | major triad on ♭Ⅱ | `N` |
-  | modal_mixture | every tone in the parallel key's scale (major key: natural or harmonic minor; minor key: major); `moll_dur` when only the minor sixth is borrowed (Ⅳm, Ⅱm7(♭5), Ⅶdim7) | the degree, `borrowed_from` |
+  | neapolitan | major triad on ♭Ⅱ followed by the dominant (Ⅴ, Ⅴ7, Ⅴ7sus4, or ⅶ°(7)/Ⅴ), or by a cadential 6/4 (tonic triad over its fifth) and then the dominant | `N` |
+  | modal_mixture | every tone in the parallel key's scale (major key: natural or harmonic minor; minor key: major); `moll_dur` when only the minor sixth is borrowed (Ⅳm, Ⅱm7(♭5), Ⅶdim7); else every tone in the parallel Phrygian scale (a ♭Ⅱ that returns to the tonic, rock's i ♭Ⅱ i) | the degree, `borrowed_from` |
   | secondary_dominant (unresolved) | as above without the resolution | |
   | secondary_leading_tone | diminished, dim7 or m7(♭5) a half step under a major or minor scale degree, followed by it (or last) | `Ⅶ°7/Ⅱm` |
   | chromatic | none of these | the degree |

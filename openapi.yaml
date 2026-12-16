@@ -35256,7 +35256,9 @@ components:
             key). secondary_leading_tone: a diminished chord a half step under one, moving to it or ending the
             passage. related_two: a minor or
             half-diminished chord a fourth under a secondary dominant. tritone_substitute: a dominant 7th
-            resolving down a half step. neapolitan: the major triad on ♭Ⅱ. chromatic: none of these."
+            resolving down a half step. neapolitan: the major triad on ♭Ⅱ moving to the dominant (directly or
+            through a cadential 6/4); a ♭Ⅱ returning to the tonic is modal_mixture from the parallel Phrygian.
+            chromatic: none of these."
           example: secondary_dominant
         functional_label:
           type: string
@@ -35267,7 +35269,7 @@ components:
         borrowed_from:
           type: string
           nullable: true
-          enum: [parallel minor, parallel major, null]
+          enum: [parallel minor, parallel major, parallel Phrygian, null]
           description: For a modal_mixture chord, the key it is taken from
         moll_dur:
           type: boolean

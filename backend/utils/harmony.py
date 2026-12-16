@@ -25,7 +25,7 @@ from scipy.signal import resample_poly
 
 from utils import harmony_function
 
-VERSION = "v6"  # cached results are keyed by it; change it with the output
+VERSION = "v7"  # cached results are keyed by it; change it with the output
 SR = 22050
 N_FFT = 8192
 HOP = 1024
@@ -978,7 +978,7 @@ def _tonic_name(key: int) -> str:
 
 def _function_chord(c: Candidate, key: int, root_name: Optional[str] = None) -> harmony_function.Chord:
     return harmony_function.Chord(c.root, c.quality.name, c.quality.intervals, c.quality.suffix,
-                                  root_name or note_name(*spell_root(c.root, key)))
+                                  root_name or note_name(*spell_root(c.root, key)), c.bass)
 
 
 def _key_of(key: int) -> tuple:

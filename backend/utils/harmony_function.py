@@ -14,6 +14,7 @@ NATURAL_MINOR = (0, 2, 3, 5, 7, 8, 10)
 HARMONIC_MINOR = (0, 2, 3, 5, 7, 8, 11)
 MELODIC_MINOR = (0, 2, 3, 5, 7, 9, 11)
 HARMONIC_MAJOR = (0, 2, 4, 5, 7, 8, 11)  # major with the minor sixth: the Moll-Dur scale
+PHRYGIAN = (0, 1, 3, 5, 7, 8, 10)
 NUMERALS = ("Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ")
 LETTERS = "CDEFGAB"
 NATURAL = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -74,16 +75,33 @@ def _diatonic_triad(degree_root: int, tonic: int, mode: str) -> Optional[str]:
 
 
 class Chord:
-    __slots__ = ("root", "quality", "tones", "suffix", "root_name")
+    __slots__ = ("root", "quality", "tones", "suffix", "root_name", "bass")
 
-    def __init__(self, root: int, quality: str, intervals, suffix: str, root_name: str):
+    def __init__(self, root: int, quality: str, intervals, suffix: str, root_name: str, bass: Optional[int] = None):
         self.root, self.quality, self.suffix, self.root_name = root, quality, suffix, root_name
         self.tones = {(root + i) % 12 for i in intervals}
+        self.bass = root if bass is None else bass
 
 
-def classify(chord: Chord, tonic: int, mode: str, tonic_name: str, next_chord: Optional[Chord] = None) -> dict:
-    """{"degree", "category", "label", "source"?, "moll_dur"?} of one chord in a key; ``next_chord`` decides
-    resolutions (a secondary dominant onto its target, a tritone substitute down a semitone)."""
+def _dominant(chord: Optional[Chord], tonic: int) -> bool:
+    """Ⅴ (triad, 7th, 7sus4, augmented) or the leading-tone chord of Ⅴ."""
+    if chord is None:
+        return False
+    degree = (chord.root - tonic) % 12
+    return (degree == 7 and chord.quality in ("maj", "dom7", "dom7sus4", "aug", "aug7")) or (
+        degree == 6 and chord.quality in DIMINISHED_SHAPES)
+
+
+def _cadential_six_four(chord: Optional[Chord], tonic: int) -> bool:
+    return chord is not None and chord.root == tonic and chord.quality in ("maj", "min") and \
+        chord.bass == (tonic + 7) % 12
+
+
+def classify(chord: Chord, tonic: int, mode: str, tonic_name: str, next_chord: Optional[Chord] = None,
+             after_next: Optional[Chord] = None) -> dict:
+    """{"degree", "category", "label", "source"?, "moll_dur"?} of one chord in a key; ``next_chord`` (and the chord
+    after it) decide resolutions: a secondary dominant onto its target, a tritone substitute down a semitone, and a
+    ♭Ⅱ triad toward the dominant (Neapolitan) rather than back to the tonic (Phrygian ♭Ⅱ, as in rock's i ♭Ⅱ i)."""
     degree = degree_name(chord.root_name, chord.suffix, tonic_name)
     out = {"degree": degree, "category": "diatonic", "label": degree}
     q = chord.quality
@@ -116,7 +134,8 @@ def classify(chord: Chord, tonic: int, mode: str, tonic_name: str, next_chord: O
         if (chord.root - tonic) % 12 == 8 and (to - tonic) % 12 == 7:
             out["also"] = "augmented sixth (German)"
         return out
-    if q == "maj" and (chord.root - tonic) % 12 == 1:
+    if q == "maj" and (chord.root - tonic) % 12 == 1 and (
+            _dominant(next_chord, tonic) or (_cadential_six_four(next_chord, tonic) and _dominant(after_next, tonic))):
         out.update(category="neapolitan", label="N")
         return out
     parallel = "minor" if mode == "major" else "major"
@@ -124,6 +143,9 @@ def classify(chord: Chord, tonic: int, mode: str, tonic_name: str, next_chord: O
         out.update(category="modal_mixture", source=f"parallel {parallel}")
         if mode == "major" and _within(chord.tones, tonic, (HARMONIC_MAJOR,)):
             out["moll_dur"] = True
+        return out
+    if _within(chord.tones, tonic, (PHRYGIAN,)):
+        out.update(category="modal_mixture", source="parallel Phrygian")
         return out
     if q in DOMINANT_SHAPES and target_triad and target != tonic:
         out.update(category="secondary_dominant", label=f"Ⅴ{_seventh(q)}/{target_name(target, target_triad)}")
@@ -176,8 +198,8 @@ def classify_sequence(chords: list, keys: list) -> list:
         if chord is None or key is None:
             out.append(None)
             continue
-        following = next((c for c in chords[i + 1:] if c is not None), None)
-        out.append(classify(chord, key[0], key[1], key[2], following))
+        ahead = [c for c in chords[i + 1:i + 4] if c is not None]
+        out.append(classify(chord, key[0], key[1], key[2], *(ahead[:2] + [None, None])[:2]))
     for i, (chord, result) in enumerate(zip(chords, out)):
         if result is None or chord.quality not in MINOR_SHAPES:
             continue

@@ -1702,7 +1702,7 @@ ACE_MUSIC_EDGE_SILENCE_MAX_SECONDS = 2.0
 
 
 def validate_ace_music_ending(params: Dict[str, Any]) -> None:
-    """Types and ranges of the ACE Music ending controls (txt2aud, retake, extend), before GPU work."""
+    """Types and ranges of the ACE Music ending controls (txt2aud, retake, extend) and edit score, before GPU work."""
     import math
     from api.error_handlers import ValidationError
 
@@ -1718,6 +1718,8 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
                                   or not math.isfinite(value) or value <= 0):
             raise ValidationError(
                 f"ace_music_extend_from_sec must be null (automatic) or a positive number of seconds, got {value!r}")
+    if "ace_music_edit_score" in params and not isinstance(params["ace_music_edit_score"], str):
+        raise ValidationError(f"ace_music_edit_score must be a string, got {params['ace_music_edit_score']!r}")
 
 
 ACE_MUSIC_PREPEND_RANGES = {

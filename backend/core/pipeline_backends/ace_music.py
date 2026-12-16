@@ -123,14 +123,7 @@ class AceMusicMixin:
                 start, width = bands[stage]
                 progress_callback(start + int(width * min(n, total) / max(total, 1)), 10000)
 
-        from core.models.ace_music.vendor.protocol import ABC_TOKENS
-        score = str(params.get("ace_music_score") or "").strip()
-        if score:
-            count = len(self.ace_music_components["lm_tokenizer"].encode(score, add_special_tokens=False))
-            if count > ABC_TOKENS:
-                from api.error_handlers import ValidationError
-                raise ValidationError("ACE Music score is too long",
-                                      detail=f"The score has {count} tokens; the score stage holds {ABC_TOKENS}.")
+        self._ace_music_check_score(params.get("ace_music_score"))
         lora_files = self._prepare_ace_music_loras(params.get("loras") or [], params["ace_music_loop_depth"])
         overlay = self.ace_music_components.get("lm_overlay")
         if overlay is not None and overlay.loop_depth.isdigit() and \
@@ -169,6 +162,18 @@ class AceMusicMixin:
                 f"this generation ran none of them", "ace_music_finetune_stage_not_run")
         return result
 
+    def _ace_music_check_score(self, score):
+        """The stripped ABC score, refused when it is longer than the score stage."""
+        from core.models.ace_music.vendor.protocol import ABC_TOKENS
+        score = str(score or "").strip()
+        if score:
+            count = len(self.ace_music_components["lm_tokenizer"].encode(score, add_special_tokens=False))
+            if count > ABC_TOKENS:
+                from api.error_handlers import ValidationError
+                raise ValidationError("ACE Music score is too long",
+                                      detail=f"The score has {count} tokens; the score stage holds {ABC_TOKENS}.")
+        return score
+
     def _ace_music_edit(self, params, reference_audio, progress_callback, run):
         """Load the song's sidecar and audio, then run one edit with the request's seed."""
         import soundfile as sf
@@ -185,6 +190,7 @@ class AceMusicMixin:
                 detail="Edits run only the music stage of the language model; LoRA applies during txt2aud stages.")
         if not isinstance(reference_audio, str):
             raise ValidationError("ACE Music edits need a song generated on this server")
+        self._ace_music_check_score(params.get("ace_music_edit_score"))
         try:
             artifacts = load_ace_music_sidecar(reference_audio)
         except ValueError as exc:
@@ -229,13 +235,18 @@ class AceMusicMixin:
         if mode not in edit.REPAINT_MODES:
             raise ValidationError(f"ace_music_repaint_mode must be one of {list(edit.REPAINT_MODES)}")
         start, end = float(params["repaint_start"]), float(params["repaint_end"])
+        score = str(params.get("ace_music_edit_score") or "").strip()
         if mode == "rerender":
+            if score:
+                raise ValidationError("ace_music_edit_score applies to retake and extend forward",
+                                      detail="A re-render keeps the music tokens, so it cannot follow a new score.")
             run = lambda c, a, audio, seed, device, cancelled, progress: edit.rerender_range(
                 c, a, audio, start, end, seed, device, cancelled, progress)
         else:
             run = lambda c, a, audio, seed, device, cancelled, progress: edit.retake(
                 c, a, audio, start, seed, device, cancelled, progress,
-                end_allowance=params["ace_music_end_allowance_sec"], end_fade=params["ace_music_end_fade_sec"])
+                end_allowance=params["ace_music_end_allowance_sec"], end_fade=params["ace_music_end_fade_sec"],
+                score=score)
         return self._ace_music_edit(params, reference_audio, progress_callback, run)
 
     def _generate_audoutpaint_ace_music(self, params, reference_audio, progress_callback=None):
@@ -249,7 +260,11 @@ class AceMusicMixin:
         seconds = float(params.get("extend_duration_sec") or 0)
         if seconds <= 0:
             raise ValidationError("extend_duration_sec must be positive")
+        score = str(params.get("ace_music_edit_score") or "").strip()
         if placement == "extend_backward":
+            if score:
+                raise ValidationError("ace_music_edit_score applies to retake and extend forward",
+                                      detail="An intro is sampled before the song and scored against its opening.")
             return self._ace_music_edit(
                 params, reference_audio, progress_callback,
                 lambda c, a, audio, seed, device, cancelled, progress: edit.extend_backward(
@@ -263,7 +278,7 @@ class AceMusicMixin:
             lambda c, a, audio, seed, device, cancelled, progress: edit.extend_forward(
                 c, a, audio, seconds, seed, device, cancelled, progress,
                 extend_from=params["ace_music_extend_from_sec"], end_allowance=params["ace_music_end_allowance_sec"],
-                end_fade=params["ace_music_end_fade_sec"]))
+                end_fade=params["ace_music_end_fade_sec"], score=score))
         info = result.effective_config["edit"]
         if info["join_source"] == "moved_to_ending_start":
             self._ace_music_lora_warn(

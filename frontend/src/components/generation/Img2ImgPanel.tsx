@@ -142,6 +142,7 @@ interface Img2ImgParams extends ApiImg2ImgParams {
   // Aud2AudParams' own `music3_repaint_mode` field 1:1 at enqueue time.
   music3_repaint_mode?: "regenerate" | "rerender";
   ace_music_repaint_mode?: "rerender" | "retake";
+  ace_music_edit_score?: string;
 }
 
 const DEFAULT_PARAMS: Img2ImgParams = {
@@ -289,6 +290,7 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   flow_guidance_scale: 1.7,
   // Fallback mirroring AUD2AUD_GEN_ARCH_OVERLAYS["ace_music"].
   ace_music_repaint_mode: "rerender",
+  ace_music_edit_score: "",
   ace_music_end_allowance_sec: 10.0,
   ace_music_end_fade_sec: 2.0,
 };
@@ -1534,6 +1536,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       if ("ace_music_repaint_mode" in overlay) {
         next.ace_music_repaint_mode = overlay.ace_music_repaint_mode as "rerender" | "retake";
       }
+      if ("ace_music_edit_score" in overlay) next.ace_music_edit_score = overlay.ace_music_edit_score as string;
       for (const key of ["ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
       }
@@ -2703,6 +2706,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         repaint_end: freshIsAceMusic && aceMusicRepaintMode === "retake"
           ? (referenceAudioSeconds ?? params.repaint_end) : params.repaint_end,
         ...(freshIsAceMusic ? { ace_music_repaint_mode: aceMusicRepaintMode } : {}),
+        ...(freshIsAceMusic && aceMusicRepaintMode === "retake" ? { ace_music_edit_score: params.ace_music_edit_score } : {}),
         // Not yet resolved for this arch: omitted, so the server overlay applies.
         ...(freshIsAceMusic && aceMusicRepaintMode === "retake" && params.audio_defaults_arch === "ace_music" ? {
           ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
@@ -5734,6 +5738,15 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                   parse="float"
                   className="w-full"
                 />
+                <div className="mt-3">
+                  <Textarea label="Score from the retake point (ABC, optional)" rows={4}
+                    value={params.ace_music_edit_score ?? ""}
+                    onChange={(e) => setParams({ ...params, ace_music_edit_score: e.target.value })}
+                    placeholder={"X:1\nM:4/4\nL:1/8\nK:C\nCDEF GABc|"} />
+                  <p className="mt-1 mb-3 text-xs text-gray-500">
+                    Empty keeps the song&apos;s score. Bars before the retake point should be the song&apos;s own bars.
+                  </p>
+                </div>
                 <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
                   allowanceLabel="End allowance (seconds past the planned duration or the song length if longer, 0 = release budget)" />
               </div>

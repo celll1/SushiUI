@@ -315,10 +315,37 @@ def _music_sampling(artifacts):
     return artifacts.metadata["effective_config"]["sampling"]["music"]
 
 
+def scored_prefix(tokenizer, song: SongPlan, plan: str, score: str) -> tuple[SongPlan, list[int], str]:
+    """``song`` following the ABC ``score`` from the edit on, its music prefix and whether the score was
+    "replaced" or "added".
+
+    The prefix is built as txt2aud builds a score-following song's: the chat with ``use_abc: true``, ``plan``,
+    then the score's complete bars. The music kept before the edit is not checked against the score.
+    """
+    complete = p.completed_abc_prefix(score.strip() + "\n")
+    if not complete:
+        raise ValueError("The ACE Music score needs a K: header and at least one complete bar")
+    if not tokenizer.decode(song.music_prefix_ids, skip_special_tokens=False).startswith(song.chat + song.plan):
+        raise ValueError("The saved ACE Music music prefix does not start with its chat and plan")
+    chat = song.chat
+    if "use_abc: true" not in chat:
+        if chat.count("use_abc: false") != 1:
+            raise ValueError("The saved ACE Music chat does not say whether it uses a score")
+        chat = chat.replace("use_abc: false", "use_abc: true")
+    head, body = chat + plan + "\n<abc>\n", complete + "\n</abc>"
+    state = "added" if song.abc is None else "replaced"
+    prefix_ids = tokenizer.encode(head + body + "\n\n", add_special_tokens=False)
+    song = dataclasses.replace(song, chat=chat, plan=plan, abc=complete + "\n", music_prefix_ids=prefix_ids,
+                               abc_prompt_ids=tokenizer.encode(head, add_special_tokens=False),
+                               abc_ids=tokenizer.encode(body, add_special_tokens=False))
+    return song, prefix_ids, state
+
+
 @torch.inference_mode()
 def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, seed, device, cancelled,
-           progress, *, end_allowance, end_fade):
-    """The release retake: keep everything before an even frame, the LM writes a new continuation."""
+           progress, *, end_allowance, end_fade, score=None):
+    """The release retake: keep everything before an even frame, the LM writes a new continuation (following
+    ``score`` when given)."""
     song = _song(artifacts)
     frames = len(song.music_tokens)
     cut = min(_frames(start_s, even=True), frames - frames % 2)
@@ -329,10 +356,13 @@ def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s:
                                          max(float(song.condition.duration_seconds), frames / p.FRAME_RATE),
                                          float(end_allowance))
     budget = p.music_token_budget(base, allowance)
-    return _continue(components, artifacts, audio, keep_frames=cut, song=song, prefix_ids=song.music_prefix_ids,
+    prefix_ids, edit = song.music_prefix_ids, {"mode": "retake"}
+    if score:
+        song, prefix_ids, edit["score"] = scored_prefix(components["lm_tokenizer"], song, song.plan, score)
+    return _continue(components, artifacts, audio, keep_frames=cut, song=song, prefix_ids=prefix_ids,
                      kept_ids=song.music_ids[:cut], limit=budget, sampling=_music_sampling(artifacts), seed=seed,
                      condition=song.condition, device=device, cancelled=cancelled, progress=progress,
-                     edit={"mode": "retake"}, min_new=0, end_allowance=allowance, end_fade=end_fade)
+                     edit=edit, min_new=0, end_allowance=allowance, end_fade=end_fade)
 
 
 def retake_budget_base(options: dict, planned: float, allowance: float) -> tuple[float, float]:
@@ -396,9 +426,10 @@ def extend_join(audio: np.ndarray, frames: int, extend_from, stopped: bool) -> t
 
 @torch.inference_mode()
 def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, seconds: float, seed, device,
-                   cancelled, progress, *, extend_from, end_allowance, end_fade):
+                   cancelled, progress, *, extend_from, end_allowance, end_fade, score=None):
     """Continue the song from a join point: ``[0, join)`` is kept, the plan duration becomes the old length plus
-    ``seconds`` and the LM resumes after the kept ids, unable to stop before half of the planned new tokens."""
+    ``seconds`` and the LM resumes after the kept ids (following ``score`` when given), unable to stop before half
+    of the planned new tokens."""
     song = _song(artifacts)
     frames = len(song.music_tokens)
     old_duration = frames / p.FRAME_RATE
@@ -409,6 +440,9 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     stopped = bool(song.music_ids) and song.music_ids[-1] in p.stop_token_ids(tokenizer)
     join, source = extend_join(audio, frames, extend_from, stopped)
     plan, prefix_ids = _grown_prefix(tokenizer, song, new_duration)
+    score_state = None
+    if score:
+        song, prefix_ids, score_state = scored_prefix(tokenizer, song, plan, score)
     planned = p.code_generation_budget(new_duration)
     if len(prefix_ids) + planned > 24576:
         raise ValueError("The extended ACE Music song would exceed the 24,576-token language-model context")
@@ -420,6 +454,8 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     edit = {"mode": "extend_forward", "seconds": float(seconds), "old_duration": old_duration,
             "new_plan_duration": new_duration, "extend_from_sec": extend_from, "join_seconds": join / p.FRAME_RATE,
             "join_source": source, "source_ended_with_stop": stopped}
+    if score_state:
+        edit["score"] = score_state
     return _continue(components, artifacts, audio, keep_frames=join, song=song, prefix_ids=prefix_ids,
                      kept_ids=song.music_ids[:join], limit=limit, sampling=_music_sampling(artifacts), seed=seed,
                      condition=condition, device=device, cancelled=cancelled, progress=progress, edit=edit,

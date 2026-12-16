@@ -60,7 +60,7 @@ AUDIO_PARAMETER_ARCHITECTURES = {
                     "ace_music_keyscale", "ace_music_timesignature", "ace_music_language", "ace_music_sampler",
                     "ace_music_steps", "ace_music_render_mode", "ace_music_redo", "ace_music_loop_depth",
                     "ace_music_decoder_half", "ace_music_listening_master", "ace_music_penalty_window",
-                    "ace_music_repaint_mode", "keep_models_hot", "ace_music_end_allowance_sec",
+                    "ace_music_repaint_mode", "ace_music_edit_score", "keep_models_hot", "ace_music_end_allowance_sec",
                     "ace_music_end_fade_sec", "ace_music_extend_from_sec", "ace_music_prepend_candidates",
                     "ace_music_prepend_score_sec", "ace_music_prepend_transition_sec",
                     "ace_music_prepend_intro_tag", "ace_music_head_silence_sec",

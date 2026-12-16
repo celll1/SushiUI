@@ -186,6 +186,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   // "point" sends ace_music_extend_point_sec.
   ace_music_extend_from?: "auto" | "end" | "point";
   ace_music_extend_point_sec?: number | null;
+  ace_music_edit_score?: string;
   // ACE Music placement (UI state, sent as `placement`) and the extend_backward (intro) search controls.
   ace_music_placement?: "extend_forward" | "extend_backward";
   ace_music_prepend_candidates?: number;
@@ -431,6 +432,7 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   // Fallback mirroring AUD2AUD_GEN_ARCH_OVERLAYS["ace_music"].
   ace_music_end_allowance_sec: 10.0,
   ace_music_end_fade_sec: 2.0,
+  ace_music_edit_score: "",
   ace_music_placement: "extend_forward",
   // Fallback mirroring OUTPAINT_AUDIO_ARCH_OVERLAYS["ace_music"].
   ace_music_prepend_candidates: 4,
@@ -1344,6 +1346,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       if ("ace_music_prepend_intro_tag" in overlay) {
         next.ace_music_prepend_intro_tag = overlay.ace_music_prepend_intro_tag as boolean;
       }
+      if ("ace_music_edit_score" in overlay) next.ace_music_edit_score = overlay.ace_music_edit_score as string;
       if ("num_inference_steps" in overlay) next.music3_num_inference_steps = overlay.num_inference_steps as number;
       if ("flow_guidance_scale" in overlay) next.flow_guidance_scale = overlay.flow_guidance_scale as number;
       return next;
@@ -2477,6 +2480,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           placement: "extend_forward" as const,
           extend_duration_sec: aceMusicExtendSec,
           ace_music_extend_from_sec: aceMusicExtendFromSec,
+          ace_music_edit_score: params.ace_music_edit_score,
           // Not yet resolved for this arch: omitted, so the server overlay applies.
           ...(params.audio_defaults_arch === "ace_music" ? {
             ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
@@ -4172,6 +4176,15 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                     />
                   </div>
                 )}
+                <div>
+                  <Textarea label="Score from the join point (ABC, optional)" rows={4}
+                    value={params.ace_music_edit_score ?? ""}
+                    onChange={(e) => setParams({ ...params, ace_music_edit_score: e.target.value })}
+                    placeholder={"X:1\nM:4/4\nL:1/8\nK:C\nCDEF GABc|"} />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Empty keeps the song&apos;s score. Bars before the join should be the song&apos;s own bars.
+                  </p>
+                </div>
                 <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
                   allowanceLabel="End allowance (seconds past the new plan duration, 0 = release budget)" />
                 <p className="text-xs text-gray-500">

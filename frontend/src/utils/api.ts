@@ -1942,6 +1942,8 @@ export interface Aud2AudParams {
   // [repaint_start, repaint_end); "retake" keeps audio before repaint_start
   // and ignores repaint_end. `undefined` resolves server-side ("rerender").
   ace_music_repaint_mode?: "rerender" | "retake";
+  // ACE Music retake: ABC score followed from repaint_start on; empty keeps the song's score.
+  ace_music_edit_score?: string;
   // ACE Music retake ending; `undefined` resolves from the aud2aud overlay.
   ace_music_end_allowance_sec?: number;
   ace_music_end_fade_sec?: number;
@@ -2009,6 +2011,8 @@ export interface OutpaintAudioParams {
   ace_music_extend_from_sec?: number | null;
   ace_music_end_allowance_sec?: number;
   ace_music_end_fade_sec?: number;
+  // ACE Music extend_forward: ABC score followed from the join on; empty keeps the song's score.
+  ace_music_edit_score?: string;
   // ACE Music extend_backward (intro); `undefined` resolves from the outpaint overlay.
   ace_music_prepend_candidates?: number;
   ace_music_prepend_score_sec?: number;
@@ -4344,6 +4348,9 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
     appendGenerationScalar(formData, params, "flow_guidance_scale");
   }
   appendGenerationScalar(formData, params, "ace_music_repaint_mode");
+  if (params.ace_music_edit_score) {
+    appendGenerationScalar(formData, params, "ace_music_edit_score");
+  }
   appendGenerationScalar(formData, params, "ace_music_end_allowance_sec");
   appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
   // Weight-only quantization (both axes). Appended only when set, so an unset
@@ -5191,6 +5198,9 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
   appendGenerationScalar(formData, params, "ace_music_extend_from_sec");
   appendGenerationScalar(formData, params, "ace_music_end_allowance_sec");
   appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
+  if (params.ace_music_edit_score) {
+    appendGenerationScalar(formData, params, "ace_music_edit_score");
+  }
   appendGenerationScalar(formData, params, "ace_music_prepend_candidates");
   appendGenerationScalar(formData, params, "ace_music_prepend_score_sec");
   appendGenerationScalar(formData, params, "ace_music_prepend_transition_sec");

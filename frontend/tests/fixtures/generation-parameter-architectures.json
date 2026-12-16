@@ -692,6 +692,9 @@
       "ace_music_repaint_mode": [
         "ace_music"
       ],
+      "ace_music_edit_score": [
+        "ace_music"
+      ],
       "keep_models_hot": [
         "ace_music"
       ],

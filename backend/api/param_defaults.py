@@ -2344,6 +2344,8 @@ AUD2AUD_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         # tokens; "retake" keeps everything before start and lets the
         # language model write a new continuation.
         "ace_music_repaint_mode": "rerender",
+        # Retake and extend forward: an ABC score followed from the edit on; "" keeps the song's score.
+        "ace_music_edit_score": "",
         # Retake (and, through the outpaint overlay below, extend) endings.
         **ACE_MUSIC_ENDING_DEFAULTS,
     },

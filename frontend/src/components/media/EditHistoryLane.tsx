@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { cn } from "@/lib/utils";
-import type { AudioEditHistoryResponse, AudioEditRegion, AudioEditRole } from "@/utils/api";
+import type { AudioEditHistoryResponse, AudioEditRegion } from "@/utils/api";
 import { type AudioTimeView, timeToX } from "@/utils/audioWaveform";
 import {
   type AudioEditRow,
   type AudioEditScope,
   type AudioEditSpan,
+  AUDIO_EDIT_ROLE_RGB,
   AUDIO_EDIT_ROW_PX,
   audioEditLaneHeight,
   audioEditLegend,
@@ -15,11 +16,8 @@ import {
   audioEditRowTop,
   audioEditRows,
   formatAudioEditRow,
-  formatAudioEditSpan,
+  formatAudioEditSpanTooltip,
 } from "@/utils/audioEditHistory";
-
-/** RGB triplets; WaveformTimeline's edit tints use the same colours. */
-const AUDIO_EDIT_ROLE_RGB: Record<AudioEditRole, string> = { regenerated: "245,158,11", rerendered: "34,211,238" };
 
 const MIN_SPAN_PX = 2;
 
@@ -41,15 +39,28 @@ export interface EditHistoryLaneProps {
   /** CSS px; the lane spans the same width as the waveform it accompanies. */
   width: number;
   onSelectSpan: (span: AudioEditRegion) => void;
+  /** The span under the pointer or with keyboard focus; null when it leaves. */
+  onHoverSpan?: (span: AudioEditSpan | null) => void;
   className?: string;
 }
 
 /** Where repaint/outpaint edits wrote on this item's timeline: one row per edit, newest on top. */
-export default function EditHistoryLane({ history, scope, view, width, onSelectSpan, className }: EditHistoryLaneProps) {
+export default function EditHistoryLane({ history, scope, view, width, onSelectSpan, onHoverSpan, className }: EditHistoryLaneProps) {
   const rows = useMemo(() => audioEditRows(history.edits, scope), [history, scope]);
   const notes = useMemo(() => audioEditNotes(history.edits, scope), [history, scope]);
   const legend = useMemo(() => audioEditLegend(history, scope), [history, scope]);
   const height = audioEditLaneHeight(rows.length);
+  const reported = useRef<AudioEditSpan | null>(null);
+  const report = (span: AudioEditSpan | null) => {
+    reported.current = span;
+    onHoverSpan?.(span);
+  };
+  const shown = new Set<AudioEditSpan>();
+
+  // A span scrolled out of view, or replaced by a reloaded history, unmounts without a mouseleave.
+  useEffect(() => {
+    if (reported.current && !shown.has(reported.current)) report(null);
+  });
 
   return (
     <div
@@ -67,7 +78,8 @@ export default function EditHistoryLane({ history, scope, view, width, onSelectS
               const x0 = Math.max(0, timeToX(span.start, view, width));
               const x1 = Math.min(width, timeToX(span.end, view, width));
               if (x1 <= 0 || x0 >= width) return null;
-              const label = formatAudioEditSpan(span);
+              shown.add(span);
+              const label = formatAudioEditSpanTooltip(span);
               return (
                 <button
                   key={`${span.entry.image_id}:${spanIndex}`}
@@ -75,6 +87,10 @@ export default function EditHistoryLane({ history, scope, view, width, onSelectS
                   title={label}
                   aria-label={label}
                   onClick={() => onSelectSpan(span)}
+                  onMouseEnter={() => report(span)}
+                  onMouseLeave={() => report(null)}
+                  onFocus={() => report(span)}
+                  onBlur={() => report(null)}
                   className="absolute inset-y-0 cursor-pointer rounded-[1px] hover:ring-1 hover:ring-white/70 focus:outline-none focus-visible:ring-1 focus-visible:ring-white"
                   style={{ left: Math.min(x0, width - MIN_SPAN_PX), width: Math.max(MIN_SPAN_PX, x1 - x0), background: spanBackground(span, alpha) }}
                 />

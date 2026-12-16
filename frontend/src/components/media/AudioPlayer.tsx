@@ -10,9 +10,11 @@ import { type AudioTimeRange, isValidRange } from "@/utils/audioWaveform";
 import { declaredAudioFields } from "@/utils/audioAnalysisDisplay";
 import {
   type AudioEditScope,
+  type AudioEditSpan,
   audioEditCurrentRegions,
   audioEditHasAncestors,
   audioEditHasSpans,
+  audioEditHoverOverlays,
   audioEditLaneHeight,
   audioEditRows,
   audioEditSelection,
@@ -153,6 +155,7 @@ export default function AudioPlayer({
   const [lanes, setLanes] = useState<LaneVisibility>(DEFAULT_LANES);
   const { analysis, loading: analysisLoading, error: analysisError } = useAudioAnalysis(full ? imageId : null);
   const editHistory = useAudioEditHistory(full ? imageId : null);
+  const [hoveredEditSpan, setHoveredEditSpan] = useState<AudioEditSpan | null>(null);
 
   useEffect(() => setLanes(readLanes(storageKey)), [storageKey]);
 
@@ -215,6 +218,7 @@ export default function AudioPlayer({
   useEffect(() => {
     setSelection({ mode: "range", range: null, point: null });
     setElementDuration(0);
+    setHoveredEditSpan(null);
   }, [imageId, src]);
 
   const duration = sourceState.status === "ready" ? sourceState.meta.duration : elementDuration;
@@ -277,6 +281,13 @@ export default function AudioPlayer({
       ? audioEditCurrentRegions(editHistory.edits).map((region) => ({ start: region.start, end: region.end, kind: region.role }))
       : undefined),
     [showEdits, editHistory],
+  );
+  useEffect(() => {
+    if (!showEdits) setHoveredEditSpan(null);
+  }, [showEdits]);
+  const editOverlays = useMemo(
+    () => (showEdits && hoveredEditSpan ? audioEditHoverOverlays(hoveredEditSpan) : undefined),
+    [showEdits, hoveredEditSpan],
   );
   const selectEditSpan = useCallback((span: AudioEditRegion) => {
     const next = audioEditSelection(span, duration);
@@ -414,7 +425,10 @@ export default function AudioPlayer({
                     <button
                       key={scope}
                       type="button"
-                      onClick={() => updateLanes(() => ({ editScope: scope }))}
+                      onClick={() => {
+                        setHoveredEditSpan(null);
+                        updateLanes(() => ({ editScope: scope }));
+                      }}
                       aria-pressed={lanes.editScope === scope}
                       className={cn(
                         "px-2 py-1 text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-violet-400",
@@ -461,6 +475,7 @@ export default function AudioPlayer({
           onSourceStateChange={onTimelineState}
           keyHandlers={{ toggleLoop }}
           regions={editTint}
+          overlays={editOverlays}
           renderLanes={lanesAvailable && imageId != null && defaults && limits ? ({ view, width, duration: laneDuration }) => (
             <>
               {showEdits && editHistory && (
@@ -470,6 +485,7 @@ export default function AudioPlayer({
                   view={view}
                   width={width}
                   onSelectSpan={selectEditSpan}
+                  onHoverSpan={setHoveredEditSpan}
                   className="shrink-0"
                 />
               )}

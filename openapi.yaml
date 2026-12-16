@@ -4697,6 +4697,18 @@ paths:
         boundaries to its chunk grid without recording them. An edit whose range or kept audio is not recorded
         has no regions and `recorded: false`; `placed: false` marks an edit whose spans cannot be placed because
         a later edit did not record what it kept.
+
+        `inputs` lists what each edit took in, placed on this item's timeline the same way:
+        `held` = old audio the model kept fixed as context (ACE Music: the 256 frames, 10.24 s, its DiT locks next
+        to the new audio; ACE-Step repaint: all audio outside the range; ACE-Step outpaint: the kept input clip),
+        `read` = music the language model read before writing (ACE Music retake/extend and MiniMax Music 3
+        regenerate/extend: everything before the cut), `scored` = original music that ranked intro candidates,
+        `blend` = where old and new audio were mixed (ACE Music: the `redo` frames inside a rerender's edges and
+        before an intro's lock, the 0.1 s before a retake/extend cut, or for retakes and extends made before
+        2026-12-16 the up to 10.24 s after it), with `direction` `to_new` (old fades into new along time) or
+        `to_old` (new into old); the 10 ms declick splices at range edges are not listed. MiniMax Music 3 rerender
+        and ACE-Step cover list no inputs; for an edit with `exact: false` the inputs are as approximate as its
+        regions.
       operationId: getAudioEditHistory
       parameters:
       - name: image_id
@@ -4731,6 +4743,19 @@ paths:
                   - start: 3.6
                     end: 13.6
                     role: rerendered
+                  inputs:
+                  - start: 12.96
+                    end: 13.6
+                    kind: blend
+                    direction: to_old
+                  - start: 13.6
+                    end: 15.6
+                    kind: held
+                    direction: null
+                  - start: 3.6
+                    end: 7.6
+                    kind: scored
+                    direction: null
                 origin:
                   image_id: 910010
                   generation_type: txt2aud
@@ -33898,9 +33923,32 @@ components:
           enum: [regenerated, rerendered]
           description: regenerated = new music; rerendered = the same notes rendered again
           example: regenerated
+    AudioEditInput:
+      type: object
+      required: [start, end, kind, direction]
+      properties:
+        start:
+          type: number
+          description: Seconds on the requested item's timeline
+          example: 19.76
+        end:
+          type: number
+          description: Seconds on the requested item's timeline (exclusive)
+          example: 30.0
+        kind:
+          type: string
+          enum: [held, read, scored, blend]
+          example: held
+        direction:
+          type: string
+          nullable: true
+          enum: [to_new, to_old, null]
+          description: For `blend` only; `to_new` = old audio fades into new along time, `to_old` = new into old
+          example: null
     AudioEditHistoryEntry:
       type: object
-      required: [image_id, depth, generation_type, operation, created_at, exact, recorded, placed, regions]
+      required: [image_id, depth, generation_type, operation, created_at, exact, recorded, placed, regions,
+        inputs]
       properties:
         image_id:
           type: integer
@@ -33944,6 +33992,12 @@ components:
             edits replaced them all or nothing is recorded
           items:
             $ref: '#/components/schemas/AudioEditRegion'
+        inputs:
+          type: array
+          description: What the edit took in (held, read, scored, blend), on the requested item's timeline; parts that
+            later edits did not keep are dropped
+          items:
+            $ref: '#/components/schemas/AudioEditInput'
     AudioEditHistoryResponse:
       type: object
       required: [image_id, duration, edits, origin, complete]

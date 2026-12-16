@@ -4062,7 +4062,7 @@ test('fitted audio player splits the measured lanes body by the shown lanes and 
 test('audio edit history: rows newest first, capped with an aggregate row, no guessed spans', () => {
   const h = load('utils/audioEditHistory.ts');
   const entry = (image_id, depth, regions, extra = {}) => ({image_id, depth, generation_type: 'aud2aud', operation: `op${image_id}`,
-    created_at: null, exact: true, recorded: true, placed: true, regions, ...extra});
+    created_at: null, exact: true, recorded: true, placed: true, regions, inputs: [], ...extra});
   const r = (start, end, role = 'regenerated') => ({start, end, role});
   const edits = [
     entry(910009, 0, [r(20, 131.24)]),
@@ -4108,6 +4108,56 @@ test('audio edit history: rows newest first, capped with an aggregate row, no gu
   const player = fs.readFileSync(path.join(sourceRoot, 'components/media/AudioPlayer.tsx'), 'utf8');
   assert(player.includes('useAudioEditHistory(full ? imageId : null)'), 'only the gallery detail (a gallery id) fetches the history');
   assert(player.includes('regions={editTint}'), 'the current edit is tinted on the waveform');
+});
+
+test('audio edit history: a hovered span overlays what its edit took in', () => {
+  const h = load('utils/audioEditHistory.ts');
+  const input = (start, end, kind, direction = null) => ({start, end, kind, direction});
+  const entry = (image_id, operation, regions, inputs) => ({image_id, depth: 0, generation_type: 'aud2aud', operation,
+    created_at: null, exact: true, recorded: true, placed: true, regions, inputs});
+  const span = (e, i = 0) => ({...e.regions[i], entry: e});
+  const rerender = entry(12884, 'rerender', [{start: 20, end: 30, role: 'rerendered'}],
+    [input(9.76, 20, 'held'), input(30, 40.24, 'held'), input(20, 20.64, 'blend', 'to_new'), input(29.36, 30, 'blend', 'to_old')]);
+  const retake = entry(910011, 'retake', [{start: 30, end: 120, role: 'regenerated'}],
+    [input(0, 30, 'read'), input(19.76, 30, 'held'), input(29.9, 30, 'blend', 'to_new')]);
+  const intro = entry(910012, 'extend_backward', [{start: 0, end: 13.76, role: 'regenerated'}],
+    [input(13.12, 13.76, 'blend', 'to_old'), input(13.76, 24, 'held'), input(11.76, 15.76, 'scored')]);
+
+  const o = h.audioEditHoverOverlays(span(rerender));
+  assert.deepEqual(o[0], {start: 20, end: 30, style: 'fill', rgb: h.AUDIO_EDIT_ROLE_RGB.rerendered, alpha: o[0].alpha}, 'own spans first');
+  assert(o[0].alpha > 0.1, 'stronger than the normal 0.10 tint');
+  assert.deepEqual(o.filter((x) => x.style === 'hatch').map((x) => [x.start, x.end]), [[9.76, 20], [30, 40.24]]);
+  const blends = o.filter((x) => x.style === 'gradient');
+  assert.deepEqual(blends.map((x) => x.opaqueAt), ['end', 'start'], 'to_new: colour at the end; to_old: colour at the start');
+  assert(blends.every((x) => x.rgb === h.AUDIO_EDIT_ROLE_RGB.rerendered && x.alpha > o[0].alpha));
+  const bar = h.audioEditHoverOverlays(span(retake)).find((x) => x.style === 'bar');
+  assert.deepEqual([bar.start, bar.end], [0, 30]);
+  assert(!Object.values(h.AUDIO_EDIT_ROLE_RGB).includes(bar.rgb), 'read is not amber or cyan');
+  assert.deepEqual(h.audioEditHoverOverlays(span(intro)).filter((x) => x.style === 'outline').map((x) => [x.start, x.end]), [[11.76, 15.76]]);
+  assert.equal(h.audioEditHoverOverlays(span({...intro, inputs: [input(2, 3, 'blend')]})).at(-1).opaqueAt, undefined);
+  assert.equal(h.audioEditHoverOverlays(span({...intro, inputs: undefined})).length, 1, 'a response without inputs draws only the spans');
+
+  assert.deepEqual(h.formatAudioEditSpanTooltip(span(retake)).split('\n'), [
+    '#910011 retake 30.00–120.00 s regenerated',
+    'held 19.76–30.00 s (old audio kept fixed)',
+    'read 0.00–30.00 s (read by the language model)',
+    'blend 29.90–30.00 s (old to new)',
+  ]);
+  assert.deepEqual(h.audioEditInputLines(rerender), [
+    'held 9.76–20.00 s, 30.00–40.24 s (old audio kept fixed)',
+    'blend 20.00–20.64 s (old to new), 29.36–30.00 s (new to old)',
+  ]);
+  assert.equal(h.audioEditInputLines(intro).at(-1), 'scored 11.76–15.76 s (ranked the intro candidates)');
+  assert.deepEqual(h.audioEditInputLines(entry(1, 'x', [], [input(5, 5, 'held')])), [], 'empty inputs are dropped');
+  assert.deepEqual(h.audioEditInputLines({...entry(2, 'regenerate', [], [input(0, 12, 'read')]), exact: false}),
+    ['read 0.00–12.00 s (read by the language model) (approximate)']);
+  const legend = h.audioEditLegend({image_id: 910011, duration: 120, edits: [retake], origin: null, complete: true}, 'all');
+  assert(['held', 'read by the language model', 'blend', 'scored'].every((word) => legend.includes(word)));
+
+  const player = fs.readFileSync(path.join(sourceRoot, 'components/media/AudioPlayer.tsx'), 'utf8');
+  assert(player.includes('overlays={editOverlays}') && player.includes('onHoverSpan={setHoveredEditSpan}'));
+  const lane = fs.readFileSync(path.join(sourceRoot, 'components/media/EditHistoryLane.tsx'), 'utf8');
+  for (const handler of ['onMouseEnter', 'onMouseLeave', 'onFocus', 'onBlur']) assert(lane.includes(handler), handler);
 });
 
 test('gallery detail fits the desktop viewport with one send surface per layout', () => {

@@ -56,6 +56,18 @@ export interface WaveformRegion {
   label?: string;
 }
 
+export interface WaveformOverlay {
+  start: number;
+  end: number;
+  /** fill, hatch and gradient are drawn under the peaks; bar (along the top edge) and outline over them. */
+  style: "fill" | "hatch" | "gradient" | "bar" | "outline";
+  /** "r,g,b" */
+  rgb: string;
+  alpha: number;
+  /** gradient: the side drawn at `alpha`; the other side is transparent. Omitted = flat at half `alpha`. */
+  opaqueAt?: "start" | "end";
+}
+
 export type PeaksSourceState =
   | { status: "idle" }
   | { status: "loading" }
@@ -95,6 +107,7 @@ export interface WaveformTimelineProps {
   height?: number;
   disabled?: boolean;
   regions?: WaveformRegion[];
+  overlays?: WaveformOverlay[];
   channelMode?: "split" | "merged";
   /** Dashed cursor line; omitted = no cursor line. */
   cursor?: number | null;
@@ -154,6 +167,68 @@ const REGION_STYLE: Record<WaveformRegion["kind"], { fill: string; text: string 
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
 
+const OVERLAY_BAR_PX = 3;
+const HATCH_SPACING_PX = 6;
+
+function drawOverlays(
+  ctx: CanvasRenderingContext2D,
+  overlays: WaveformOverlay[],
+  layer: "under" | "over",
+  xOf: (t: number) => number,
+  width: number,
+  top: number,
+  height: number,
+): void {
+  for (const overlay of overlays) {
+    const under = overlay.style === "fill" || overlay.style === "hatch" || overlay.style === "gradient";
+    if (under !== (layer === "under")) continue;
+    const rawX0 = xOf(overlay.start);
+    const rawX1 = xOf(overlay.end);
+    const x0 = Math.max(0, rawX0);
+    const x1 = Math.min(width, rawX1);
+    if (!(x1 > x0) || height <= 0) continue;
+    const color = (alpha: number) => `rgba(${overlay.rgb},${alpha})`;
+    if (overlay.style === "fill") {
+      ctx.fillStyle = color(overlay.alpha);
+      ctx.fillRect(x0, top, x1 - x0, height);
+    } else if (overlay.style === "gradient") {
+      if (overlay.opaqueAt && rawX1 > rawX0) {
+        // Unclipped ends, so a partly scrolled-out blend keeps its ramp.
+        const gradient = ctx.createLinearGradient(rawX0, 0, rawX1, 0);
+        gradient.addColorStop(0, color(overlay.opaqueAt === "start" ? overlay.alpha : 0));
+        gradient.addColorStop(1, color(overlay.opaqueAt === "end" ? overlay.alpha : 0));
+        ctx.fillStyle = gradient;
+      } else {
+        ctx.fillStyle = color(overlay.alpha / 2);
+      }
+      ctx.fillRect(x0, top, x1 - x0, height);
+    } else if (overlay.style === "hatch") {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0, top, x1 - x0, height);
+      ctx.clip();
+      ctx.strokeStyle = color(overlay.alpha);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = Math.floor((x0 - height) / HATCH_SPACING_PX) * HATCH_SPACING_PX; x < x1; x += HATCH_SPACING_PX) {
+        ctx.moveTo(x, top + height);
+        ctx.lineTo(x + height, top);
+      }
+      ctx.stroke();
+      ctx.restore();
+    } else if (overlay.style === "bar") {
+      ctx.fillStyle = color(overlay.alpha);
+      ctx.fillRect(x0, top, x1 - x0, Math.min(OVERLAY_BAR_PX, height));
+    } else {
+      ctx.strokeStyle = color(overlay.alpha);
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(x0 + 0.5, top + 0.5, Math.max(0, x1 - x0 - 1), Math.max(0, height - 1));
+      ctx.setLineDash([]);
+    }
+  }
+}
+
 function snapLabel(seconds: number): string {
   if (seconds <= 0) return "Off";
   return seconds >= 1 ? `${roundTime(seconds)} s` : `${Math.round(seconds * 1000)} ms`;
@@ -177,12 +252,13 @@ interface DrawInput {
   point: number | null;
   cursor: number | null;
   regions: WaveformRegion[];
+  overlays: WaveformOverlay[];
   selectionLabel?: string;
   formatLabel: (seconds: number) => string;
 }
 
 function drawTimeline(input: DrawInput): void {
-  const { ctx, width, deviceWidth, dpr, ruler, lanesHeight, band, totalHeight, view, blocks, range, point, cursor, regions, selectionLabel, formatLabel } = input;
+  const { ctx, width, deviceWidth, dpr, ruler, lanesHeight, band, totalHeight, view, blocks, range, point, cursor, regions, overlays, selectionLabel, formatLabel } = input;
   const peaksTop = ruler + band;
   const peaksHeight = lanesHeight - band;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -209,6 +285,7 @@ function drawTimeline(input: DrawInput): void {
     ctx.fillStyle = REGION_STYLE[region.kind].fill;
     ctx.fillRect(x0, ruler, Math.min(width, xOf(region.end)) - x0, lanesHeight);
   }
+  drawOverlays(ctx, overlays, "under", xOf, width, ruler, lanesHeight);
 
   const { major, minor } = chooseTickSpacing(pxPerSec, MIN_LABEL_SPACING_PX);
   const firstTick = Math.ceil(view.start / minor);
@@ -314,6 +391,7 @@ function drawTimeline(input: DrawInput): void {
     ctx.fillStyle = REGION_STYLE[region.kind].text;
     ctx.fillText(region.label, Math.max(0, xOf(region.start)) + 4, totalHeight - 5);
   }
+  drawOverlays(ctx, overlays, "over", xOf, width, ruler, lanesHeight);
   if (point != null) {
     const x = xOf(point);
     if (x >= -1 && x <= width + 1) {
@@ -387,6 +465,7 @@ export default function WaveformTimeline({
   height = 112,
   disabled = false,
   regions,
+  overlays,
   channelMode = "split",
   cursor: cursorProp,
   onCursorChange,
@@ -518,6 +597,7 @@ export default function WaveformTimeline({
   // ---- drawing ------------------------------------------------------------
   // Content key so callers may pass a fresh regions array each render.
   const regionsKey = JSON.stringify(regions ?? []);
+  const overlaysKey = JSON.stringify(overlays ?? []);
   const lanesHeight = height;
   const band = underlay ? clamp(underlayHeight, 0, height) : 0;
   const totalHeight = height + ruler;
@@ -559,9 +639,9 @@ export default function WaveformTimeline({
 
     drawTimeline({
       ctx, width, deviceWidth, dpr, ruler, lanesHeight, band, totalHeight, view, blocks,
-      range: shownRange, point: shownPoint, cursor, regions: regions ?? [], selectionLabel, formatLabel: formatTime,
+      range: shownRange, point: shownPoint, cursor, regions: regions ?? [], overlays: overlays ?? [], selectionLabel, formatLabel: formatTime,
     });
-  }, [source, ready, blockVersion, view, width, ruler, lanesHeight, band, totalHeight, regionsKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel, formatTime]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [source, ready, blockVersion, view, width, ruler, lanesHeight, band, totalHeight, regionsKey, overlaysKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel, formatTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- playhead -----------------------------------------------------------
   const dragRef = useRef<WaveformDrag | null>(null);

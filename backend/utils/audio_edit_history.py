@@ -11,6 +11,9 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 ACE_MUSIC_FRAME_RATE = 25.0
+ACE_MUSIC_CONTEXT_FRAMES = 256
+ACE_MUSIC_SAMPLE_RATE = 48000
+ACE_MUSIC_JOIN_CROSSFADE_SEC = 0.1
 MAX_LINEAGE_DEPTH = 64
 
 
@@ -20,23 +23,51 @@ class EditStep:
     regions: tuple  # ((start, end, role), ...); role "regenerated" (new music) or "rerendered" (same notes)
     kept: Optional[tuple]  # ((parent_start, parent_end, child_start), ...); None when not recorded
     exact: bool  # False: the requested range; the model moved the boundaries by an amount it did not record
+    # ((start, end, kind, direction), ...) on this edit's timeline: "held" old audio the DiT kept fixed as context,
+    # "read" music the language model read before writing, "scored" original music that ranked the candidates,
+    # "blend" where old and new audio were mixed (direction "to_new" or "to_old" along time).
+    inputs: tuple = ()
 
 
-def _ace_music_step(edit: dict, duration: float) -> EditStep:
-    rate = ACE_MUSIC_FRAME_RATE
-    mode = edit["mode"]
+def _ace_music_step(effective: dict, duration: float) -> EditStep:
+    edit, rate = effective["edit"], ACE_MUSIC_FRAME_RATE
+    mode, redo = edit["mode"], int(effective.get("redo") or 0)
     if mode == "rerender":
         start, end = edit["frames"]
-        return EditStep("rerender", ((start / rate, end / rate, "rerendered"),), ((0.0, duration, 0.0),), True)
+        low, high = edit.get("dit_frames") or (max(0, start - ACE_MUSIC_CONTEXT_FRAMES),
+                                               min(round(duration * rate), end + ACE_MUSIC_CONTEXT_FRAMES))
+        span = min(redo, end - start)
+        inputs = [(low / rate, start / rate, "held", None), (end / rate, high / rate, "held", None)]
+        if start > 0:
+            inputs.append((start / rate, (start + span) / rate, "blend", "to_new"))
+        if end < high:
+            inputs.append(((end - span) / rate, end / rate, "blend", "to_old"))
+        return EditStep("rerender", ((start / rate, end / rate, "rerendered"),), ((0.0, duration, 0.0),), True,
+                        tuple(item for item in inputs if item[1] > item[0]))
     if mode in ("retake", "extend_forward"):
-        keep = edit["frames"][0] / rate
-        return EditStep(mode, ((keep, duration, "regenerated"),), ((0.0, keep, 0.0),), True)
+        frames = edit["frames"][0]
+        keep = frames / rate
+        fade = float(edit.get("crossfade_samples") or 0) / ACE_MUSIC_SAMPLE_RATE
+        # Until the 2026-12-16 fix a retake (and an early extend) mixed the old audio after the cut into the new one.
+        blend = ((keep, min(duration, keep + fade)) if fade > ACE_MUSIC_JOIN_CROSSFADE_SEC + 1e-6
+                 else (max(0.0, keep - fade), keep))
+        inputs = [(0.0, keep, "read", None), (max(0, frames - ACE_MUSIC_CONTEXT_FRAMES) / rate, keep, "held", None),
+                  (*blend, "blend", "to_new")]
+        return EditStep(mode, ((keep, duration, "regenerated"),), ((0.0, keep, 0.0),), True,
+                        tuple(item for item in inputs if item[1] > item[0]))
     if mode == "extend_backward":
-        lead = edit.get("lead_in_frames", 0) / rate
-        generated = edit["intro_frames"] / rate + lead
-        joined = min(duration, generated + float(edit["transition_sec"]))
-        regions = ((0.0, generated, "regenerated"), (generated, joined, "rerendered"))
-        return EditStep(mode, regions, ((lead, lead + duration - generated, generated),), True)
+        lead = edit.get("lead_in_frames", 0)
+        generated = edit["intro_frames"] + lead
+        transition = round(float(edit["transition_sec"]) * rate)
+        scored = round(float(edit.get("score_sec") or 0) * rate)
+        locked, total = generated + transition, round(duration * rate)
+        inputs = [((locked - min(redo, transition)) / rate, locked / rate, "blend", "to_old"),
+                  (locked / rate, min(total, locked + ACE_MUSIC_CONTEXT_FRAMES) / rate, "held", None),
+                  (generated / rate, min(total, generated + scored) / rate, "scored", None)]
+        regions = ((0.0, generated / rate, "regenerated"),
+                   (generated / rate, min(duration, locked / rate), "rerendered"))
+        return EditStep(mode, regions, ((lead / rate, lead / rate + duration - generated / rate, generated / rate),),
+                        True, tuple(item for item in inputs if item[1] > item[0]))
     return EditStep(mode, (), None, False)
 
 
@@ -55,7 +86,8 @@ def _acestep_outpaint_step(params: dict, duration: float, parent_duration: Optio
     placed_end = min(duration, offset + float(length))
     regions = tuple(span for span in ((0.0, offset, "regenerated"), (placed_end, duration, "regenerated"))
                     if span[1] > span[0])
-    return EditStep("outpaint", regions, ((trim_start, trim_start + placed_end - offset, offset),), exact)
+    held = ((offset, placed_end, "held", None),) if placed_end > offset else ()
+    return EditStep("outpaint", regions, ((trim_start, trim_start + placed_end - offset, offset),), exact, held)
 
 
 def edit_step(generation_type: str, params: dict, duration: float,
@@ -65,10 +97,11 @@ def edit_step(generation_type: str, params: dict, duration: float,
         return None
     effective = params.get("ace_music_effective_config")
     if isinstance(effective, dict) and isinstance(effective.get("edit"), dict):
-        return _ace_music_step(effective["edit"], duration)
+        return _ace_music_step(effective, duration)
     if params.get("music3_repaint_mode") == "regenerate":
         start = float(params["repaint_start"])
-        return EditStep("regenerate", ((start, duration, "regenerated"),), ((0.0, start, 0.0),), False)
+        return EditStep("regenerate", ((start, duration, "regenerated"),), ((0.0, start, 0.0),), False,
+                        ((0.0, start, "read", None),))
     if params.get("music3_repaint_mode") == "rerender":
         start, end = float(params["repaint_start"]), float(params["repaint_end"])
         return EditStep("rerender", ((start, end, "rerendered"),), ((0.0, duration, 0.0),), False)
@@ -77,31 +110,41 @@ def edit_step(generation_type: str, params: dict, duration: float,
             if parent_duration is None:
                 return EditStep("extend_forward", (), None, False)
             regions = ((parent_duration, duration, "regenerated"),) if duration > parent_duration else ()
-            return EditStep("extend_forward", regions, ((0.0, parent_duration, 0.0),), False)
+            return EditStep("extend_forward", regions, ((0.0, parent_duration, 0.0),), False,
+                            ((0.0, parent_duration, "read", None),))
         if "input_offset_sec" in params or "total_duration" in params:
             return _acestep_outpaint_step(params, duration, parent_duration)
         return EditStep("outpaint", (), None, False)
     mode = params.get("mode")
     if mode == "repaint" and params.get("repaint_effective_start_sec") is not None:
-        start, end = float(params["repaint_effective_start_sec"]), float(params["repaint_effective_end_sec"])
-        return EditStep("repaint", ((start, min(end, duration), "regenerated"),), ((0.0, duration, 0.0),), True)
+        start = float(params["repaint_effective_start_sec"])
+        end = min(float(params["repaint_effective_end_sec"]), duration)
+        return EditStep("repaint", ((start, end, "regenerated"),), ((0.0, duration, 0.0),), True,
+                        _held_outside(start, end, duration))
     if mode == "repaint" and params.get("repaint_start") is not None and params.get("repaint_end") is not None:
         start, end = max(0.0, float(params["repaint_start"])), min(float(params["repaint_end"]), duration)
         regions = ((start, end, "regenerated"),) if end > start else ()
-        return EditStep("repaint", regions, ((0.0, duration, 0.0),), False)
+        return EditStep("repaint", regions, ((0.0, duration, 0.0),), False,
+                        _held_outside(start, end, duration) if regions else ())
     if mode == "cover":
         return EditStep("cover", ((0.0, duration, "regenerated"),), (), True)
     return EditStep(mode or generation_type, (), None, False)
 
 
-def carry(regions, kept) -> list:
-    """``regions`` of a parent timeline placed on its child's timeline; spans the child did not keep drop out."""
+def _held_outside(start: float, end: float, duration: float) -> tuple:
+    """ACE-Step repaint: the whole reference latent goes in, the audio outside the range as context."""
+    return tuple(item for item in ((0.0, start, "held", None), (end, duration, "held", None)) if item[1] > item[0])
+
+
+def carry(spans, kept) -> list:
+    """``(start, end, ...)`` spans of a parent timeline placed on its child's timeline; spans the child did not keep
+    drop out."""
     placed = []
-    for start, end, role in regions:
+    for start, end, *rest in spans:
         for parent_start, parent_end, child_start in kept:
             low, high = max(start, parent_start), min(end, parent_end)
             if high > low:
-                placed.append((low - parent_start + child_start, high - parent_start + child_start, role))
+                placed.append((low - parent_start + child_start, high - parent_start + child_start, *rest))
     return placed
 
 
@@ -160,12 +203,12 @@ def edit_history(record, find_parent) -> dict:
     for depth, (item, step) in enumerate(zip(chain, steps)):
         if step is None:
             continue
-        regions, placed = list(step.regions), True
+        regions, inputs, placed = list(step.regions), list(step.inputs), True
         for later in reversed(steps[:depth]):
             if later is None or later.kept is None:
-                regions, placed = [], False
+                regions, inputs, placed = [], [], False
                 break
-            regions = carry(regions, later.kept)
+            regions, inputs = carry(regions, later.kept), carry(inputs, later.kept)
         edits.append({
             "image_id": item.id,
             "depth": depth,
@@ -177,6 +220,8 @@ def edit_history(record, find_parent) -> dict:
             "placed": placed,
             "regions": [{"start": round(start, 4), "end": round(end, 4), "role": role}
                         for start, end, role in regions],
+            "inputs": [{"start": round(start, 4), "end": round(end, 4), "kind": kind, "direction": direction}
+                       for start, end, kind, direction in inputs],
         })
     origin = chain[-1] if complete else None
     return {

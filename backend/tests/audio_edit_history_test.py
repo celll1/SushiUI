@@ -14,8 +14,8 @@ def _record(id, generation_type, duration, params=None, source=None, digest=None
                            parameters=dict(params or {}, duration=duration))
 
 
-def _ace(edit):
-    return {"ace_music_effective_config": {"edit": edit}}
+def _ace(edit, redo=16):
+    return {"ace_music_effective_config": {"edit": edit, "redo": redo}}
 
 
 def _history(*records):
@@ -38,10 +38,31 @@ def test_ace_music_steps():
     assert legacy.regions[0] == (0.0, 8.0, "regenerated") and legacy.kept == ((0.0, 60.0, 8.0),)
 
 
+def test_ace_music_inputs():
+    rerender = edit_step("repaint", _ace({"mode": "rerender", "frames": [500, 750], "dit_frames": [244, 1006]}),
+                         60.0, 60.0)
+    assert rerender.inputs == ((9.76, 20.0, "held", None), (30.0, 40.24, "held", None),
+                               (20.0, 20.64, "blend", "to_new"), (29.36, 30.0, "blend", "to_old"))
+    start = edit_step("repaint", _ace({"mode": "rerender", "frames": [0, 100], "dit_frames": [0, 356]}), 60.0, 60.0)
+    assert [item[2:] for item in start.inputs] == [("held", None), ("blend", "to_old")]
+    retake = edit_step("repaint", _ace({"mode": "retake", "frames": [750, 1483], "crossfade_samples": 4800}),
+                       59.32, 60.0)
+    assert retake.inputs == ((0.0, 30.0, "read", None), (19.76, 30.0, "held", None),
+                             (pytest.approx(29.9), 30.0, "blend", "to_new"))
+    mixed = edit_step("repaint", _ace({"mode": "retake", "frames": [750, 1483], "crossfade_samples": 491520}),
+                      59.32, 60.0)
+    assert mixed.inputs[2] == (30.0, pytest.approx(40.24), "blend", "to_new")
+    intro = edit_step("outpaint_aud", _ace({"mode": "extend_backward", "intro_frames": 292, "lead_in_frames": 2,
+                                            "transition_sec": 2.0, "score_sec": 4.0}), 71.68, 59.96)
+    assert intro.inputs == ((13.12, 13.76, "blend", "to_old"), (13.76, 24.0, "held", None),
+                            (11.76, 15.76, "scored", None))
+
+
 def test_other_architectures_and_unknown_records():
     repaint = edit_step("aud2aud", {"mode": "repaint", "repaint_start": 5.01, "repaint_end": 9.0,
                                     "repaint_effective_start_sec": 5.0, "repaint_effective_end_sec": 9.0}, 30.0, 30.0)
     assert repaint.regions == ((5.0, 9.0, "regenerated"),) and repaint.exact
+    assert repaint.inputs == ((0.0, 5.0, "held", None), (9.0, 30.0, "held", None))
     requested = edit_step("aud2aud", {"mode": "repaint", "repaint_start": 25.0, "repaint_end": 40.0}, 30.0, 30.0)
     assert requested.regions == ((25.0, 30.0, "regenerated"),) and not requested.exact
     cover = edit_step("aud2aud", {"mode": "cover", "cover_strength": 0.6}, 30.0, 30.0)
@@ -49,7 +70,7 @@ def test_other_architectures_and_unknown_records():
     saved = {"total_duration": 60.0, "input_offset_sec": 10.0, "input_trim_start_sec": 2.0, "input_trim_end_sec": 3.0}
     outpaint = edit_step("outpaint_aud", saved, 60.0, 30.0)
     assert outpaint.regions == ((0.0, 10.0, "regenerated"), (35.0, 60.0, "regenerated")) and not outpaint.exact
-    assert outpaint.kept == ((2.0, 27.0, 10.0),)
+    assert outpaint.kept == ((2.0, 27.0, 10.0),) and outpaint.inputs == ((10.0, 35.0, "held", None),)
     effective = edit_step("outpaint_aud", dict(saved, outpaint_effective_offset_sec=10.04,
                                                outpaint_effective_duration_sec=24.96), 60.0, 30.0)
     assert effective.exact and effective.kept == ((2.0, pytest.approx(26.96), 10.04),)
@@ -60,8 +81,10 @@ def test_other_architectures_and_unknown_records():
     regenerate = edit_step("aud2aud", {"mode": "repaint", "music3_repaint_mode": "regenerate",
                                        "repaint_start": 12.0, "repaint_end": 30.0}, 31.0, 30.0)
     assert regenerate.regions == ((12.0, 31.0, "regenerated"),) and not regenerate.exact
+    assert regenerate.inputs == ((0.0, 12.0, "read", None),)
     extend = edit_step("outpaint_aud", {"placement": "extend_forward", "extend_duration_sec": 20.0}, 50.0, 30.0)
     assert extend.regions == ((30.0, 50.0, "regenerated"),) and extend.kept == ((0.0, 30.0, 0.0),)
+    assert extend.inputs == ((0.0, 30.0, "read", None),)
     assert edit_step("outpaint_aud", {"placement": "extend_forward"}, 50.0, None).kept is None
     unknown = edit_step("aud2aud", {"cover_strength": 0.6}, 12.0, 12.0)
     assert unknown.regions == () and unknown.kept is None and not unknown.exact
@@ -88,6 +111,10 @@ def test_a_lineage_places_ancestor_edits_on_the_current_song():
     assert edits[3]["regions"] == [{"start": 40.0, "end": 44.0, "role": "rerendered"}]
     assert edits[2]["regions"] == [{"start": 0.0, "end": 8.08, "role": "regenerated"},
                                    {"start": 8.08, "end": 10.08, "role": "rerendered"}]
+    held = [i for i in edits[2]["inputs"] if i["kind"] == "held"]
+    assert held == [{"start": 10.08, "end": 20.32, "kind": "held", "direction": None}]
+    retake_inputs = {i["kind"]: (i["start"], i["end"]) for i in edits[4]["inputs"]}
+    assert retake_inputs["read"] == (0.0, 44.0) and retake_inputs["held"] == (33.76, 44.0)
 
 
 def test_unknown_mappings_missing_parents_and_cycles():

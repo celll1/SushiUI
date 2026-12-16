@@ -5379,6 +5379,19 @@ export interface AudioEditRegion {
   role: AudioEditRole;
 }
 
+/** held = old audio kept fixed; read = read by the language model; scored = ranked intro candidates; blend = old and new mixed. */
+export type AudioEditInputKind = "held" | "read" | "scored" | "blend";
+
+export interface AudioEditInput {
+  /** Seconds on the requested item's timeline. */
+  start: number;
+  /** Exclusive. */
+  end: number;
+  kind: AudioEditInputKind;
+  /** `blend` only: to_new = old fades into new along time, to_old = new fades into old. */
+  direction: "to_new" | "to_old" | null;
+}
+
 export interface AudioEditHistoryEntry {
   image_id: number;
   /** 0 = the requested item, 1 = its parent, and so on. */
@@ -5391,6 +5404,7 @@ export interface AudioEditHistoryEntry {
   recorded: boolean;
   placed: boolean;
   regions: AudioEditRegion[];
+  inputs: AudioEditInput[];
 }
 
 export interface AudioEditHistoryResponse {

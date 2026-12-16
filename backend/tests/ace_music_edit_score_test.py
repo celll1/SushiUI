@@ -35,6 +35,22 @@ def _song(abc=None):
                     music_prefix_ids=prefix, music_ids=[1, 2], music_tokens=[1, 2], attempts=1)
 
 
+def test_lyrics_replace_the_chat_in_the_music_prefix_and_the_condition():
+    tok, lyrics = Tokenizer(), "[Verse]\nla la\n\n[Outro - Final Hit]"
+    chat = p.chat_for("warm pop", lyrics, False)
+    song = SongPlan(chat=chat, plan=PLAN, metadata={}, condition=p.Condition("warm pop", lyrics, 30.0), abc=None,
+                    abc_prompt_ids=[], abc_ids=[], music_prefix_ids=tok.encode(chat + PLAN + "\n\n"),
+                    music_ids=[1, 2], music_tokens=[1, 2], attempts=1)
+    artifacts = SimpleNamespace(metadata={"effective_config": {"options": {"caption": "warm pop"}}})
+    new_lyrics = lyrics.replace("Final Hit", "Long Guitar Solo")
+    edited = edit.with_lyrics(tok, artifacts, song, new_lyrics)
+    assert edited.chat == p.chat_for("warm pop", new_lyrics, False) and edited.condition.lyrics == new_lyrics
+    assert tok.decode(edited.music_prefix_ids) == edited.chat + PLAN + "\n\n" and edited.music_ids == [1, 2]
+    with pytest.raises(ValueError, match="cannot be replaced"):
+        edit.with_lyrics(tok, SimpleNamespace(metadata={"effective_config": {"options": {"caption": "other"}}}),
+                         song, new_lyrics)
+
+
 @pytest.mark.parametrize("stored, state", [(None, "added"), ("X:1\nK:G\nGABc|\n", "replaced")])
 def test_scored_prefix_has_the_txt2aud_score_layout(stored, state):
     tok, song = Tokenizer(), _song(stored)
@@ -142,12 +158,12 @@ def test_pipeline_passes_the_edit_fields_and_refuses_the_ones_a_mode_ignores(mon
     repaint = dict(mode="repaint", repaint_start=1.0, repaint_end=2.0, ace_music_end_allowance_sec=10.0,
                    ace_music_end_fade_sec=2.0, ace_music_edit_score=f" {SCORE} ", ace_music_reference_strength=3.0,
                    ace_music_reference_start_sec=0.5, ace_music_reference_seconds=2.0,
-                   ace_music_rerender_strength=1.0)
+                   ace_music_rerender_strength=1.0, ace_music_edit_lyrics=" [Outro] ")
     mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="retake"), "song.flac")
     mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="rearrange"), "song.flac")
     rerender = dict(repaint, ace_music_repaint_mode="rerender", ace_music_edit_score="",
                     ace_music_reference_strength=0.0, ace_music_reference_start_sec=None,
-                    ace_music_reference_seconds=None, ace_music_rerender_strength=0.4)
+                    ace_music_reference_seconds=None, ace_music_rerender_strength=0.4, ace_music_edit_lyrics="")
     mixin._generate_aud2aud_ace_music(rerender, "song.flac")
     extend = dict(placement="extend_forward", extend_duration_sec=5.0, ace_music_extend_from_sec=None,
                   ace_music_end_allowance_sec=10.0, ace_music_end_fade_sec=2.0, ace_music_edit_score=SCORE,
@@ -157,9 +173,11 @@ def test_pipeline_passes_the_edit_fields_and_refuses_the_ones_a_mode_ignores(mon
                                            ("extend_forward", 4.0, 1.5, None)):
         assert (seen[name]["score"], seen[name]["reference_strength"], seen[name]["reference_start"],
                 seen[name]["reference_seconds"]) == (SCORE, strength, start, seconds)
-        assert seen[name]["guide"] is None
+        assert seen[name]["guide"] is None and seen[name]["lyrics"] == ("[Outro]" if name != "extend_forward" else "")
     with pytest.raises(ValidationError, match="retake and rearrange"):
         mixin._generate_aud2aud_ace_music(dict(rerender, ace_music_reference_seconds=1.0), "song.flac")
+    with pytest.raises(ValidationError, match="retake and rearrange"):
+        mixin._generate_aud2aud_ace_music(dict(rerender, ace_music_edit_lyrics="[Outro]"), "song.flac")
     assert seen["rerender_range"]["strength"] == 0.4
     guided = dict(ace_music_guide_strength=0.4, ace_music_guide_span=0.3, ace_music_guide_start_sec=2.0)
     mixin._generate_aud2aud_ace_music(dict(rerender, **guided), "song.flac")

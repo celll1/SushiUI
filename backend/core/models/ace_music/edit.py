@@ -408,6 +408,24 @@ def _music_sampling(artifacts):
     return artifacts.metadata["effective_config"]["sampling"]["music"]
 
 
+def with_lyrics(tokenizer, artifacts: AceMusicArtifacts, song: SongPlan, lyrics: str) -> SongPlan:
+    """``song`` whose chat (in its music prefix) and condition carry ``lyrics`` instead of its own, for the language
+    model and the DiT from the edit on. Only when the saved chat is the one the release builds from the song's
+    caption and lyrics."""
+    caption = artifacts.metadata["effective_config"]["options"].get("caption") or ""
+    use_abc = "use_abc: true" in song.chat
+    if not caption or p.chat_for(caption, song.condition.lyrics or "", use_abc) != song.chat:
+        raise ValueError("The saved ACE Music chat is not the one its caption and lyrics give, so its lyrics cannot be "
+                         "replaced")
+    text = tokenizer.decode(song.music_prefix_ids, skip_special_tokens=False)
+    if text.count(song.chat) != 1:
+        raise ValueError("The saved ACE Music chat does not appear once in its music prefix")
+    chat = p.chat_for(caption, lyrics, use_abc)
+    return dataclasses.replace(song, chat=chat,
+                               music_prefix_ids=tokenizer.encode(text.replace(song.chat, chat), add_special_tokens=False),
+                               condition=dataclasses.replace(song.condition, lyrics=lyrics))
+
+
 def scored_prefix(tokenizer, song: SongPlan, plan: str, score: str) -> tuple[SongPlan, list[int], str]:
     """``song`` following the ABC ``score`` from the edit on, its music prefix and whether the score was
     "replaced" or "added".
@@ -551,10 +569,10 @@ def _reference_agreement(tokens, reference: dict, first_id: int):
 @torch.inference_mode()
 def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, seed, device, cancelled,
            progress, *, end_allowance, end_fade, score=None, reference_strength=0.0, reference_start=None,
-           reference_seconds=None, guide=None, render_mode=None):
+           reference_seconds=None, guide=None, render_mode=None, lyrics=None):
     """The release retake: keep everything before an even frame, the LM writes a new continuation (following
-    ``score`` when given, pulled toward the song's own tokens by ``reference_strength``: those it replaces, or the
-    passage from ``reference_start``)."""
+    ``score`` and ``lyrics`` when given, pulled toward the song's own tokens by ``reference_strength``: those it
+    replaces, or the passage from ``reference_start``)."""
     reference_strength = _check_reference(reference_strength)
     song = _song(artifacts)
     frames = len(song.music_tokens)
@@ -566,7 +584,10 @@ def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s:
                                          max(float(song.condition.duration_seconds), frames / p.FRAME_RATE),
                                          float(end_allowance))
     budget = p.music_token_budget(base, allowance)
-    prefix_ids, edit = song.music_prefix_ids, {"mode": "retake"}
+    edit = {"mode": "retake"}
+    if lyrics:
+        song, edit["lyrics"] = with_lyrics(components["lm_tokenizer"], artifacts, song, lyrics), "replaced"
+    prefix_ids = song.music_prefix_ids
     if score:
         song, prefix_ids, edit["score"] = scored_prefix(components["lm_tokenizer"], song, song.plan, score)
     reference = _reference(song, cut, budget - cut, reference_start, reference_strength, reference_seconds)
@@ -644,11 +665,11 @@ def extend_join(audio: np.ndarray, frames: int, extend_from, stopped: bool) -> t
 @torch.inference_mode()
 def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, seconds: float, seed, device,
                    cancelled, progress, *, extend_from, end_allowance, end_fade, score=None, reference_strength=0.0,
-                   reference_start=None, reference_seconds=None, guide=None, render_mode=None):
+                   reference_start=None, reference_seconds=None, guide=None, render_mode=None, lyrics=None):
     """Continue the song from a join point: ``[0, join)`` is kept, the plan duration becomes the old length plus
-    ``seconds`` and the LM resumes after the kept ids (following ``score`` when given, pulled toward the song's own
-    passage from ``reference_start`` by ``reference_strength``), unable to stop before half of the planned new
-    tokens."""
+    ``seconds`` and the LM resumes after the kept ids (following ``score`` and ``lyrics`` when given, pulled toward
+    the song's own passage from ``reference_start`` by ``reference_strength``), unable to stop before half of the
+    planned new tokens."""
     reference_strength = _check_reference(reference_strength)
     song = _song(artifacts)
     frames = len(song.music_tokens)
@@ -659,6 +680,8 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     tokenizer = components["lm_tokenizer"]
     stopped = bool(song.music_ids) and song.music_ids[-1] in p.stop_token_ids(tokenizer)
     join, source = extend_join(audio, frames, extend_from, stopped)
+    if lyrics:
+        song = with_lyrics(tokenizer, artifacts, song, lyrics)
     plan, prefix_ids = _grown_prefix(tokenizer, song, new_duration)
     score_state = None
     if score:
@@ -676,6 +699,8 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
             "join_source": source, "source_ended_with_stop": stopped}
     if score_state:
         edit["score"] = score_state
+    if lyrics:
+        edit["lyrics"] = "replaced"
     reference = _reference(song, join, limit - join, reference_start, reference_strength, reference_seconds)
     _check_guide(guide, join)
     if reference_start is not None:
@@ -693,8 +718,9 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
 @torch.inference_mode()
 def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, end_s: float, seed,
               device, cancelled, progress, *, score=None, reference_strength=0.0, reference_start=None,
-              reference_seconds=None, guide=None, render_mode=None):
-    """Rewrite the music of ``[start_s, end_s)`` and keep the rest of the song.
+              reference_seconds=None, guide=None, render_mode=None, lyrics=None):
+    """Rewrite the music of ``[start_s, end_s)`` and keep the rest of the song (``lyrics``, when given, replace the
+    song's for the language model, the DiT and later edits).
 
     The LM writes exactly the range's frames after the music before it (stop masked), following ``score`` when given
     (only for this range: the song keeps its own score) and pulled toward the song's own tokens by
@@ -708,7 +734,10 @@ def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start
     fs, fe = _frames(start_s, even=True), min(frames, _frames(end_s, even=True, ceil=True))
     if not 0 <= fs < fe <= frames or fe - fs < 2:
         raise ValueError("The ACE Music rearrange range must lie inside the song and cover at least two frames")
-    prefix_ids, edit = song.music_prefix_ids, {"mode": "rearrange", "reference_strength": reference_strength}
+    edit = {"mode": "rearrange", "reference_strength": reference_strength}
+    if lyrics:
+        song, edit["lyrics"] = with_lyrics(components["lm_tokenizer"], artifacts, song, lyrics), "replaced"
+    prefix_ids = song.music_prefix_ids
     if score:
         _, prefix_ids, edit["score"] = scored_prefix(components["lm_tokenizer"], song, song.plan, score)
     if len(prefix_ids) + fe > 24576:

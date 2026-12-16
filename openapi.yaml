@@ -1633,6 +1633,7 @@ paths:
                       ace_music:
                         ace_music_repaint_mode: rerender
                         ace_music_edit_score: ''
+                        ace_music_edit_lyrics: ''
                         ace_music_reference_strength: 0.0
                         ace_music_reference_start_sec: null
                         ace_music_reference_seconds: null
@@ -28496,6 +28497,16 @@ components:
             A rerender that reaches the song's first or last samples re-applies the song's own fade-in and end fade
             there. null resolves to rerender. Audio covers are refused (the release ships no audio encoder).
           example: rerender
+        ace_music_edit_lyrics:
+          type: string
+          nullable: true
+          default: null
+          description: 'ACE Music retake and rearrange: the song''s whole lyrics, edited (section tags such as [Outro] and words
+            for the new music). They replace the song''s lyrics in the language model''s prompt and the DiT''s lyric
+            condition from the edit on, and stay with the result for later edits. Only for a song whose saved prompt
+            is the one its caption and lyrics give. Empty keeps the song''s lyrics; `effective_config.edit.lyrics`
+            records "replaced". Refused for rerender. null resolves to "".'
+          example: "[Verse]\nfirst line\n\n[Outro - Long Guitar Solo, Slow Fade]"
         ace_music_edit_score:
           type: string
           nullable: true
@@ -29040,6 +29051,16 @@ components:
             requested_point, requested_end or moved_to_ending_start), `source_ended_with_stop`,
             `stop_masked_new_tokens`, `end_fade_removed_sec` and `lm_reason`.
           example: 42.5
+        ace_music_edit_lyrics:
+          type: string
+          nullable: true
+          default: null
+          description: 'ACE Music extend_forward: the song''s whole lyrics, edited (section tags such as [Outro] and words
+            for the new music). They replace the song''s lyrics in the language model''s prompt and the DiT''s lyric
+            condition from the edit on, and stay with the result for later edits. Only for a song whose saved prompt
+            is the one its caption and lyrics give. Empty keeps the song''s lyrics; `effective_config.edit.lyrics`
+            records "replaced". Refused for extend_backward. null resolves to "".'
+          example: "[Verse]\nfirst line\n\n[Outro - Long Guitar Solo, Slow Fade]"
         ace_music_edit_score:
           type: string
           nullable: true

@@ -1718,8 +1718,9 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
                                   or not math.isfinite(value) or value <= 0):
             raise ValidationError(
                 f"ace_music_extend_from_sec must be null (automatic) or a positive number of seconds, got {value!r}")
-    if "ace_music_edit_score" in params and not isinstance(params["ace_music_edit_score"], str):
-        raise ValidationError(f"ace_music_edit_score must be a string, got {params['ace_music_edit_score']!r}")
+    for name in ("ace_music_edit_score", "ace_music_edit_lyrics"):
+        if name in params and not isinstance(params[name], str):
+            raise ValidationError(f"{name} must be a string, got {params[name]!r}")
     for name in ("ace_music_reference_start_sec", "ace_music_guide_start_sec"):
         value = params.get(name)
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))

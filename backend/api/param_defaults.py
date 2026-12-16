@@ -2349,6 +2349,9 @@ AUD2AUD_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "ace_music_repaint_mode": "rerender",
         # Retake, rearrange and extend forward: an ABC score followed from the edit on; "" keeps the song's score.
         "ace_music_edit_score": "",
+        # Retake, rearrange and extend forward: the song's whole lyrics, edited (section tags such as [Outro] and
+        # new words for new music); they replace the song's from the edit on. "" keeps the song's lyrics.
+        "ace_music_edit_lyrics": "",
         # Retake, rearrange and extend forward: logit added to the song's own token at each frame (0 = none).
         "ace_music_reference_strength": 0.0,
         # Where in the song the reference passage starts (seconds); None = the frames the edit replaces.

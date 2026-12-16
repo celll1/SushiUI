@@ -250,15 +250,17 @@ class AceMusicMixin:
             raise ValidationError(f"ace_music_repaint_mode must be one of {list(edit.REPAINT_MODES)}")
         start, end = float(params["repaint_start"]), float(params["repaint_end"])
         score = str(params.get("ace_music_edit_score") or "").strip()
+        lyrics = str(params.get("ace_music_edit_lyrics") or "").strip()
         reference = float(params.get("ace_music_reference_strength") or 0.0)
         reference_start = params.get("ace_music_reference_start_sec")
         reference_seconds = params.get("ace_music_reference_seconds")
         strength = params.get("ace_music_rerender_strength")
         strength = 1.0 if strength is None else float(strength)
         if mode == "rerender":
-            if score or reference or reference_start is not None or reference_seconds is not None:
+            if score or lyrics or reference or reference_start is not None or reference_seconds is not None:
                 raise ValidationError(
-                    "ace_music_edit_score and the reference fields apply to retake and rearrange",
+                    "ace_music_edit_score, ace_music_edit_lyrics and the reference fields apply to retake and "
+                    "rearrange",
                     detail="A re-render keeps the music tokens; ace_music_rerender_strength sets how much of it is "
                            "redrawn.")
             run = lambda c, a, audio, seed, device, cancelled, progress: edit.rerender_range(
@@ -274,14 +276,14 @@ class AceMusicMixin:
                     c, a, audio, start, end, seed, device, cancelled, progress, score=score,
                     reference_strength=reference, reference_start=reference_start,
                     reference_seconds=reference_seconds, guide=self._ace_music_guide(params, a),
-                    render_mode=params.get("ace_music_render_mode"))
+                    render_mode=params.get("ace_music_render_mode"), lyrics=lyrics)
             else:
                 run = lambda c, a, audio, seed, device, cancelled, progress: edit.retake(
                     c, a, audio, start, seed, device, cancelled, progress,
                     end_allowance=params["ace_music_end_allowance_sec"], end_fade=params["ace_music_end_fade_sec"],
                     score=score, reference_strength=reference, reference_start=reference_start,
                     reference_seconds=reference_seconds, guide=self._ace_music_guide(params, a),
-                    render_mode=params.get("ace_music_render_mode"))
+                    render_mode=params.get("ace_music_render_mode"), lyrics=lyrics)
         return self._ace_music_edit(params, reference_audio, progress_callback, run)
 
     def _generate_audoutpaint_ace_music(self, params, reference_audio, progress_callback=None):
@@ -296,18 +298,19 @@ class AceMusicMixin:
         if seconds <= 0:
             raise ValidationError("extend_duration_sec must be positive")
         score = str(params.get("ace_music_edit_score") or "").strip()
+        lyrics = str(params.get("ace_music_edit_lyrics") or "").strip()
         reference = float(params.get("ace_music_reference_strength") or 0.0)
         reference_start = params.get("ace_music_reference_start_sec")
         reference_seconds = params.get("ace_music_reference_seconds")
         if placement == "extend_backward":
-            if (score or reference or reference_start is not None or reference_seconds is not None
+            if (score or lyrics or reference or reference_start is not None or reference_seconds is not None
                     or params.get("ace_music_guide_strength")
                     or params.get("ace_music_guide_start_sec") is not None
                     or params.get("ace_music_guide_seconds") is not None
                     or params.get("ace_music_guide_image_id") is not None):
                 raise ValidationError(
-                    "ace_music_edit_score, the reference and the guide fields apply to retake, rearrange and "
-                    "extend forward",
+                    "ace_music_edit_score, ace_music_edit_lyrics, the reference and the guide fields apply to "
+                    "retake, rearrange and extend forward",
                     detail="An intro is sampled before the song and scored against its opening.")
             return self._ace_music_edit(
                 params, reference_audio, progress_callback,
@@ -324,7 +327,8 @@ class AceMusicMixin:
                 extend_from=params["ace_music_extend_from_sec"], end_allowance=params["ace_music_end_allowance_sec"],
                 end_fade=params["ace_music_end_fade_sec"], score=score, reference_strength=reference,
                 reference_start=reference_start, reference_seconds=reference_seconds,
-                guide=self._ace_music_guide(params, a), render_mode=params.get("ace_music_render_mode")))
+                guide=self._ace_music_guide(params, a), render_mode=params.get("ace_music_render_mode"),
+                lyrics=lyrics))
         info = result.effective_config["edit"]
         if info["join_source"] == "moved_to_ending_start":
             self._ace_music_lora_warn(

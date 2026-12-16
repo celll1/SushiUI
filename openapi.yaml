@@ -4579,7 +4579,9 @@ paths:
         - Bar lines (`downbeats`): a Viterbi path over 2, 3 and 4 beats per bar, taking the harmonic change and
           low-register onsets at each beat as evidence of a bar line.
         - Keys: Viterbi over the 24 major/minor key profiles (Albrecht & Shanahan) of 16-beat windows, plus a
-          second pass that also counts each beat's chord as a degree of every key that holds it.
+          second pass that also counts each beat's chord as a degree of every key that holds it. Each key
+          segment then reads as Dorian or Phrygian (minor third) or Lydian or Mixolydian (major third) when the
+          mode's characteristic tone outweighs the major or minor scale tone it replaces.
         - Chords: per beat, every root x quality x bass candidate is scored by the cosine of its chord tones
           with the treble chroma (the bass counted in), the bass salience of its bass note and a prior for
           simpler chords; a Viterbi path penalises changes. A second pass adds a bonus for chords the local key
@@ -4608,9 +4610,9 @@ paths:
 
         **Measured**: a synthetic 16-chord progression over a click (inversions, slash, rootless voicings,
         Blackadder, augmented, diminished 7th, half-diminished, sus4, tensions) was named exactly. Against the
-        chord symbols of the scores 33 generated songs were written from (aligned to the audio; the songs do
-        not follow their scores exactly), the root matched on 74.4 % of beats, root plus major/minor on 64.6 %
-        and the exact seventh chord on 44.9 %; 5.5 % of beats were read as a chord without a third, against 0.9 %
+        chord symbols of the scores 41 generated songs were written from (aligned to the audio; the songs do
+        not follow their scores exactly), the root matched on 76.1 % of beats, root plus major/minor on 66.0 %
+        and the exact seventh chord on 47.1 %; 5.5 % of beats were read as a chord without a third, against 0.8 %
         in the scores. Melody notes, drums and dense mixes reach the chroma as well.
 
         Silence gives no beats, a null tempo and tuning and one "N" chord; a clip too short to hold a tempo is
@@ -35137,6 +35139,7 @@ components:
           example: 194.7
         key:
           type: string
+          description: The tonic and its mode ("D major", "A minor", "E Phrygian")
           example: D major
         tonic:
           type: string
@@ -35144,11 +35147,17 @@ components:
         mode:
           type: string
           enum: [major, minor]
+          description: By the third over the tonic (Dorian and Phrygian are minor, Lydian and Mixolydian major)
+        church_mode:
+          type: string
+          enum: [ionian, aeolian, dorian, phrygian, lydian, mixolydian]
+          description: The mode the segment reads as; degrees, functions and chord scales follow its scale
+          example: ionian
         scale:
           type: array
           items:
             type: string
-          description: The key's scale, spelled
+          description: The key's scale (the mode's), spelled
           example: [D, E, F♯, G, A, B, C♯]
         scale_name:
           type: string
@@ -35250,8 +35259,9 @@ components:
           nullable: true
           enum: [diatonic, modal_mixture, secondary_dominant, secondary_leading_tone, related_two,
             tritone_substitute, neapolitan, chromatic, null]
-          description: "diatonic: in the key's scale (a minor key also counts its harmonic and melodic forms).
-            modal_mixture: in the parallel key's scale instead. secondary_dominant: a major triad, dominant 7th or
+          description: "diatonic: in the key's scale (a minor key also counts its harmonic form; a mode its own
+            scale). modal_mixture: in a parallel scale instead, the closest named in `borrowed_from` (major key:
+            Mixolydian, Lydian, minor, Phrygian; minor key: Dorian, Phrygian, major). secondary_dominant: a major triad, dominant 7th or
             augmented 7th a fifth above a major or minor scale degree (resolving to it, or not in the parallel
             key). secondary_leading_tone: a diminished chord a half step under one, moving to it or ending the
             passage. related_two: a minor or
@@ -35269,7 +35279,8 @@ components:
         borrowed_from:
           type: string
           nullable: true
-          enum: [parallel minor, parallel major, parallel Phrygian, null]
+          enum: [parallel minor, parallel major, parallel Dorian, parallel Phrygian, parallel Lydian,
+            parallel Mixolydian, null]
           description: For a modal_mixture chord, the key it is taken from
         moll_dur:
           type: boolean

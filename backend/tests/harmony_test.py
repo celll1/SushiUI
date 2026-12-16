@@ -102,6 +102,42 @@ def test_functions_name_borrowed_and_applied_chords():
     assert _classified(9, "minor", "A", cadence)[1] == ("♭Ⅱ", "neapolitan", "N")
 
 
+def test_borrowed_chords_name_the_closest_mode():
+    # Ⅰm ♭Ⅱ ♭Ⅲ ♭Ⅱ in a minor key: the ♭Ⅱ moves on to ♭Ⅲ, not to the dominant, so it is Phrygian, not Neapolitan.
+    phrygian = _classified(9, "minor", "A", [("A", "min"), ("B♭", "maj"), ("C", "maj"), ("B♭", "maj"), ("A", "min")])
+    assert phrygian[1] == ("♭Ⅱ", "modal_mixture", "♭Ⅱ") and phrygian[3][1] == "modal_mixture"
+    assert _classified(9, "minor", "A", [("A", "min"), ("B♭", "maj"), ("C", "maj")], "source")[1] == "parallel Phrygian"
+    # Ⅰm Ⅱm ♭Ⅲ Ⅱm: the Ⅱm (♮6) is Dorian colour in a minor key.
+    assert _classified(9, "minor", "A", [("A", "min"), ("B", "min"), ("C", "maj"), ("B", "min")], "source")[1] == \
+        "parallel Dorian"
+    assert _classified(0, "major", "C", [("C", "maj"), ("B♭", "maj"), ("F", "maj"), ("C", "maj")], "source")[1] == \
+        "parallel Mixolydian"
+    assert _classified(0, "major", "C", [("C", "maj"), ("D", "maj"), ("F", "maj")], "source")[1] == "parallel Lydian"
+    assert _classified(0, "major", "C", [("F", "min"), ("C", "maj")], "source")[0] == "parallel minor"
+    assert _classified(0, "major", "C", [("F", "min"), ("C", "maj")], "moll_dur")[0] is True
+
+
+def test_modes_read_their_own_degrees():
+    # In a mode its characteristic chord is diatonic; a major or minor key's chord is borrowed.
+    assert _classified(4, "phrygian", "E", [("E", "min"), ("F", "maj"), ("E", "min")])[1] == ("♭Ⅱ", "diatonic", "♭Ⅱ")
+    assert _classified(4, "phrygian", "E", [("B", "maj"), ("E", "min")], "source")[0] == "parallel minor"
+    assert _classified(9, "dorian", "A", [("D", "maj")])[0][:2] == ("Ⅳ", "diatonic")
+    assert _classified(7, "mixolydian", "G", [("F", "maj")])[0][:2] == ("♭Ⅶ", "diatonic")
+    assert _classified(5, "lydian", "F", [("G", "maj")])[0][:2] == ("Ⅱ", "diatonic")
+    # A segment reads as a mode when its characteristic tone outweighs the tone it replaces.
+    e_minor = 12 + 4
+    chroma = np.zeros((4, 12))
+    chroma[:, [4, 7, 11, 9, 0]] = 1.0
+    chroma[:, 5], chroma[:, 6] = 0.8, 0.2  # F over F♯: ♭2 over 2
+    assert h.segment_mode(chroma, e_minor) == "phrygian"
+    chroma[:, 5], chroma[:, 6] = 0.2, 0.8
+    assert h.segment_mode(chroma, e_minor) == "minor"
+    phrygian = h.modal_key(e_minor, "phrygian")
+    assert h.key_name(phrygian) == "E Phrygian" and h.is_minor(phrygian)
+    assert [h.note_name(*h.scale_spelling(phrygian)[pc]) for pc in h.key_scale(phrygian)[2]] == [
+        "E", "F", "G", "A", "B", "C", "D"]
+
+
 def test_a_pivot_chord_gets_both_keys():
     d_major, a_major, c_minor, a_minor = 2, 9, 12, 12 + 9
 

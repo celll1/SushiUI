@@ -61,8 +61,29 @@ times its degree weight to every key that holds it (`chord_key_evidence`; Ⅰ 1.
 A minor key holds a chord when its natural minor scale does, or when it is Ⅴ, Ⅴ7, ⅶ° or ⅶ°7 on the raised seventh
 (`_in_key`); counting its natural, harmonic and melodic forms together let it hold more chords than a major key and
 pulled C major progressions to A minor. A Viterbi path with a switch penalty of 9.0 (correlation units) gives the key
-per beat, merged into segments. Only major and minor keys exist; a key's `scale` is its natural major or natural
-minor scale, spelled.
+per beat, merged into segments.
+
+**Modes** (`segment_mode`, `modal_keys`): a whole key segment reads as Dorian or Phrygian (minor third) or Lydian or
+Mixolydian (major third) when, in its summed treble chroma, the mode's characteristic tone outweighs the tone it
+replaces by more than `MODE_RATIO` (2.0): Dorian ♮6 over ♭6, Phrygian ♭2 over 2, Lydian ♯4 over 4, Mixolydian ♭7 over
+7. The key index then becomes 24 + 12 x (Dorian, Phrygian, Lydian, Mixolydian) + tonic; `key_mode`, `is_minor`,
+`key_scale` and `key_name` read it, and degrees, functions, chord scales, spelling and the chord bonus use the mode's
+scale. A segment keeps its tonic: only the mode is read, never a different tonic. A mode used only in places stays a
+major or minor key whose chords are borrowed from that mode (section 6), which is how most songs use one (a Phrygian
+riff or Ⅰm ♭Ⅱ ♭Ⅲ ♭Ⅱ in a minor-key song, Dorian Ⅰm Ⅱm ♭Ⅲ Ⅱm).
+
+On the bench, the generated corpus gained 8 modal songs (2 each of Dorian, Phrygian, Lydian, Mixolydian; synthetic and
+generated). Mode agreement on the development half went from 0.678 (major / minor only) to 0.784, with no major or
+minor answer read as a mode; on the held-out half it was unchanged (0.526) because every modal song there got the
+wrong tonic. The tonic is the limit: a modal song mostly reads as its parent major key (E Phrygian as C major,
+D Mixolydian as G major). Tried and dropped:
+
+- Section-level modes (a Viterbi path over the key's modes on 16-beat windows, switch penalty 5 / 10 / 20): mode
+  agreement 0.714 / 0.733 / 0.757, major or minor answers read as a mode on 8.6 / 6.3 / 4.3 % of beats.
+- Re-picking the tonic among the collection's degrees by emphasis (chord duration, bar-line and phrase starts, first
+  and last chord), switching when the best degree beats the current tonic by 1.0-1.6 x: at most one more of 8 modal
+  development songs right, while major / minor songs right fell from 17 / 20 to 11-14 / 20 (Ⅳ-first and Ⅴ-ending pop
+  songs took Ⅳ or Ⅴ as the tonic).
 
 ### 4. Chords
 
@@ -169,11 +190,11 @@ Every chord except quartal and Blackadder chords gets, in its local key:
 
   | Category | Rule | Label |
   |---|---|---|
-  | diatonic | every tone in the key's scale (a minor key: natural, harmonic or melodic) | the degree; a diatonic dominant 7th resolving down a fifth off the tonic is `Ⅴ7/x` (♭Ⅶ7 -> ♭Ⅲ in minor) |
+  | diatonic | every tone in the key's scale (a minor key: natural or harmonic, so Ⅴ and ⅶ° on the raised 7th; a mode: its scale) | the degree; a diatonic dominant 7th resolving down a fifth off the tonic is `Ⅴ7/x` (♭Ⅶ7 -> ♭Ⅲ in minor) |
   | secondary_dominant (resolving) | major triad, dominant 7th or aug7 a fifth above a major or minor scale degree other than the tonic (a minor key's Ⅴ counts as major), followed by that degree; the following chord's third names the target | `Ⅴ7/Ⅴ` (Doppeldominante), `Ⅴ7/Ⅵm` |
   | tritone_substitute | dominant 7th followed by a chord a half step down | `subⅤ7/Ⅰ`; ♭Ⅵ7 -> Ⅴ also carries `also: augmented sixth (German)` |
   | neapolitan | major triad on ♭Ⅱ followed by the dominant (Ⅴ, Ⅴ7, Ⅴ7sus4, or ⅶ°(7)/Ⅴ), or by a cadential 6/4 (tonic triad over its fifth) and then the dominant | `N` |
-  | modal_mixture | every tone in the parallel key's scale (major key: natural or harmonic minor; minor key: major); `moll_dur` when only the minor sixth is borrowed (Ⅳm, Ⅱm7(♭5), Ⅶdim7); else every tone in the parallel Phrygian scale (a ♭Ⅱ that returns to the tonic, rock's i ♭Ⅱ i) | the degree, `borrowed_from` |
+  | modal_mixture | every tone in a parallel scale, the closest first (`PARALLEL`): major key Mixolydian (♭Ⅶ, Ⅴm), Lydian (an unresolved Ⅱ), natural or harmonic minor (Ⅳm, ♭Ⅵ, ♭Ⅲ; `moll_dur` when only the minor sixth is borrowed: Ⅳm, Ⅱm7(♭5), Ⅶdim7), Phrygian; minor key Dorian (♮6: Ⅱm, Ⅳ), Phrygian (♭Ⅱ returning to the tonic, rock's i ♭Ⅱ i), major (Picardy Ⅰ); modes the parallel major and minor first | the degree, `borrowed_from` |
   | secondary_dominant (unresolved) | as above without the resolution | |
   | secondary_leading_tone | diminished, dim7 or m7(♭5) a half step under a major or minor scale degree, followed by it (or last) | `Ⅶ°7/Ⅱm` |
   | chromatic | none of these | the degree |
@@ -242,8 +263,8 @@ Every chord except quartal and Blackadder chords gets, in its local key:
    answer gives a chord with a third that read as one without) and `open_recall` (beats of a written sus chord read
    as one on the right root).
 
-Current numbers on all 33 scored gallery songs (8,164 beats): root 74.4 %, majmin 64.6 %, sevenths 44.9 %;
-chords without a third on 5.5 % of beats against 0.9 % in the scores.
+Current numbers on all 41 scored gallery songs (9,248 beats): root 76.1 %, majmin 66.0 %, sevenths 47.1 %;
+chords without a third on 5.5 % of beats against 0.8 % in the scores.
 
 The bench also measures functions: the answer chord's category comes from the same classifier applied to the
 score's chord symbol in the score's key. Of beats the answer puts outside the key, `outside_recall` is the share that

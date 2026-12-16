@@ -2,8 +2,9 @@
 secondary dominant, tritone substitute ...) and a functional label (Ⅴ7/Ⅴ, subV7/Ⅰ, Ⅱm7/Ⅳ).
 
 Chords are plain values: root pitch class, quality name (utils.harmony's names), interval set and suffix; keys are a
-tonic pitch class and "major" / "minor". Degree names count from the tonic against its major scale in both modes
-(♭Ⅲ, ♭Ⅵ, ♭Ⅶ in minor), with the accidental taken from the root's spelling.
+tonic pitch class and a mode ("major", "minor", "dorian", "phrygian", "lydian", "mixolydian"). Degree names count
+from the tonic against its major scale in every mode (♭Ⅲ, ♭Ⅵ, ♭Ⅶ in minor, ♭Ⅱ in Phrygian), with the accidental
+taken from the root's spelling.
 """
 from __future__ import annotations
 
@@ -12,9 +13,25 @@ from typing import Optional
 MAJOR = (0, 2, 4, 5, 7, 9, 11)
 NATURAL_MINOR = (0, 2, 3, 5, 7, 8, 10)
 HARMONIC_MINOR = (0, 2, 3, 5, 7, 8, 11)
-MELODIC_MINOR = (0, 2, 3, 5, 7, 9, 11)
 HARMONIC_MAJOR = (0, 2, 4, 5, 7, 8, 11)  # major with the minor sixth: the Moll-Dur scale
 PHRYGIAN = (0, 1, 3, 5, 7, 8, 10)
+DORIAN = (0, 2, 3, 5, 7, 9, 10)
+LYDIAN = (0, 2, 4, 6, 7, 9, 11)
+MIXOLYDIAN = (0, 2, 4, 5, 7, 9, 10)
+MODE_SCALES = {"major": MAJOR, "minor": NATURAL_MINOR, "dorian": DORIAN, "phrygian": PHRYGIAN, "lydian": LYDIAN,
+               "mixolydian": MIXOLYDIAN}
+# Where a key's out-of-scale chord is looked for, in order: (source name, scales). Modes one note away from the key
+# come first (major: Mixolydian ♭7, Lydian ♯4; minor: Dorian ♮6, Phrygian ♭2), so ♭Ⅶ in major reads as Mixolydian and
+# Ⅱm or Ⅳ in minor as Dorian.
+PARALLEL = {
+    "major": (("Mixolydian", (MIXOLYDIAN,)), ("Lydian", (LYDIAN,)), ("minor", (NATURAL_MINOR, HARMONIC_MINOR)),
+              ("Phrygian", (PHRYGIAN,))),
+    "minor": (("Dorian", (DORIAN,)), ("Phrygian", (PHRYGIAN,)), ("major", (MAJOR,))),
+    "dorian": (("minor", (NATURAL_MINOR, HARMONIC_MINOR)), ("major", (MAJOR,)), ("Phrygian", (PHRYGIAN,))),
+    "phrygian": (("minor", (NATURAL_MINOR, HARMONIC_MINOR)), ("major", (MAJOR,)), ("Dorian", (DORIAN,))),
+    "lydian": (("major", (MAJOR,)), ("minor", (NATURAL_MINOR, HARMONIC_MINOR))),
+    "mixolydian": (("major", (MAJOR,)), ("minor", (NATURAL_MINOR, HARMONIC_MINOR))),
+}
 NUMERALS = ("Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ")
 LETTERS = "CDEFGAB"
 NATURAL = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -29,7 +46,9 @@ CATEGORIES = ("diatonic", "modal_mixture", "secondary_dominant", "secondary_lead
 
 
 def _scales(mode: str) -> tuple:
-    return (MAJOR,) if mode == "major" else (NATURAL_MINOR, HARMONIC_MINOR, MELODIC_MINOR)
+    """The scales a key's diatonic chords come from: a minor key's natural and harmonic forms (its raised 7th), else
+    the mode's one scale. A minor key's ♮6 chords (Ⅱm, Ⅳ) read as borrowed from Dorian, not melodic minor."""
+    return (NATURAL_MINOR, HARMONIC_MINOR) if mode == "minor" else (MODE_SCALES[mode],)
 
 
 def _within(tones: set, tonic: int, scales: tuple) -> bool:
@@ -60,7 +79,7 @@ def degree_name(root_name: str, suffix: str, tonic_name: str) -> str:
 def _diatonic_triad(degree_root: int, tonic: int, mode: str) -> Optional[str]:
     """"maj" / "min" / None for the triad the key's main scale builds on a root (None: not a scale degree, or a
     diminished triad, which has no dominant of its own); a minor key's Ⅴ is major (harmonic minor)."""
-    scale = MAJOR if mode == "major" else NATURAL_MINOR
+    scale = MODE_SCALES[mode]
     steps = [(tonic + s) % 12 for s in scale]
     if degree_root not in steps:
         return None
@@ -138,15 +157,12 @@ def classify(chord: Chord, tonic: int, mode: str, tonic_name: str, next_chord: O
             _dominant(next_chord, tonic) or (_cadential_six_four(next_chord, tonic) and _dominant(after_next, tonic))):
         out.update(category="neapolitan", label="N")
         return out
-    parallel = "minor" if mode == "major" else "major"
-    if _within(chord.tones, tonic, (NATURAL_MINOR, HARMONIC_MINOR) if parallel == "minor" else (MAJOR,)):
-        out.update(category="modal_mixture", source=f"parallel {parallel}")
-        if mode == "major" and _within(chord.tones, tonic, (HARMONIC_MAJOR,)):
-            out["moll_dur"] = True
-        return out
-    if _within(chord.tones, tonic, (PHRYGIAN,)):
-        out.update(category="modal_mixture", source="parallel Phrygian")
-        return out
+    for source, scales in PARALLEL[mode]:
+        if _within(chord.tones, tonic, scales):
+            out.update(category="modal_mixture", source=f"parallel {source}")
+            if mode == "major" and source == "minor" and _within(chord.tones, tonic, (HARMONIC_MAJOR,)):
+                out["moll_dur"] = True
+            return out
     if q in DOMINANT_SHAPES and target_triad and target != tonic:
         out.update(category="secondary_dominant", label=f"Ⅴ{_seventh(q)}/{target_name(target, target_triad)}")
         return out

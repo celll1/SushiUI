@@ -25,7 +25,7 @@ from scipy.signal import resample_poly
 
 from utils import harmony_function
 
-VERSION = "v7"  # cached results are keyed by it; change it with the output
+VERSION = "v8"  # cached results are keyed by it; change it with the output
 SR = 22050
 N_FFT = 8192
 HOP = 1024
@@ -67,6 +67,16 @@ MINOR_DEGREE_WEIGHT = {0: 1.0, 5: 0.8, 7: 0.9, 8: 0.6, 3: 0.5, 10: 0.5, 2: 0.4, 
 MAJOR_PROFILE = np.array([0.238, 0.006, 0.111, 0.006, 0.137, 0.094, 0.016, 0.214, 0.009, 0.080, 0.008, 0.081])
 MINOR_PROFILE = np.array([0.220, 0.006, 0.104, 0.123, 0.019, 0.103, 0.012, 0.214, 0.062, 0.022, 0.061, 0.052])
 MAJOR_SCALE, MINOR_SCALE = (0, 2, 4, 5, 7, 9, 11), (0, 2, 3, 5, 7, 8, 10)
+# Church modes beside major (Ionian) and minor (Aeolian): intervals and the family (major / minor third) they belong
+# to. A key index is 0-11 major, 12-23 minor, and 24 + 12 * (position here) + tonic for these.
+CHURCH_MODES = {"dorian": ((0, 2, 3, 5, 7, 9, 10), "minor"), "phrygian": ((0, 1, 3, 5, 7, 8, 10), "minor"),
+                "lydian": ((0, 2, 4, 6, 7, 9, 11), "major"), "mixolydian": ((0, 2, 4, 5, 7, 9, 10), "major")}
+MODE_ORDER = tuple(CHURCH_MODES)
+# A key segment reads as a mode when the mode's characteristic tone outweighs the major / minor scale tone it
+# replaces by this factor in the segment's treble chroma (Dorian ♮6 over ♭6, Phrygian ♭2 over 2, Lydian ♯4 over 4,
+# Mixolydian ♭7 over 7).
+MODE_RATIO = 2.0
+MODE_MARKERS = {"minor": {"dorian": (9, 8), "phrygian": (1, 2)}, "major": {"lydian": (6, 5), "mixolydian": (10, 11)}}
 MAJOR_TONICS = ("C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
 MINOR_TONICS = ("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "G♯", "A", "B♭", "B")
 LETTERS = "CDEFGAB"
@@ -397,12 +407,12 @@ def _in_key(c: Candidate, key: int) -> bool:
     """Whether a key holds a chord: its scale (natural minor for a minor key), or a minor key's dominant or
     leading-tone chord on the raised seventh (Ⅴ, Ⅴ7, ⅶ°, ⅶ°7). Counting a minor key's three forms together would let
     it hold more chords than a major key."""
-    tonic = key % 12
+    tonic, _, scale = key_scale(key)
     tones = {(c.root + t) % 12 for t in c.quality.intervals}
-    if tones <= {(tonic + s) % 12 for s in (MINOR_SCALE if key >= 12 else MAJOR_SCALE)}:
+    if tones <= set(scale):
         return True
     degree = (c.root - tonic) % 12
-    return key >= 12 and tones <= {(tonic + s) % 12 for s in (0, 2, 3, 5, 7, 8, 11)} and (
+    return key_mode(key) == "minor" and tones <= {(tonic + s) % 12 for s in (0, 2, 3, 5, 7, 8, 11)} and (
         (degree == 7 and c.quality.name in ("maj", "dom7")) or (degree == 11 and c.quality.name in ("dim", "dim7")))
 
 
@@ -457,17 +467,68 @@ def key_path(beat_treble: np.ndarray, evidence: Optional[np.ndarray] = None) -> 
     return path
 
 
+def key_mode(key: int) -> str:
+    """"major", "minor" or a church mode name."""
+    return "major" if key < 12 else "minor" if key < 24 else MODE_ORDER[(key - 24) // 12]
+
+
+def is_minor(key: int) -> bool:
+    """A minor third over the tonic: minor, Dorian, Phrygian."""
+    mode = key_mode(key)
+    return mode == "minor" or (mode in CHURCH_MODES and CHURCH_MODES[mode][1] == "minor")
+
+
+def modal_key(key: int, mode: str) -> int:
+    """The key index of ``key``'s tonic in ``mode``."""
+    return key if mode in ("major", "minor") else 24 + 12 * MODE_ORDER.index(mode) + key % 12
+
+
+def segment_mode(span: np.ndarray, key: int) -> str:
+    """"major" / "minor" or the church mode a key segment (its per-beat treble chroma) reads as: the mode whose
+    characteristic tone outweighs the tone it replaces by more than MODE_RATIO, the larger such ratio winning."""
+    family = "minor" if key >= 12 else "major"
+    energy = span.sum(0) if len(span) else np.zeros(12)
+    tonic = key % 12
+    ratios = {mode: energy[(tonic + mark) % 12] / max(energy[(tonic + plain) % 12], 1e-12)
+              for mode, (mark, plain) in MODE_MARKERS[family].items()}
+    best = max(ratios, key=ratios.get)
+    return best if ratios[best] > MODE_RATIO else family
+
+
+SCALE_NAMES = {"major": "Ionian (major)", "minor": "Aeolian (natural minor)", "dorian": "Dorian",
+               "phrygian": "Phrygian", "lydian": "Lydian", "mixolydian": "Mixolydian"}
+
+
+def modal_keys(keys: np.ndarray, beat_treble: np.ndarray) -> np.ndarray:
+    """The key path with each segment of one key read in the mode the whole segment reads as (segment_mode). A mode
+    used only in places stays a major or minor key, its chords borrowed from that mode."""
+    out = keys.copy()
+    start = 0
+    for i in range(1, len(keys) + 1):
+        if i == len(keys) or keys[i] != keys[start]:
+            out[start:i] = modal_key(int(keys[start]), segment_mode(beat_treble[start:i], int(keys[start])))
+            start = i
+    return out
+
+
 def key_scale(key: int) -> tuple:
-    """``(tonic pitch class, mode, scale pitch classes)``; a minor key's scale adds the raised 7th (harmonic minor)
-    for chord-scale membership elsewhere, not here."""
-    tonic, minor = key % 12, key >= 12
-    return tonic, "minor" if minor else "major", tuple((tonic + i) % 12 for i in (MINOR_SCALE if minor else MAJOR_SCALE))
+    """``(tonic pitch class, "major" / "minor" by the third, scale pitch classes)``; a minor key's scale adds the
+    raised 7th (harmonic minor) for chord-scale membership elsewhere, not here."""
+    tonic, mode = key % 12, key_mode(key)
+    intervals = MAJOR_SCALE if mode == "major" else MINOR_SCALE if mode == "minor" else CHURCH_MODES[mode][0]
+    return tonic, "minor" if is_minor(key) else "major", tuple((tonic + i) % 12 for i in intervals)
+
+
+def key_name(key: int) -> str:
+    """"D major", "A minor", "E Phrygian"."""
+    mode = key_mode(key)
+    return f"{_tonic_name(key)} {mode if mode in ('major', 'minor') else mode.capitalize()}"
 
 
 # --- spelling ----------------------------------------------------------------------------------------------------
 
 def _tonic_spelling(key: int) -> tuple:
-    name = (MINOR_TONICS if key >= 12 else MAJOR_TONICS)[key % 12]
+    name = _tonic_name(key)
     return name[0], {"♭": -1, "♯": 1}.get(name[1:], 0)
 
 
@@ -487,9 +548,9 @@ def note_name(letter: str, alter: int) -> str:
     return letter + ACCIDENTAL.get(alter, "")
 
 
-# Letter steps above the tonic of the degrees outside a key's scale, as roman() names them: bII, bIII, #IV, bVI,
-# bVII in major; bII, natural III, #IV, natural VI and VII (raised) in natural minor.
-CHROMATIC_STEPS = {"major": {1: 1, 3: 2, 6: 3, 8: 5, 10: 6}, "minor": {1: 1, 4: 2, 6: 3, 9: 5, 11: 6}}
+# Letter steps above the tonic of a degree outside a key's scale, as roman() numbers it: ♭Ⅱ, ♭Ⅲ / ♮Ⅲ, ♯Ⅳ, ♭Ⅵ / ♮Ⅵ,
+# ♭Ⅶ / ♮Ⅶ in any mode.
+DEGREE_STEPS = {0: 0, 1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 3, 7: 4, 8: 5, 9: 5, 10: 6, 11: 6}
 
 
 def _simplest(pc: int, flat: bool) -> tuple:
@@ -519,10 +580,10 @@ def spell_root(pc: int, key: int, prefer: Optional[tuple] = None) -> tuple:
         return diatonic[pc]
     if prefer is not None and abs(prefer[1]) <= 2:
         return prefer
-    tonic, mode, _ = key_scale(key)
+    tonic = key % 12
     letter, _ = _tonic_spelling(key)
     degree = (pc - tonic) % 12
-    return spell_from(letter, tonic, degree, CHROMATIC_STEPS[mode][degree])
+    return spell_from(letter, tonic, degree, DEGREE_STEPS[degree])
 
 
 # --- chords ------------------------------------------------------------------------------------------------------
@@ -629,7 +690,7 @@ def chord_scale(root: int, quality: Quality, key: int, next_root: Optional[int])
     target), else the chord quality's own scale."""
     tonic, mode, scale = key_scale(key)
     tones = {(root + i) % 12 for i in quality.intervals}
-    pool = set(scale) | ({(tonic + 11) % 12} if mode == "minor" else set())
+    pool = set(scale) | ({(tonic + 11) % 12} if key_mode(key) == "minor" else set())
     if tones <= pool and root in pool:
         if tones <= set(scale):
             ordered = sorted(((pc - root) % 12 for pc in scale))
@@ -903,7 +964,7 @@ def _symmetric_root(c: Candidate, key: int, prev_root: Optional[int], next_root:
     bass, and how many of its tones the key's scale spells that way."""
     q = c.quality
     spelling = scale_spelling(key)
-    if key >= 12:
+    if key_mode(key) == "minor":
         # A minor key spells its leading tone too (B in C minor), so its vii°7 is the one it spells.
         letter, alter = spelling[(key + 10) % 12]
         spelling[(key + 11) % 12] = (letter, alter + 1)
@@ -973,7 +1034,7 @@ PIVOT_WINDOW_BEATS = KEY_WINDOW_BEATS // 2  # how far from a key change a pivot 
 
 
 def _tonic_name(key: int) -> str:
-    return (MINOR_TONICS if key >= 12 else MAJOR_TONICS)[key % 12]
+    return (MINOR_TONICS if is_minor(key) else MAJOR_TONICS)[key % 12]
 
 
 def _function_chord(c: Candidate, key: int, root_name: Optional[str] = None) -> harmony_function.Chord:
@@ -982,7 +1043,8 @@ def _function_chord(c: Candidate, key: int, root_name: Optional[str] = None) -> 
 
 
 def _key_of(key: int) -> tuple:
-    return key % 12, "minor" if key >= 12 else "major", _tonic_name(key)
+    """(tonic, mode, tonic name) as utils.harmony_function takes a key."""
+    return key % 12, key_mode(key), _tonic_name(key)
 
 
 def _functions(chords: list, read: list) -> None:
@@ -1009,8 +1071,7 @@ def _pivot_side(c: Candidate, tensions: tuple, key: int, prev_root: Optional[int
     following = None if next_chord is None or not resolves else _function_chord(next_chord, key)
     found = harmony_function.classify(_function_chord(c, key), *_key_of(key), following)
     intervals = sorted(((pc - c.root) % 12 for pc in tensions), key=lambda i: (TENSION_LETTERS.get(i, 9), i))
-    tonic, mode, _ = key_scale(key)
-    return {"key": f"{_tonic_name(key)} {mode}", "label": _label(c, intervals, key, next_root)["label"],
+    return {"key": key_name(key), "label": _label(c, intervals, key, next_root)["label"],
             "degree": found["degree"], "functional_label": found["label"]}
 
 
@@ -1076,6 +1137,7 @@ def analyze(mono: np.ndarray) -> dict:
     path = chord_path(beat_treble, beat_bass, silent, cands)
     if KEY_CHORD_WEIGHT:
         keys = key_path(beat_treble, chord_key_evidence(path, cands))
+    keys = modal_keys(keys, beat_treble)
     if KEY_DIATONIC_BONUS or KEY_FUNCTIONAL_BONUS:
         path = chord_path(beat_treble, beat_bass, silent, cands, key_chord_bonus(cands, keys))
     key_segments = []
@@ -1083,13 +1145,13 @@ def analyze(mono: np.ndarray) -> dict:
         if key_segments and key_segments[-1]["_key"] == key:
             key_segments[-1]["end"] = round(float(edges[i + 1]), 3)
             continue
-        tonic, mode, scale = key_scale(int(key))
+        tonic, family, scale = key_scale(int(key))
         spelling = scale_spelling(int(key))
+        mode = key_mode(int(key))
         key_segments.append({"_key": int(key), "start": round(float(edges[i]), 3), "end": round(float(edges[i + 1]), 3),
-                             "key": f"{(MINOR_TONICS if mode == 'minor' else MAJOR_TONICS)[tonic]} {mode}",
-                             "tonic": (MINOR_TONICS if mode == "minor" else MAJOR_TONICS)[tonic], "mode": mode,
-                             "scale": [note_name(*spelling[pc]) for pc in scale],
-                             "scale_name": "Aeolian (natural minor)" if mode == "minor" else "Ionian (major)"})
+                             "key": key_name(int(key)), "tonic": _tonic_name(int(key)), "mode": family,
+                             "church_mode": {"major": "ionian", "minor": "aeolian"}.get(mode, mode),
+                             "scale": [note_name(*spelling[pc]) for pc in scale], "scale_name": SCALE_NAMES[mode]})
     runs = []
     for i, index in enumerate(path):
         if runs and runs[-1][0] == index:

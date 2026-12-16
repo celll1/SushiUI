@@ -86,6 +86,26 @@ def test_key_names_and_png(tmp_path):
     assert ar.render_png(report, features, history, "test").startswith(b"\x89PNG")
 
 
+def test_bright_notes_are_not_noise(tmp_path, monkeypatch):
+    t = np.arange(30 * RATE) / RATE
+
+    def tones(midis, partials, amp):
+        out = np.zeros_like(t)
+        for midi in midis:
+            f = 440.0 * 2 ** ((midi - 69) / 12)
+            for h in range(1, partials + 1):
+                if h * f < 11000:
+                    out += amp / h * np.sin(2 * np.pi * h * f * t)
+        return out
+
+    music = tones((48, 52, 55, 60), 6, 0.05)
+    music[20 * RATE:26 * RATE] += tones(range(84, 106), 11, 0.01)[20 * RATE:26 * RATE]
+    features = ar.features(ar.load_mono(_write(tmp_path, music.astype(np.float32))))
+    assert ar.noise_ranges(features) == []
+    monkeypatch.setattr(ar, "NOISE_HF_FLATNESS_MIN", 0.0)
+    assert [(item["start"], item["end"]) for item in ar.noise_ranges(features)] == [(20, 26)]
+
+
 def test_noise_times_stay_on_the_clock_late_in_a_song(tmp_path):
     music = np.tile(_progression(["C", "F", "G", "C"]), 7)[:100 * RATE]
     rng = np.random.default_rng(1)

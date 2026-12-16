@@ -40,6 +40,8 @@ CHORD_WINDOW_SEC, CHORD_HOP_SEC = 1.0, 0.5
 SEAM_SIDE_SEC, SEAM_GUARD_SEC, SEAM_KEY_SEC = 3.0, 0.15, 8.0
 BASELINE_STEP_SEC = 5.0
 NOISE_HF_DB, NOISE_FLATNESS_RATIO = 12.0, 2.0
+# Flatness of 4-11.5 kHz: 0.45-0.52 in the noisy calibration ranges, 0.02-0.03 in bright solo piano.
+NOISE_FLAT_LOW_HZ, NOISE_HF_FLATNESS_MIN = 4000.0, 0.2
 SUSTAINED_NOISE_SEC = 3
 # A song's fading tail raises both measures for a few seconds (1-6 s in the clean calibration songs).
 SUSTAINED_TAIL_NOISE_SEC = 10
@@ -67,6 +69,7 @@ class Features:
     hf_share: np.ndarray  # dB per frame
     flatness: np.ndarray  # per frame
     flux: np.ndarray  # spectral flux per frame
+    hf_flatness: np.ndarray  # per frame, 4-11.5 kHz
 
 
 def read_audio(path: str) -> tuple:
@@ -114,7 +117,8 @@ def features(mono: np.ndarray) -> Features:
     hf = (freqs >= HF_LOW_HZ) & (freqs <= BAND_HIGH_HZ)
     total = (freqs >= BAND_LOW_HZ) & (freqs <= BAND_HIGH_HZ)
     flat_bins = (freqs >= 200) & (freqs <= BAND_HIGH_HZ)
-    chroma, bands, hf_share, flatness = [], [], [], []
+    hf_flat_bins = (freqs >= NOISE_FLAT_LOW_HZ) & (freqs <= BAND_HIGH_HZ)
+    chroma, bands, hf_share, flatness, hf_flatness = [], [], [], [], []
     for first in range(0, count, 256):
         index = np.arange(first, min(count, first + 256))[:, None] * HOP + np.arange(N_FFT)[None]
         index = np.minimum(index, len(padded) - 1)
@@ -124,8 +128,9 @@ def features(mono: np.ndarray) -> Features:
         bands.append(_db(power @ band_map.T))
         energy = power[:, total].sum(1)
         hf_share.append(np.where(energy > 1e-10, _db(power[:, hf].sum(1)) - _db(energy), np.nan))
-        logs = np.log(np.maximum(power[:, flat_bins], 1e-12))
-        flatness.append(np.exp(logs.mean(1)) / np.maximum(power[:, flat_bins].mean(1), 1e-12))
+        for bins, out in ((flat_bins, flatness), (hf_flat_bins, hf_flatness)):
+            logs = np.log(np.maximum(power[:, bins], 1e-12))
+            out.append(np.exp(logs.mean(1)) / np.maximum(power[:, bins].mean(1), 1e-12))
     bands = np.concatenate(bands)
     flux = np.concatenate(([0.0], np.maximum(np.diff(bands, axis=0), 0).sum(1)))
     frames = len(mono) // LEVEL_FRAME
@@ -133,7 +138,8 @@ def features(mono: np.ndarray) -> Features:
               if frames else np.zeros(0))
     chroma = np.concatenate(chroma)
     chroma = np.log1p(chroma / (np.median(chroma) + 1e-9))
-    return Features(len(mono) / SR, levels, chroma, bands, np.concatenate(hf_share), np.concatenate(flatness), flux)
+    return Features(len(mono) / SR, levels, chroma, bands, np.concatenate(hf_share), np.concatenate(flatness), flux,
+                    np.concatenate(hf_flatness))
 
 
 def pitch_classes(chroma_sum: np.ndarray) -> np.ndarray:
@@ -344,21 +350,23 @@ def seam_report(f: Features, time: float, baseline: Optional[float]) -> dict:
 
 
 def noise_ranges(f: Features) -> list:
-    """Seconds whose high-band share and spectral flatness both stand far above the song's own median, as ranges
-    with their length and whether nothing audible follows them (a fading tail also raises both)."""
+    """Seconds whose high-band share and spectral flatness both stand far above the song's own median while the
+    4-11.5 kHz band itself is flat (not the partials of bright notes), as ranges with their length and whether
+    nothing audible follows them (a fading tail also raises both)."""
     seconds = int(f.duration)
     if seconds < 3:
         return []
     second_of = (np.arange(len(f.hf_share)) * FRAME_SEC).astype(int)
     hf = np.array([_nanmedian(f.hf_share[second_of == i]) for i in range(seconds)], dtype=float)
-    flat = np.array([np.median(f.flatness[second_of == i]) if np.any(second_of == i) else 0.0
-                     for i in range(seconds)])
+    flat, hf_flat = (np.array([np.median(values[second_of == i]) if np.any(second_of == i) else 0.0
+                               for i in range(seconds)]) for values in (f.flatness, f.hf_flatness))
     level = np.array([np.median(f.levels[i * 25:(i + 1) * 25]) if len(f.levels[i * 25:(i + 1) * 25]) else -120.0
                       for i in range(seconds)])
     audible = level > np.median(level) - 40
     song_hf = float(np.nanmedian(hf)) if np.isfinite(hf).any() else 0.0
     with np.errstate(invalid="ignore"):
-        flagged = (hf > song_hf + NOISE_HF_DB) & (flat > NOISE_FLATNESS_RATIO * np.median(flat)) & audible
+        flagged = ((hf > song_hf + NOISE_HF_DB) & (flat > NOISE_FLATNESS_RATIO * np.median(flat))
+                   & (hf_flat >= NOISE_HF_FLATNESS_MIN) & audible)
     last_audible = int(np.flatnonzero(audible)[-1]) if np.any(audible) else seconds - 1
     ranges = []
     for i in (int(i) for i in np.flatnonzero(flagged)):

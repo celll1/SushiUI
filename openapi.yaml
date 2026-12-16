@@ -4805,11 +4805,12 @@ paths:
           distance at points every 5 s; 1 = a typical 3 s change of this song), `chroma_similarity` and keys over
           8 s on each side, the high-band (8-11.5 kHz) share and onset rates on each side.
         - `noise`: whole seconds whose high-band share is more than 12 dB above the song's median while their
-          spectral flatness is more than twice its median (and the level is within 40 dB of the median), as ranges
+          spectral flatness is more than twice its median, the 4-11.5 kHz band itself has a flatness of at least
+          0.2 (bright notes have peaked partials there) and the level is within 40 dB of the median, as ranges
           with their length and whether nothing audible follows them (`at_song_end`); `sustained_noise_sec` sums
           ranges of 3 s or more, or 10 s or more for a range at the song's end (fading tails raised both measures for
-          1-6 s in clean songs). Calibration: the two owner-judged noisy continuations sum 20 and 26 s, 24 clean
-          songs 0.
+          1-6 s in clean songs). Calibration: the two owner-judged noisy continuations sum 18 and 24 s, the other
+          test songs 0, including a solo piano song whose bright passages read 28 s before the band-flatness test.
         - `start_end`: peak of the first 5 ms over all channels at the file's own rate, leading silence, first time
           within 12 dB of the median level, the RMS level of the last 100 ms, the level slope over the last 3 s and
           whether the song ends in silence.

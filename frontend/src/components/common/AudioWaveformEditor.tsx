@@ -1,13 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Pause, Play, Repeat, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Music, Pause, Play, Repeat, Square } from "lucide-react";
 import Button from "./Button";
 import { type AudioTimeRange, isValidRange } from "@/utils/audioWaveform";
 import WaveformTimeline, { type PeaksSourceState, type WaveformRegion, type WaveformSelectionMode } from "@/components/media/WaveformTimeline";
+import HarmonyLane from "@/components/media/HarmonyLane";
+import HarmonyNow from "@/components/media/HarmonyNow";
 import { type PeaksSource, clientPeaksSource } from "@/components/media/peaksSource";
+import { TOUCH_TARGET } from "@/components/media/touchTargets";
+import { useAudioHarmony } from "@/components/media/useAudioHarmony";
 import { useMediaTransport } from "@/components/media/useMediaTransport";
 import { VolumeControl } from "@/components/media/TransportBar";
+
+const HARMONY_STORAGE_KEY = "audio_input_harmony";
+
+function readHarmonyShown(): boolean {
+  try {
+    return window.localStorage.getItem(HARMONY_STORAGE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function writeHarmonyShown(shown: boolean): void {
+  try {
+    window.localStorage.setItem(HARMONY_STORAGE_KEY, shown ? "1" : "0");
+  } catch {
+    // Storage unavailable (private mode, quota): the toggle still applies to this view.
+  }
+}
 
 export type AudioWaveformSelectionMode = WaveformSelectionMode;
 
@@ -65,6 +87,17 @@ export default function AudioWaveformEditor({
   const [loopSelection, setLoopSelection] = useState(false);
   const [elementDuration, setElementDuration] = useState(0);
   const transport = useMediaTransport(audioRef, { attachKey: src });
+  // Read at mount (the editor only renders client-side, for a chosen clip) so a stored "off" never starts an upload.
+  const [showHarmony, setShowHarmony] = useState(readHarmonyShown);
+  const harmony = useAudioHarmony(showHarmony ? { src } : null);
+  const [harmonyPick, setHarmonyPick] = useState<number | null>(null);
+  const clearHarmonyPick = useCallback(() => setHarmonyPick(null), []);
+  useEffect(() => setHarmonyPick(null), [harmony.harmony]);
+  const toggleHarmony = () => {
+    const next = !showHarmony;
+    setShowHarmony(next);
+    writeHarmonyShown(next);
+  };
 
   useEffect(() => {
     const next = clientPeaksSource(src);
@@ -169,6 +202,16 @@ export default function AudioWaveformEditor({
         </Button>
       )}
       <VolumeControl transport={transport} />
+      <Button
+        size="xs"
+        variant={showHarmony ? "primary" : "secondary"}
+        onClick={toggleHarmony}
+        aria-pressed={showHarmony}
+        title={`${showHarmony ? "Hide" : "Show"} keys and chords`}
+        className={TOUCH_TARGET}
+      >
+        <span className="inline-flex items-center gap-1"><Music className="h-3 w-3" />Harmony</span>
+      </Button>
     </>
   );
 
@@ -198,19 +241,40 @@ export default function AudioWaveformEditor({
       keyHandlers={{ togglePlay, toggleLoop: selectionMode === "range" ? () => setLoopSelection((v) => !v) : null }}
       toolbarStart={toolbar}
       className={className}
-      belowScrollbar={
-        // The transport element; native controls keep playback available when Web Audio cannot decode the file.
-        <audio
-          ref={audioRef}
-          src={src}
-          preload="auto"
-          controls={decodeError}
-          className={decodeError ? "w-full" : "hidden"}
-          onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setElementDuration(d);
-          }}
+      renderLanes={showHarmony ? ({ view, width }) => (
+        <HarmonyLane
+          harmony={harmony.harmony}
+          loading={harmony.loading}
+          error={harmony.error}
+          view={view}
+          width={width}
+          selected={harmonyPick}
+          onSelect={setHarmonyPick}
         />
+      ) : undefined}
+      belowScrollbar={
+        <>
+          {/* The transport element; native controls keep playback available when Web Audio cannot decode the file. */}
+          <audio
+            ref={audioRef}
+            src={src}
+            preload="auto"
+            controls={decodeError}
+            className={decodeError ? "w-full" : "hidden"}
+            onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) setElementDuration(d);
+            }}
+          />
+          {showHarmony && harmony.harmony && (
+            <HarmonyNow
+              harmony={harmony.harmony}
+              time={session ? transport.currentTime : cursor}
+              selected={harmonyPick}
+              onClearSelected={clearHarmonyPick}
+            />
+          )}
+        </>
       }
     />
   );

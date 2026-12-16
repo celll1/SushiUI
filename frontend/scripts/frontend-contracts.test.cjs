@@ -4098,13 +4098,16 @@ test('fitted audio player splits the measured lanes body by the shown lanes and 
   assert(timeline.includes('style={{ height: TIMELINE_SCROLLBAR_PX }}') && timeline.includes('const DEFAULT_RULER = TIMELINE_RULER_PX;'),
     'the timeline draws with the sizes the allocation subtracts');
   const player = fs.readFileSync(path.join(sourceRoot, 'components/media/AudioPlayer.tsx'), 'utf8');
-  assert(player.includes('allocateAudioLaneHeights(bodyHeight, { spectrogram: showSpectrogram, loudness: showLoudness, edits: editsLaneHeight })'));
+  assert(player.includes('spectrogram: showSpectrogram, loudness: showLoudness, edits: editsLaneHeight, harmony: showHarmony ? HARMONY_LANE_PX : 0,'));
   assert(player.includes('height={laneHeights.spectrogram}') && player.includes('height={laneHeights.loudness}'));
 
   const withEdits = l.allocateAudioLaneHeights(524, {spectrogram: true, loudness: true, edits: 44});
   assert.equal(sum(withEdits) + 44, 524 - chrome(5), 'the fixed edits lane and its gap come off before the weighted split');
   assert.deepEqual(l.allocateAudioLaneHeights(524, {spectrogram: true, loudness: true, edits: 0}), all, 'edits 0 = no lane');
   assert.deepEqual(l.allocateAudioLaneHeights(120, {spectrogram: true, loudness: true, edits: 44}), l.AUDIO_LANE_MIN_PX);
+  const withHarmony = l.allocateAudioLaneHeights(524, {spectrogram: true, loudness: true, edits: 44, harmony: 46});
+  assert.equal(sum(withHarmony) + 44 + 46, 524 - chrome(6), 'the harmony lane is a second fixed lane');
+  assert.deepEqual(l.allocateAudioLaneHeights(524, {spectrogram: true, loudness: true, harmony: 0}), all, 'harmony 0 = no lane');
 });
 
 test('audio edit history: rows newest first, capped with an aggregate row, no guessed spans', () => {
@@ -4231,4 +4234,114 @@ test('frontend restart polls the backend directly only where this page can reach
   assert.equal(r.isFrontendRestartActive({state: 'building'}), true);
   assert.equal(r.isFrontendRestartActive({state: 'failed'}), false);
   assert.equal(r.isFrontendRestartActive(null), false);
+});
+
+test('harmony API: gallery GET, cached GET by digest (404 = null) and the multipart upload', async () => {
+  const calls = [];
+  let getReply = async () => ({data: {keys: [], chords: []}});
+  const client = {interceptors: {request: {use() {}}, response: {use() {}}},
+    async get(url, config) { calls.push({method: 'get', url, config}); return getReply(url); },
+    async post(url, body, config) { calls.push({method: 'post', url, body, config}); return {data: {posted: true}}; }};
+  const api = load('utils/api.ts', {axios: {default: {create: () => client}}, './websocket': {}});
+  const signal = new AbortController().signal;
+  await api.getAudioHarmony(12, signal);
+  assert.equal(calls[0].url, '/images/12/audio/harmony');
+  assert.equal(calls[0].config.signal, signal);
+  const digest = 'a'.repeat(64);
+  assert.deepEqual(await api.getCachedAudioHarmony(digest, signal), {keys: [], chords: []});
+  assert.equal(calls[1].url, `/audio/harmony/${digest}`);
+  getReply = async () => { throw Object.assign(new Error('Request failed with status code 404'), {response: {status: 404}}); };
+  assert.equal(await api.getCachedAudioHarmony(digest), null, 'not cached');
+  getReply = async () => { throw Object.assign(new Error('Request failed with status code 400'), {response: {status: 400}}); };
+  await assert.rejects(api.getCachedAudioHarmony('bad'), /400/);
+  assert.deepEqual(await api.analyzeAudioHarmony(new Blob(['pcm'], {type: 'audio/flac'}), 'audio.flac', signal), {posted: true});
+  const post = calls.at(-1);
+  assert.equal(post.url, '/audio/harmony');
+  assert.deepEqual([...post.body.keys()], ['audio']);
+  assert.equal(post.body.get('audio').name, 'audio.flac');
+  assert.equal(await post.body.get('audio').text(), 'pcm');
+  assert.equal(post.config.headers['Content-Type'], 'multipart/form-data');
+  assert.equal(post.config.signal, signal);
+});
+
+test('harmony of a panel clip asks the cache by SHA-256 before uploading, and uploads directly without crypto.subtle', async () => {
+  const {hookHarness} = require('./test-hook-harness.cjs');
+  const nodeCrypto = require('node:crypto');
+  const bytes = 'synthetic clip', digest = nodeCrypto.createHash('sha256').update(bytes).digest('hex');
+  const calls = [];
+  let cached = null;
+  const apiStub = {
+    getAudioHarmony: async (id) => { calls.push(['image', id]); return {id}; },
+    getCachedAudioHarmony: async (d, signal) => { calls.push(['cached', d, signal.aborted]); if (cached instanceof Error) throw cached; return cached; },
+    analyzeAudioHarmony: async (blob, name) => { calls.push(['upload', name, await blob.text()]); return {uploaded: name}; },
+    mediaRequestErrorMessage: async (error) => error.message,
+  };
+  const stubs = {'@/utils/api': apiStub, '@/utils/audioHarmonyDisplay': load('utils/audioHarmonyDisplay.ts')};
+  const mod = load('components/media/useAudioHarmony.ts', {react: {}, ...stubs});
+  const signals = [];
+  const env = (subtle) => ({subtle, fetch: async (src, init) => {
+    calls.push(['fetch', src]); signals.push(init.signal);
+    return {ok: true, status: 200, blob: async () => {
+      if (init.signal.aborted) throw Object.assign(new Error('aborted'), {name: 'AbortError'});
+      return new Blob([bytes], {type: 'audio/flac'});
+    }};
+  }});
+  const signal = new AbortController().signal;
+  const subtle = globalThis.crypto.subtle;
+
+  assert.deepEqual(await mod.loadHarmonyFromSrc('blob:http://host/1', signal, env(subtle)), {uploaded: 'audio.flac'});
+  assert.deepEqual(calls, [['fetch', 'blob:http://host/1'], ['cached', digest, false], ['upload', 'audio.flac', bytes]], 'a miss uploads');
+  calls.length = 0; cached = {hit: true};
+  assert.deepEqual(await mod.loadHarmonyFromSrc('/outputs/song.mp3?t=1', signal, env(subtle)), {hit: true});
+  assert.deepEqual(calls.map((c) => c[0]), ['fetch', 'cached'], 'a hit is not uploaded');
+  calls.length = 0;
+  assert.deepEqual(await mod.loadHarmonyFromSrc('/outputs/song.mp3', signal, env(undefined)), {uploaded: 'audio.mp3'});
+  assert.deepEqual(calls.map((c) => c[0]), ['fetch', 'upload'], 'no digest outside a secure context');
+  calls.length = 0; cached = new Error('backend busy');
+  await mod.loadHarmonyFromSrc('blob:http://host/2', signal, env(subtle));
+  assert.deepEqual(calls.map((c) => c[0]), ['fetch', 'cached', 'upload'], 'a failed cache lookup still uploads');
+  await assert.rejects(mod.loadHarmonyFromSrc('/gone.wav', signal, {subtle, fetch: async () => ({ok: false, status: 404, blob: async () => new Blob()})}), /HTTP 404/);
+
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto'), originalFetch = global.fetch;
+  Object.defineProperty(globalThis, 'crypto', {value: {}, configurable: true});
+  global.fetch = env(undefined).fetch;
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve)); };
+  try {
+    calls.length = 0; signals.length = 0; cached = null;
+    const h = hookHarness((react) => load('components/media/useAudioHarmony.ts', {react, ...stubs}).useAudioHarmony);
+    assert.deepEqual(h.render({src: 'blob:http://host/a'}), {harmony: null, loading: true, error: null});
+    h.render({src: 'blob:http://host/b'});
+    assert.equal(signals[0].aborted, true, 'a source change aborts the previous request');
+    await settle();
+    assert.deepEqual(h.render({src: 'blob:http://host/b'}).harmony, {uploaded: 'audio.flac'});
+    assert.deepEqual(calls.map((c) => c[0]), ['fetch', 'fetch', 'upload'], 'the default env skips the digest without crypto.subtle');
+    h.render({src: 'blob:http://host/b'});
+    h.render(null);
+    assert.deepEqual(h.render({src: 'blob:http://host/b'}), {harmony: {uploaded: 'audio.flac'}, loading: false, error: null}, 'memoised per src');
+    assert.equal(calls.length, 3, 'no refetch');
+    h.render({imageId: 7});
+    await settle();
+    assert.deepEqual(h.render({imageId: 7}).harmony, {id: 7});
+    assert.deepEqual(calls.at(-1), ['image', 7]);
+    h.unmount();
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', original);
+    global.fetch = originalFetch;
+  }
+
+  const d = load('utils/audioHarmonyDisplay.ts');
+  const spans = [{start: 0, end: 2}, {start: 2, end: 4}, {start: 4, end: 9}];
+  assert.deepEqual([d.harmonyIndexAt(spans, 0), d.harmonyIndexAt(spans, 2), d.harmonyIndexAt(spans, 8.9), d.harmonyIndexAt(spans, 9)], [0, 1, 2, -1]);
+  assert.deepEqual([d.harmonyNextIndex(spans, 1), d.harmonyNextIndex(spans, 4), d.harmonyNextIndex(spans, -1)], [1, -1, 0]);
+  assert.deepEqual(d.visibleSpanRange(spans, 1, 2), [0, 1]);
+  assert.deepEqual(d.visibleSpanRange(spans, 2, 2), [1, 1], 'a span starting at the view end is not drawn');
+  assert.equal(d.harmonyUploadName('blob:http://host/x', 'audio/mpeg'), 'audio.mp3');
+  assert.equal(d.harmonyUploadName('/outputs/a.b/song.FLAC?v=2', ''), 'audio.flac');
+  assert.equal(d.chordBassLine({label: 'Cmaj7/E', bass: 'E', bass_role: '3rd', inversion: 1, quality: 'maj7'}), '1st inversion, E in the bass (3rd)');
+  assert.equal(d.chordBassLine({label: 'C/D', bass: 'D', bass_role: 'outside', inversion: null, quality: 'maj'}), 'Bass D outside the chord');
+  assert.equal(d.formatTensions({label: 'C7', quality: 'dom7', tensions: [{degree: '9', available: true}, {degree: '♭13', available: false}]}),
+    '9, ♭13 (outside the chord scale)');
+  assert.deepEqual(d.chordDetailRows({start: 1, end: 2, label: 'N', quality: null}).map((r) => r[0]), ['Time', 'Chord']);
+  const lane = fs.readFileSync(path.join(sourceRoot, 'components/media/HarmonyLane.tsx'), 'utf8');
+  assert(lane.includes('export const HARMONY_CHORD_BAND_PX = 28;') && lane.includes('h-[28px]'), 'the allocated lane height matches its CSS');
 });

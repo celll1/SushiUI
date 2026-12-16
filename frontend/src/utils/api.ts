@@ -5537,6 +5537,85 @@ export const buildAceMusicReferenceScore = async (
 export const getAudioSpectrogram = async (imageId: number, query: AudioSpectrogramQuery, signal?: AbortSignal): Promise<Blob> =>
   (await api.get(`/images/${imageId}/audio/spectrogram.png`, { params: definedParams(query), signal, responseType: "blob" })).data;
 
+export interface AudioHarmonyKey {
+  start: number;
+  end: number;
+  /** e.g. "D major". */
+  key: string;
+  tonic: string;
+  mode: "major" | "minor";
+  /** Spelled, e.g. ["D", "E", "F♯", ...]. */
+  scale: string[];
+  scale_name: string;
+}
+
+export interface AudioHarmonyTension {
+  degree: string;
+  /** Offered by the chord scale (listed in `available_tensions`). */
+  available: boolean;
+}
+
+export type AudioHarmonyBassRole = "root" | "2nd" | "3rd" | "4th" | "5th" | "6th" | "7th" | "outside";
+
+/** A span with `label` "N" (no chord) carries only start, end, label and quality null. */
+export interface AudioHarmonyChord {
+  start: number;
+  end: number;
+  /** With tensions and a slash bass, e.g. "Cmaj7(9)/E"; "N" = no chord. */
+  label: string;
+  /** Without the bass; for an inversion, the chord inverted. */
+  base_chord?: string;
+  root?: string;
+  bass?: string;
+  bass_role?: AudioHarmonyBassRole | string;
+  /** 0 root position, 1-3 the chord tone in the bass; null for an outside bass. */
+  inversion?: number | null;
+  special?: "blackadder" | "quartal" | null;
+  /** The same notes named on the bass, e.g. "D7(9,♯11) no3". */
+  reading?: string | null;
+  /** The slash form when the chord was named on its bass instead. */
+  upper_structure?: string | null;
+  quality: string | null;
+  group?: string;
+  tension_names?: string[];
+  tensions?: AudioHarmonyTension[];
+  available_tensions?: string[];
+  chord_scale?: string;
+  /** Roman numeral in the local key. */
+  function?: string | null;
+  /** Cosine of the span's treble chroma with the chord tones. */
+  confidence?: number;
+}
+
+export interface AudioHarmony {
+  duration: number;
+  tuning_semitones: number;
+  tempo_bpm: number | null;
+  beats: number[];
+  keys: AudioHarmonyKey[];
+  chords: AudioHarmonyChord[];
+}
+
+export const getAudioHarmony = async (imageId: number, signal?: AbortSignal): Promise<AudioHarmony> =>
+  (await api.get(`/images/${imageId}/audio/harmony`, { signal })).data;
+
+/** The analysis cached under the audio's SHA-256 (lowercase hex), or null when none is (404). */
+export const getCachedAudioHarmony = async (digest: string, signal?: AbortSignal): Promise<AudioHarmony | null> => {
+  try {
+    return (await api.get(`/audio/harmony/${digest}`, { signal })).data;
+  } catch (error) {
+    if ((error as { response?: { status?: number } })?.response?.status === 404) return null;
+    throw error;
+  }
+};
+
+/** Keys and chords of a clip that is not a gallery row; the server caches the result by the upload's SHA-256. */
+export const analyzeAudioHarmony = async (audio: Blob, filename: string, signal?: AbortSignal): Promise<AudioHarmony> => {
+  const formData = new FormData();
+  formData.append("audio", audio, filename);
+  return (await api.post("/audio/harmony", formData, { headers: { "Content-Type": "multipart/form-data" }, signal })).data;
+};
+
 /** One running generation in `GET /generation/status` (`active_generations`). */
 export interface ActiveGeneration {
   server_id: string;

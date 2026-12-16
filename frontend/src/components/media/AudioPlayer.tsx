@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, AudioWaveform, BarChart3, History } from "lucide-react";
+import { Activity, AudioWaveform, BarChart3, History, Music } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
@@ -23,6 +23,8 @@ import type { AudioEditRegion } from "@/utils/api";
 import { AUDIO_LANE_DEFAULT_PX, allocateAudioLaneHeights, audioInfoPlacement } from "@/utils/mediaPlayerLayout";
 import AnalysisSummary from "./AnalysisSummary";
 import EditHistoryLane from "./EditHistoryLane";
+import HarmonyLane, { HARMONY_LANE_PX } from "./HarmonyLane";
+import HarmonyNow from "./HarmonyNow";
 import LoudnessLane from "./LoudnessLane";
 import MediaPlayerScope from "./MediaPlayerScope";
 import SpectrogramLane from "./SpectrogramLane";
@@ -33,6 +35,7 @@ import { type PeaksSource, clientPeaksSource, durationOnlySource, peaksSourcePla
 import { type SendContextStore, createSendContextStore, useSendContext } from "./sendContextStore";
 import { useAudioAnalysis } from "./useAudioAnalysis";
 import { useAudioEditHistory } from "./useAudioEditHistory";
+import { useAudioHarmony } from "./useAudioHarmony";
 import { useMediaTransport } from "./useMediaTransport";
 
 export type AudioPlayerSelectionMode = "range" | "point";
@@ -92,12 +95,13 @@ interface LaneVisibility {
   loudness: boolean;
   analysis: boolean;
   edits: boolean;
+  harmony: boolean;
   editScope: AudioEditScope;
 }
 
-type LaneToggle = "spectrogram" | "loudness" | "analysis" | "edits";
+type LaneToggle = "spectrogram" | "loudness" | "analysis" | "edits" | "harmony";
 
-const DEFAULT_LANES: LaneVisibility = { spectrogram: true, loudness: true, analysis: true, edits: true, editScope: "all" };
+const DEFAULT_LANES: LaneVisibility = { spectrogram: true, loudness: true, analysis: true, edits: true, harmony: true, editScope: "all" };
 
 type InfoTab = "lanes" | "analysis" | "declared";
 
@@ -111,6 +115,7 @@ function readLanes(key: string): LaneVisibility {
       loudness: typeof parsed.loudness === "boolean" ? parsed.loudness : DEFAULT_LANES.loudness,
       analysis: typeof parsed.analysis === "boolean" ? parsed.analysis : DEFAULT_LANES.analysis,
       edits: typeof parsed.edits === "boolean" ? parsed.edits : DEFAULT_LANES.edits,
+      harmony: typeof parsed.harmony === "boolean" ? parsed.harmony : DEFAULT_LANES.harmony,
       editScope: parsed.editScope === "current" || parsed.editScope === "all" ? parsed.editScope : DEFAULT_LANES.editScope,
     };
   } catch {
@@ -157,8 +162,17 @@ export default function AudioPlayer({
   const { analysis, loading: analysisLoading, error: analysisError } = useAudioAnalysis(full ? imageId : null);
   const editHistory = useAudioEditHistory(full ? imageId : null);
   const [hoveredEditSpan, setHoveredEditSpan] = useState<AudioEditSpan | null>(null);
+  // Waits for the stored toggles so a lane switched off never starts a server analysis.
+  const [lanesRead, setLanesRead] = useState(false);
+  const harmony = useAudioHarmony(full && imageId != null && lanesRead && lanes.harmony ? { imageId } : null);
+  const [harmonyPick, setHarmonyPick] = useState<number | null>(null);
+  const clearHarmonyPick = useCallback(() => setHarmonyPick(null), []);
 
-  useEffect(() => setLanes(readLanes(storageKey)), [storageKey]);
+  useEffect(() => {
+    setLanes(readLanes(storageKey));
+    setLanesRead(true);
+  }, [storageKey]);
+  useEffect(() => setHarmonyPick(null), [harmony.harmony]);
 
   const [bodyHeight, setBodyHeight] = useState(0);
   const [playerWidth, setPlayerWidth] = useState(0);
@@ -273,6 +287,7 @@ export default function AudioPlayer({
   const showLoudness = lanesAvailable && lanes.loudness;
   const editsAvailable = full && audioEditHasSpans(editHistory);
   const showEdits = lanesAvailable && editsAvailable && lanes.edits;
+  const showHarmony = lanesAvailable && lanes.harmony;
   const editRowCount = useMemo(
     () => (editHistory ? audioEditRows(editHistory.edits, lanes.editScope).length : 0),
     [editHistory, lanes.editScope],
@@ -296,7 +311,9 @@ export default function AudioPlayer({
     if (next) setSelection((prev) => ({ ...prev, mode: "range", range: next }));
   }, [duration]);
   const laneHeights = fill && bodyHeight > 0
-    ? allocateAudioLaneHeights(bodyHeight, { spectrogram: showSpectrogram, loudness: showLoudness, edits: editsLaneHeight })
+    ? allocateAudioLaneHeights(bodyHeight, {
+      spectrogram: showSpectrogram, loudness: showLoudness, edits: editsLaneHeight, harmony: showHarmony ? HARMONY_LANE_PX : 0,
+    })
     : AUDIO_LANE_DEFAULT_PX;
 
   const hasDeclared = declared.fields.length > 0 || !!declared.lyrics;
@@ -421,6 +438,7 @@ export default function AudioPlayer({
               <TransportBar transport={transport} selection={range} compact className="min-w-0 flex-auto max-lg:order-first" />
               {laneToggle("spectrogram", "Spectrogram", <AudioWaveform className="h-3 w-3" />)}
               {laneToggle("loudness", "Loudness", <Activity className="h-3 w-3" />)}
+              {laneToggle("harmony", "Harmony", <Music className="h-3 w-3" />)}
               {editsAvailable && laneToggle("edits", "Edits", <History className="h-3 w-3" />)}
               {editsAvailable && lanes.edits && audioEditHasAncestors(editHistory) && (
                 <div className="inline-flex overflow-hidden rounded-md border border-gray-700" role="group" aria-label="Edits shown">
@@ -454,6 +472,16 @@ export default function AudioPlayer({
       )}
 
       {!tile && !full && <TransportBar transport={transport} selection={range} />}
+
+      {showHarmony && source && harmony.harmony && (
+        <HarmonyNow
+          harmony={harmony.harmony}
+          time={transport.currentTime}
+          selected={harmonyPick}
+          onClearSelected={clearHarmonyPick}
+          className="shrink-0"
+        />
+      )}
 
       {source ? (
         <WaveformTimeline
@@ -507,6 +535,18 @@ export default function AudioPlayer({
                 />
               )}
               {showLoudness && <LoudnessLane analysis={analysis} view={view} width={width} height={laneHeights.loudness} className="shrink-0" />}
+              {showHarmony && (
+                <HarmonyLane
+                  harmony={harmony.harmony}
+                  loading={harmony.loading}
+                  error={harmony.error}
+                  view={view}
+                  width={width}
+                  selected={harmonyPick}
+                  onSelect={setHarmonyPick}
+                  className="shrink-0"
+                />
+              )}
             </>
           ) : undefined}
         />

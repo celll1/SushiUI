@@ -20,30 +20,44 @@ const optionalNumber = (text: string): number | null => {
   return Number.isFinite(value) ? value : null;
 };
 
-/** The passage start an edit request sends: only with a strength above 0 (the server refuses it at 0). */
-export const aceMusicReferenceStart = (strength: number | undefined, start: number | null | undefined) =>
-  (strength ?? 0) > 0 && start != null ? { ace_music_reference_start_sec: start } : {};
+/** The passage start and length an edit request sends: only with a strength above 0 (the server refuses them at 0). */
+export const aceMusicReferenceStart = (strength: number | undefined, start: number | null | undefined,
+  seconds?: number | null) => (strength ?? 0) > 0 ? {
+    ...(start != null ? { ace_music_reference_start_sec: start } : {}),
+    ...(seconds != null ? { ace_music_reference_seconds: seconds } : {}),
+  } : {};
 
-/** Optional passage start for an ACE Music reference strength slider; empty = the song's own frames. */
-export function AceMusicReferenceStartInput({ value, strength, emptyMeaning, onChange }: {
+/** Optional passage start and length for an ACE Music reference strength slider. */
+export function AceMusicReferenceStartInput({ value, seconds, strength, emptyMeaning, onChange, onSecondsChange }: {
   value: number | null | undefined;
+  seconds: number | null | undefined;
   strength: number | undefined;
   emptyMeaning: string;
   onChange: (value: number | null) => void;
+  onSecondsChange: (value: number | null) => void;
 }) {
   const active = (strength ?? 0) > 0;
   return (
     <div className="mt-2">
-      <Input type="number" label="Reference passage start (s)" min={0} step="any" placeholder={emptyMeaning}
-        disabled={!active} className="disabled:opacity-50"
-        value={value ?? ""} onChange={(e) => {
-          const v = optionalNumber(e.target.value);
-          onChange(v != null && v >= 0 ? v : null);
-        }} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Input type="number" label="Reference passage start (s)" min={0} step="any" placeholder={emptyMeaning}
+          disabled={!active} className="disabled:opacity-50"
+          value={value ?? ""} onChange={(e) => {
+            const v = optionalNumber(e.target.value);
+            onChange(v != null && v >= 0 ? v : null);
+          }} />
+        <Input type="number" label="Reference length (s)" min={0} step="any" placeholder="Every new frame"
+          disabled={!active} className="disabled:opacity-50"
+          value={seconds ?? ""} onChange={(e) => {
+            const v = optionalNumber(e.target.value);
+            onSecondsChange(v != null && v > 0 ? v : null);
+          }} />
+      </div>
       <p className="mt-1 text-xs text-gray-500">
         {active
-          ? "Pull toward this song's passage from here; same key only; try strength 8-12."
-          : "Set a reference strength above 0 to use a passage."}
+          ? "A passage start pulls toward this song's passage from there (same key only; try strength 8-12). A length "
+            + "pulls only the first seconds of new frames, for example to keep the notes across the cut."
+          : "Set a reference strength above 0 to use a passage or a length."}
       </p>
     </div>
   );

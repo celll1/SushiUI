@@ -106,11 +106,14 @@ test('ACE Music reference fields reach aud2aud and audio outpaint only when set,
       resolveGlobalAttentionImpl: x => x ?? 'conduit', resolveGlobalAttentionMethod: x => x ?? 'normal'}, './trainingCapabilities': {}});
   const song = new Blob(['synthetic']);
   for (const method of ['generateAud2Aud', 'generateOutpaintAudio']) {
-    await api[method]({prompt: '', ace_music_reference_strength: 8, ace_music_reference_start_sec: 0}, song);
+    await api[method]({prompt: '', ace_music_reference_strength: 8, ace_music_reference_start_sec: 0,
+      ace_music_reference_seconds: 4}, song);
     assert.equal(sent.at(-1).body.ace_music_reference_strength, '8', method);
     assert.equal(sent.at(-1).body.ace_music_reference_start_sec, '0', method);
-    await api[method]({prompt: '', ace_music_reference_start_sec: null}, song);
+    assert.equal(sent.at(-1).body.ace_music_reference_seconds, '4', method);
+    await api[method]({prompt: '', ace_music_reference_start_sec: null, ace_music_reference_seconds: null}, song);
     assert.equal(Object.hasOwn(sent.at(-1).body, 'ace_music_reference_start_sec'), false, method);
+    assert.equal(Object.hasOwn(sent.at(-1).body, 'ace_music_reference_seconds'), false, method);
     const guide = {ace_music_guide_strength: 0.4, ace_music_guide_span: 0.3, ace_music_guide_start_sec: 0,
       ace_music_guide_seconds: 4, ace_music_guide_image_id: 1235};
     await api[method]({prompt: '', ...guide}, song);

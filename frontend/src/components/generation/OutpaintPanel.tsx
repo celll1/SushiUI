@@ -191,6 +191,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   ace_music_edit_score?: string;
   ace_music_reference_strength?: number;
   ace_music_reference_start_sec?: number | null;
+  ace_music_reference_seconds?: number | null;
   ace_music_guide_strength?: number;
   ace_music_guide_span?: number;
   ace_music_guide_start_sec?: number | null;
@@ -444,6 +445,7 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   ace_music_edit_score: "",
   ace_music_reference_strength: 0.0,
   ace_music_reference_start_sec: null,
+  ace_music_reference_seconds: null,
   ace_music_guide_strength: 0.0,
   ace_music_guide_span: 0.3,
   ace_music_guide_start_sec: null,
@@ -1360,8 +1362,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         "ace_music_guide_strength", "ace_music_guide_span"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
       }
-      for (const key of ["ace_music_reference_start_sec", "ace_music_guide_start_sec", "ace_music_guide_seconds",
-        "ace_music_guide_image_id"] as const) {
+      for (const key of ["ace_music_reference_start_sec", "ace_music_reference_seconds", "ace_music_guide_start_sec",
+        "ace_music_guide_seconds", "ace_music_guide_image_id"] as const) {
         if (key in overlay) next[key] = overlay[key] as number | null;
       }
       if ("ace_music_prepend_intro_tag" in overlay) {
@@ -2510,7 +2512,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             ace_music_guide_strength: params.ace_music_guide_strength,
             ace_music_guide_span: params.ace_music_guide_span,
           } : {}),
-          ...aceMusicReferenceStart(params.ace_music_reference_strength, params.ace_music_reference_start_sec),
+          ...aceMusicReferenceStart(params.ace_music_reference_strength, params.ace_music_reference_start_sec,
+            params.ace_music_reference_seconds),
           ...aceMusicGuideOptional(params),
         } : isMusic3 ? {
           placement: "extend_forward" as const,
@@ -4221,6 +4224,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                     onChange={(e) => setParams({ ...params, ace_music_reference_strength: parseFloat(e.target.value) })}
                   />
                   <AceMusicReferenceStartInput value={params.ace_music_reference_start_sec}
+                  seconds={params.ace_music_reference_seconds}
+                  onSecondsChange={(v) => setParams({ ...params, ace_music_reference_seconds: v })}
                     strength={params.ace_music_reference_strength}
                     emptyMeaning="The song's frames after the join (none at its end)"
                     onChange={(v) => setParams({ ...params, ace_music_reference_start_sec: v })} />

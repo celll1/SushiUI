@@ -147,6 +147,7 @@ interface Img2ImgParams extends ApiImg2ImgParams {
   ace_music_edit_score?: string;
   ace_music_reference_strength?: number;
   ace_music_reference_start_sec?: number | null;
+  ace_music_reference_seconds?: number | null;
   ace_music_rerender_strength?: number;
   ace_music_guide_strength?: number;
   ace_music_guide_span?: number;
@@ -303,6 +304,7 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   ace_music_edit_score: "",
   ace_music_reference_strength: 0.0,
   ace_music_reference_start_sec: null,
+  ace_music_reference_seconds: null,
   ace_music_rerender_strength: 1.0,
   ace_music_guide_strength: 0.0,
   ace_music_guide_span: 0.3,
@@ -1559,8 +1561,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         "ace_music_guide_span", "ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
       }
-      for (const key of ["ace_music_reference_start_sec", "ace_music_guide_start_sec", "ace_music_guide_seconds",
-        "ace_music_guide_image_id"] as const) {
+      for (const key of ["ace_music_reference_start_sec", "ace_music_reference_seconds", "ace_music_guide_start_sec",
+        "ace_music_guide_seconds", "ace_music_guide_image_id"] as const) {
         if (key in overlay) next[key] = overlay[key] as number | null;
       }
       return next;
@@ -2747,7 +2749,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           ace_music_guide_span: params.ace_music_guide_span,
         } : {}),
         ...(freshIsAceMusic && aceMusicRepaintMode !== "rerender"
-          ? aceMusicReferenceStart(params.ace_music_reference_strength, params.ace_music_reference_start_sec) : {}),
+          ? aceMusicReferenceStart(params.ace_music_reference_strength, params.ace_music_reference_start_sec,
+            params.ace_music_reference_seconds) : {}),
         ...(freshIsAceMusic ? aceMusicGuideOptional(params) : {}),
         // MiniMax Music 3 repaint only. Omitted entirely, not sent as
         // undefined/null, when this architecture is not loaded, so ACE-Step's
@@ -5794,6 +5797,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                   onChange={(e) => setParams({ ...params, ace_music_reference_strength: parseFloat(e.target.value) })}
                 />
                 <AceMusicReferenceStartInput value={params.ace_music_reference_start_sec}
+                  seconds={params.ace_music_reference_seconds}
+                  onSecondsChange={(v) => setParams({ ...params, ace_music_reference_seconds: v })}
                   strength={params.ace_music_reference_strength} emptyMeaning="The replaced frames"
                   onChange={(v) => setParams({ ...params, ace_music_reference_start_sec: v })} />
                 <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
@@ -5868,6 +5873,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                       onChange={(e) => setParams({ ...params, ace_music_reference_strength: parseFloat(e.target.value) })}
                     />
                     <AceMusicReferenceStartInput value={params.ace_music_reference_start_sec}
+                  seconds={params.ace_music_reference_seconds}
+                  onSecondsChange={(v) => setParams({ ...params, ace_music_reference_seconds: v })}
                       strength={params.ace_music_reference_strength} emptyMeaning="The replaced frames"
                       onChange={(v) => setParams({ ...params, ace_music_reference_start_sec: v })} />
                   </>

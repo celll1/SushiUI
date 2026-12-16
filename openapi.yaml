@@ -1635,6 +1635,7 @@ paths:
                         ace_music_edit_score: ''
                         ace_music_reference_strength: 0.0
                         ace_music_reference_start_sec: null
+                        ace_music_reference_seconds: null
                         ace_music_rerender_strength: 1.0
                         ace_music_guide_strength: 0.0
                         ace_music_guide_span: 0.3
@@ -28530,6 +28531,18 @@ components:
             toward that frame''s token, the next toward the next, until the song ends. null = the frames the edit
             replaces.'
           example: 5.36
+        ace_music_reference_seconds:
+          type: number
+          nullable: true
+          default: null
+          exclusiveMinimum: true
+          minimum: 0
+          description: 'ACE Music retake, rearrange and extend_forward with `ace_music_reference_strength` above 0
+            (refused at 0): how many seconds of written frames the reference pulls, from the edit''s first new
+            frame; the rest is written freely. null = every written frame. Measured on a retake with the score and
+            seed unchanged, at strength 6 over every frame: 92 % of the original''s music tokens kept in the 4 s
+            after the cut (10 % without), 76 % over the whole 17 s retake.'
+          example: 4.0
         ace_music_rerender_strength:
           type: number
           nullable: true
@@ -29043,6 +29056,15 @@ components:
           description: 'ACE Music extend_forward with `ace_music_reference_strength` above 0 (refused at 0): where in
             the song the reference passage starts (see Aud2AudRequest). null = the song''s own frames from the join.'
           example: 5.36
+        ace_music_reference_seconds:
+          type: number
+          nullable: true
+          default: null
+          exclusiveMinimum: true
+          minimum: 0
+          description: 'ACE Music extend_forward with `ace_music_reference_strength` above 0 (refused at 0): seconds of
+            new frames the reference pulls from the join (see Aud2AudRequest). null = every new frame.'
+          example: 4.0
         ace_music_guide_strength:
           type: number
           nullable: true

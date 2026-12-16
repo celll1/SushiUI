@@ -500,11 +500,15 @@ def _check_guide(spec: GuideSpec | None, first: int) -> None:
     _guide_over(spec, first + 1, first, first + 1)
 
 
-def _reference(song: SongPlan, first: int, count: int, source_s, strength: float) -> dict:
-    """``reference_ids`` for an edit pulled by ``strength`` (also measured at 0); a passage start needs a strength,
-    and a strength needs frames to pull toward."""
-    if source_s is not None and not strength:
-        raise ValueError("The ACE Music reference passage start needs a reference strength above 0")
+def _reference(song: SongPlan, first: int, count: int, source_s, strength: float, seconds=None) -> dict:
+    """``reference_ids`` for an edit pulled by ``strength`` (also measured at 0) over its first ``seconds`` (None: all
+    it writes); a passage start or a length needs a strength, and a strength needs frames to pull toward."""
+    if (source_s is not None or seconds is not None) and not strength:
+        raise ValueError("The ACE Music reference passage start and length need a reference strength above 0")
+    if seconds is not None:
+        if not (math.isfinite(float(seconds)) and float(seconds) > 0):
+            raise ValueError("The ACE Music reference length must be positive")
+        count = min(count, _frames(seconds, even=False, ceil=True))
     reference = reference_ids(song, first, count, source_s)
     if strength and not reference:
         raise ValueError("The song has no frames of its own after this point to pull toward; give a reference "
@@ -521,7 +525,7 @@ def _reference_agreement(tokens, reference: dict, first_id: int):
 @torch.inference_mode()
 def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, seed, device, cancelled,
            progress, *, end_allowance, end_fade, score=None, reference_strength=0.0, reference_start=None,
-           guide=None):
+           reference_seconds=None, guide=None):
     """The release retake: keep everything before an even frame, the LM writes a new continuation (following
     ``score`` when given, pulled toward the song's own tokens by ``reference_strength``: those it replaces, or the
     passage from ``reference_start``)."""
@@ -539,10 +543,12 @@ def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s:
     prefix_ids, edit = song.music_prefix_ids, {"mode": "retake"}
     if score:
         song, prefix_ids, edit["score"] = scored_prefix(components["lm_tokenizer"], song, song.plan, score)
-    reference = _reference(song, cut, budget - cut, reference_start, reference_strength)
+    reference = _reference(song, cut, budget - cut, reference_start, reference_strength, reference_seconds)
     _check_guide(guide, cut)
     if reference_start is not None:
         edit["reference_start_sec"] = float(reference_start)
+    if reference_seconds is not None:
+        edit["reference_seconds"] = float(reference_seconds)
     return _continue(components, artifacts, audio, keep_frames=cut, song=song, prefix_ids=prefix_ids,
                      kept_ids=song.music_ids[:cut], limit=budget, sampling=_music_sampling(artifacts), seed=seed,
                      condition=song.condition, device=device, cancelled=cancelled, progress=progress,
@@ -612,7 +618,7 @@ def extend_join(audio: np.ndarray, frames: int, extend_from, stopped: bool) -> t
 @torch.inference_mode()
 def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, seconds: float, seed, device,
                    cancelled, progress, *, extend_from, end_allowance, end_fade, score=None, reference_strength=0.0,
-                   reference_start=None, guide=None):
+                   reference_start=None, reference_seconds=None, guide=None):
     """Continue the song from a join point: ``[0, join)`` is kept, the plan duration becomes the old length plus
     ``seconds`` and the LM resumes after the kept ids (following ``score`` when given, pulled toward the song's own
     passage from ``reference_start`` by ``reference_strength``), unable to stop before half of the planned new
@@ -644,10 +650,12 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
             "join_source": source, "source_ended_with_stop": stopped}
     if score_state:
         edit["score"] = score_state
-    reference = _reference(song, join, limit - join, reference_start, reference_strength)
+    reference = _reference(song, join, limit - join, reference_start, reference_strength, reference_seconds)
     _check_guide(guide, join)
     if reference_start is not None:
         edit["reference_start_sec"] = float(reference_start)
+    if reference_seconds is not None:
+        edit["reference_seconds"] = float(reference_seconds)
     return _continue(components, artifacts, audio, keep_frames=join, song=song, prefix_ids=prefix_ids,
                      kept_ids=song.music_ids[:join], limit=limit, sampling=_music_sampling(artifacts), seed=seed,
                      condition=condition, device=device, cancelled=cancelled, progress=progress, edit=edit,
@@ -657,7 +665,8 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
 
 @torch.inference_mode()
 def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, end_s: float, seed,
-              device, cancelled, progress, *, score=None, reference_strength=0.0, reference_start=None, guide=None):
+              device, cancelled, progress, *, score=None, reference_strength=0.0, reference_start=None,
+              reference_seconds=None, guide=None):
     """Rewrite the music of ``[start_s, end_s)`` and keep the rest of the song.
 
     The LM writes exactly the range's frames after the music before it (stop masked), following ``score`` when given
@@ -677,10 +686,12 @@ def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start
         _, prefix_ids, edit["score"] = scored_prefix(components["lm_tokenizer"], song, song.plan, score)
     if len(prefix_ids) + fe > 24576:
         raise ValueError("The ACE Music rearrange would exceed the 24,576-token language-model context")
-    reference = _reference(song, fs, fe - fs, reference_start, reference_strength)
+    reference = _reference(song, fs, fe - fs, reference_start, reference_strength, reference_seconds)
     _check_guide(guide, fs)
     if reference_start is not None:
         edit["reference_start_sec"] = float(reference_start)
+    if reference_seconds is not None:
+        edit["reference_seconds"] = float(reference_seconds)
     result, runner, lm_timing = _sample_music(
         components, artifacts, device, cancelled, progress, prefix_ids=prefix_ids, kept_ids=song.music_ids[:fs],
         limit=fe, sampling=_music_sampling(artifacts), seed=seed, min_new=fe - fs, reference=reference,

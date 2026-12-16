@@ -2351,6 +2351,8 @@ AUD2AUD_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "ace_music_reference_strength": 0.0,
         # Where in the song the reference passage starts (seconds); None = the frames the edit replaces.
         "ace_music_reference_start_sec": None,
+        # Seconds of written frames the reference pulls, from the edit's first new frame; None = all of them.
+        "ace_music_reference_seconds": None,
         # Rerender: flow time the range is redrawn from (1 = from noise; lower keeps more of the song's rendering).
         "ace_music_rerender_strength": 1.0,
         # Retake, rearrange, rerender and extend forward: DiT reference guide. The new frames' clean-sample

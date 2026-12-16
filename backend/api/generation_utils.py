@@ -1728,10 +1728,11 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
     value = params.get("ace_music_guide_image_id")
     if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
         raise ValidationError(f"ace_music_guide_image_id must be null or a gallery id, got {value!r}")
-    value = params.get("ace_music_guide_seconds")
-    if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
-                              or not math.isfinite(value) or value <= 0):
-        raise ValidationError(f"ace_music_guide_seconds must be null or positive seconds, got {value!r}")
+    for name in ("ace_music_guide_seconds", "ace_music_reference_seconds"):
+        value = params.get(name)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                  or not math.isfinite(value) or value <= 0):
+            raise ValidationError(f"{name} must be null or positive seconds, got {value!r}")
     from core.models.ace_music.edit import REFERENCE_STRENGTH_MAX
     for name, low, high, low_open in (("ace_music_reference_strength", 0.0, REFERENCE_STRENGTH_MAX, False),
                                       ("ace_music_rerender_strength", 0.0, 1.0, True),
@@ -1744,8 +1745,10 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
                 or value > high or value < low or (low_open and value <= low)):
             interval = f"({low:g}, {high:g}]" if low_open else f"[{low:g}, {high:g}]"
             raise ValidationError(f"{name} must be in {interval}, got {value!r}")
-    if params.get("ace_music_reference_start_sec") is not None and not params.get("ace_music_reference_strength"):
-        raise ValidationError("ace_music_reference_start_sec needs ace_music_reference_strength above 0")
+    if ((params.get("ace_music_reference_start_sec") is not None
+         or params.get("ace_music_reference_seconds") is not None) and not params.get("ace_music_reference_strength")):
+        raise ValidationError("ace_music_reference_start_sec and ace_music_reference_seconds need "
+                              "ace_music_reference_strength above 0")
     if (any(params.get(name) is not None for name in ("ace_music_guide_start_sec", "ace_music_guide_seconds",
                                                       "ace_music_guide_image_id"))
             and not params.get("ace_music_guide_strength")):

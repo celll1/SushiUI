@@ -279,7 +279,7 @@ def _aud2aud(env, **overrides):
                    mode="repaint", repaint_start=4.0, repaint_end=8.0, loras="[]", music3_repaint_mode=None,
                    num_inference_steps=None, flow_guidance_scale=None, ace_music_repaint_mode="retake",
                    ace_music_end_allowance_sec=None, ace_music_end_fade_sec=None, ace_music_edit_score=None,
-                   ace_music_reference_strength=None, ace_music_reference_start_sec=None,
+                   ace_music_reference_strength=None, ace_music_reference_start_sec=None, ace_music_reference_seconds=None,
                    ace_music_rerender_strength=None, ace_music_guide_strength=None, ace_music_guide_span=None,
                    ace_music_guide_start_sec=None, ace_music_guide_seconds=None, ace_music_guide_image_id=None,
                    reference_audio=UploadFile(file=io.BytesIO(env.content), filename="song.flac"), db=env.session)
@@ -296,7 +296,7 @@ def _outpaint(env, **overrides):
                    placement="extend_forward", extend_duration_sec=None, num_inference_steps=None,
                    flow_guidance_scale=None, ace_music_extend_from_sec=None, ace_music_end_allowance_sec=None,
                    ace_music_end_fade_sec=None, ace_music_edit_score=None, ace_music_reference_strength=None,
-                   ace_music_reference_start_sec=None, ace_music_guide_strength=None, ace_music_guide_span=None,
+                   ace_music_reference_start_sec=None, ace_music_reference_seconds=None, ace_music_guide_strength=None, ace_music_guide_span=None,
                    ace_music_guide_start_sec=None, ace_music_guide_seconds=None, ace_music_guide_image_id=None,
                    ace_music_prepend_candidates=None,
                    ace_music_prepend_score_sec=None,

@@ -43,9 +43,15 @@ time resolution rather than breaking anything.
 
 ### 3. Local keys
 
-Per beat, the treble chroma summed over a 16-beat window is correlated with the 24 Albrecht & Shanahan key profiles;
-a Viterbi path with a switch penalty of 3.0 (correlation units) gives the key per beat, merged into segments. Only
-major and minor keys exist; a key's `scale` is its natural major or natural minor scale, spelled.
+Per beat, the treble chroma summed over a 16-beat window is correlated with the 24 Albrecht & Shanahan key profiles.
+A second pass adds the chords: after the chord path (section 4), each beat's chord adds `KEY_CHORD_WEIGHT` (0.5)
+times its degree weight to every key that holds it (`chord_key_evidence`; Ⅰ 1.0, Ⅴ 0.9, Ⅳ 0.8, Ⅵ and Ⅱ 0.6, Ⅲ 0.4,
+Ⅶ 0.3 in major; ⅰ 1.0, Ⅴ 0.9, ⅳ 0.8, Ⅵ 0.6, Ⅲ and Ⅶ 0.5, ⅱ 0.4, ⅶ 0.3 in minor), averaged over the same window.
+A minor key holds a chord when its natural minor scale does, or when it is Ⅴ, Ⅴ7, ⅶ° or ⅶ°7 on the raised seventh
+(`_in_key`); counting its natural, harmonic and melodic forms together let it hold more chords than a major key and
+pulled C major progressions to A minor. A Viterbi path with a switch penalty of 9.0 (correlation units) gives the key
+per beat, merged into segments. Only major and minor keys exist; a key's `scale` is its natural major or natural
+minor scale, spelled.
 
 ### 4. Chords
 
@@ -207,9 +213,28 @@ Current numbers on all 33 scored gallery songs (8,164 beats): root 73.8 %, majmi
 chords without a third on 5.3 % of beats against 0.9 % in the scores.
 
 The bench also measures functions: the answer chord's category comes from the same classifier applied to the
-score's chord symbol in the score's key. On the development half: category agreement 82.4 % of beats; of beats the
-answer puts outside the key, 39.3 % get that category (`outside_recall`); of beats the estimate puts outside the key,
-33.8 % match the answer (`outside_precision`). Key errors (key agreement 71.4 %) and misread chords both land here.
+score's chord symbol in the score's key. Of beats the answer puts outside the key, `outside_recall` is the share that
+get that category; of beats the estimate puts outside the key, `outside_precision` is the share that match the answer.
+`modulation_recall` is the share of the answer's key changes with an estimated one within 8 beats, and
+`modulation_precision` the reverse.
+
+Keys (development half):
+
+| Setting | key | category | outside recall / precision | modulation recall / precision |
+|---|---|---|---|---|
+| Chroma profiles only, switch 3 | 0.714 | 0.823 | 0.379 / 0.325 | 0.750 / 0.173 |
+| + chords (all three minor forms counted), weight 0.5, switch 3 | 0.793 | 0.850 | 0.355 / 0.397 | |
+| same, + dominant -> tonic resolutions 0.5 | 0.755 | 0.844 | 0.308 / 0.360 | |
+| chords weight 1.0, resolutions 0.5 / 1.0 (switch 3) | 0.733 / 0.715 | 0.839 / 0.841 | 0.247 / 0.321, 0.250 / 0.330 | |
+| chords weight 0.5, switch 4.5 / 6 / 9 / 12 | 0.801 / 0.838 / 0.868 / 0.861 | 0.857-0.867 | 0.399-0.478 / 0.425-0.469 | 0.50 / 0.33 / 0.33 / 0.33 recall, 0.18 / 0.21 / 0.57 / 1.00 precision |
+| chords weight 0.5, natural minor plus Ⅴ / ⅶ° (`_in_key`), switch 9 (kept) | 0.902 | 0.863 | 0.481 / 0.460 | 0.333 / 0.571 |
+
+Held-out half, before -> after: key 0.767 -> 0.860, category 0.854 -> 0.862, outside recall / precision 0.537 / 0.442
+-> 0.527 / 0.456, modulation recall / precision 0.625 / 0.278 -> 0.375 / 0.750; root and majmin unchanged.
+
+Resolutions were dropped: applied dominants resolving to their targets pulled the key toward those targets. A higher
+switch penalty removes spurious key changes; the ones it misses are changes between relative keys (A minor and C
+major sections, C minor and E♭ major), which hold the same notes.
 
 ### What was tried
 
@@ -265,7 +290,9 @@ Roughly in order of expected gain:
 4. **Tension detection** uses one level threshold over the whole span. Sustained tensions and passing melody notes
    are not told apart; a tension that lasts most of the span (frame-level persistence) would be a better test.
 5. **Keys** are major/minor only. Modal music (Dorian, Mixolydian) reads as the relative major/minor, which then
-   colours spelling, functions and chord scales. The 16-beat window lags a key change by a few beats.
+   colours spelling, functions and chord scales. The 16-beat window lags a key change by a few beats. A section in
+   the relative key (C major inside A minor) is usually not separated: the two keys hold the same notes, and only the
+   tonic's emphasis (cadences, phrase ends, bass) tells them apart, which nothing measures yet.
 6. **Beat level.** Half-tempo tracking halves chord-time resolution in fast songs; chords that change mid-beat are
    smeared by the 0.37 s STFT window. A shorter treble window or onset-aligned sub-beat segmentation would help.
 7. **Symmetric chords** (dim7, aug) take their root from the bass or the next chord's resolution; elsewhere the

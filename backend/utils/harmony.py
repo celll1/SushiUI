@@ -25,7 +25,7 @@ from scipy.signal import resample_poly
 
 from utils import harmony_function
 
-VERSION = "v3"  # cached results are keyed by it; change it with the output
+VERSION = "v4"  # cached results are keyed by it; change it with the output
 SR = 22050
 N_FFT = 8192
 HOP = 1024
@@ -39,7 +39,7 @@ TREBLE_RANGE, BASS_RANGE = (40, 88), (28, 55)
 ONSET_FFT, ONSET_HOP = 1024, 256
 TEMPO_CENTRE_BPM, TEMPO_SPREAD_OCTAVES = 120.0, 1.0
 BEAT_TIGHTNESS = 100.0
-KEY_WINDOW_BEATS, KEY_SWITCH_PENALTY = 16, 3.0
+KEY_WINDOW_BEATS, KEY_SWITCH_PENALTY = 16, 9.0
 CHORD_CHANGE_PENALTY = 0.6
 BASS_WEIGHT = 0.5
 BASS_IN_CHORD = 0.5
@@ -50,6 +50,10 @@ SILENT_DB = 45.0
 OPEN_THIRD_LEVEL = 0.3  # a third at this share of the chord tones turns a chord without one into a triad
 SUS_PERSISTENCE = 0.75  # share of a sus chord's beats its suspended tone must sound in, else it is a passing note
 PERSIST_LEVEL = 0.5  # a tone "sounds" in a beat at this share of the beat's strongest chord tone
+KEY_CHORD_WEIGHT = 0.5  # second key pass: weight of the chords' degrees in a key (chord_key_evidence)
+# Weight of a diatonic chord per root degree: the tonic, dominant and subdominant say most about the key.
+MAJOR_DEGREE_WEIGHT = {0: 1.0, 5: 0.8, 7: 0.9, 9: 0.6, 2: 0.6, 4: 0.4, 11: 0.3}
+MINOR_DEGREE_WEIGHT = {0: 1.0, 5: 0.8, 7: 0.9, 8: 0.6, 3: 0.5, 10: 0.5, 2: 0.4, 11: 0.3}
 
 # Albrecht & Shanahan (2013) major and minor pitch-class distributions.
 MAJOR_PROFILE = np.array([0.238, 0.006, 0.111, 0.006, 0.137, 0.094, 0.016, 0.214, 0.009, 0.080, 0.008, 0.081])
@@ -320,23 +324,57 @@ def _key_profiles() -> np.ndarray:
     return np.array([np.roll(p, root) for p in (MAJOR_PROFILE, MINOR_PROFILE) for root in range(12)])
 
 
-def key_path(beat_treble: np.ndarray) -> np.ndarray:
-    """Key index (0-11 major, 12-23 minor) per beat: Viterbi over 16-beat window correlations."""
+def _in_key(c: Candidate, key: int) -> bool:
+    """Whether a key holds a chord: its scale (natural minor for a minor key), or a minor key's dominant or
+    leading-tone chord on the raised seventh (Ⅴ, Ⅴ7, ⅶ°, ⅶ°7). Counting a minor key's three forms together would let
+    it hold more chords than a major key."""
+    tonic = key % 12
+    tones = {(c.root + t) % 12 for t in c.quality.intervals}
+    if tones <= {(tonic + s) % 12 for s in (MINOR_SCALE if key >= 12 else MAJOR_SCALE)}:
+        return True
+    degree = (c.root - tonic) % 12
+    return key >= 12 and tones <= {(tonic + s) % 12 for s in (0, 2, 3, 5, 7, 8, 11)} and (
+        (degree == 7 and c.quality.name in ("maj", "dom7")) or (degree == 11 and c.quality.name in ("dim", "dim7")))
+
+
+def chord_key_evidence(path: np.ndarray, cands: list) -> np.ndarray:
+    """Per beat and key, from a chord path: KEY_CHORD_WEIGHT times the chord's weight as a degree of the key when the
+    key holds it (_in_key)."""
+    out = np.zeros((len(path), 24))
+    table: dict = {}
+    for i, index in enumerate(path):
+        if index < 0:
+            continue
+        if index not in table:
+            c = cands[index]
+            table[index] = np.array([(MINOR_DEGREE_WEIGHT if k >= 12 else MAJOR_DEGREE_WEIGHT).get((c.root - k) % 12, 0.0)
+                                     if _in_key(c, k) else 0.0 for k in range(24)])
+        out[i] = KEY_CHORD_WEIGHT * table[index]
+    return out
+
+
+def key_path(beat_treble: np.ndarray, evidence: Optional[np.ndarray] = None) -> np.ndarray:
+    """Key index (0-11 major, 12-23 minor) per beat: Viterbi over 16-beat window correlations, plus the window's mean
+    of ``evidence`` (per beat and key) when given."""
     n = len(beat_treble)
     if not n:
         return np.zeros(0, int)
     cumulative = np.concatenate((np.zeros((1, 12)), np.cumsum(beat_treble, axis=0)))
+    extra = None if evidence is None else np.concatenate((np.zeros((1, 24)), np.cumsum(evidence, axis=0)))
     half = KEY_WINDOW_BEATS // 2
     profiles = _key_profiles()
     profiles = profiles - profiles.mean(1, keepdims=True)
     profiles /= np.linalg.norm(profiles, axis=1, keepdims=True)
     emission = np.zeros((n, 24))
     for i in range(n):
-        window = cumulative[min(n, i + half)] - cumulative[max(0, i - half)]
+        lo, hi = max(0, i - half), min(n, i + half)
+        window = cumulative[hi] - cumulative[lo]
         centred = window - window.mean()
         norm = np.linalg.norm(centred)
         if norm > 0:
             emission[i] = profiles @ (centred / norm)
+        if extra is not None and hi > lo:
+            emission[i] += (extra[hi] - extra[lo]) / (hi - lo)
     score, back = emission[0].copy(), np.zeros((n, 24), int)
     for i in range(1, n):
         switch = score.max() - KEY_SWITCH_PENALTY
@@ -940,6 +978,8 @@ def analyze(mono: np.ndarray) -> dict:
     keys = key_path(beat_treble)
     cands = candidates()
     path = chord_path(beat_treble, beat_bass, silent, cands)
+    if KEY_CHORD_WEIGHT:
+        keys = key_path(beat_treble, chord_key_evidence(path, cands))
     key_segments = []
     for i, key in enumerate(keys):
         if key_segments and key_segments[-1]["_key"] == key:

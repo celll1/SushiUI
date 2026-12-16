@@ -4576,7 +4576,8 @@ paths:
           explained by non-negative least squares as notes with decaying harmonics (the Chordino approach).
           Treble and bass chroma weigh those notes by register.
         - Beats: dynamic programming over an onset envelope (Ellis 2007), tempo prior centred on 120 BPM.
-        - Keys: Viterbi over the 24 major/minor key profiles (Albrecht & Shanahan) of 16-beat windows.
+        - Keys: Viterbi over the 24 major/minor key profiles (Albrecht & Shanahan) of 16-beat windows, plus a
+          second pass that also counts each beat's chord as a degree of every key that holds it.
         - Chords: per beat, every root x quality x bass candidate is scored by the cosine of its chord tones
           with the treble chroma (the bass counted in), the bass salience of its bass note and a prior for
           simpler chords; a Viterbi path penalises changes. Qualities: major, minor, dominant 7th, major 7th,

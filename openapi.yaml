@@ -4582,7 +4582,8 @@ paths:
           second pass that also counts each beat's chord as a degree of every key that holds it.
         - Chords: per beat, every root x quality x bass candidate is scored by the cosine of its chord tones
           with the treble chroma (the bass counted in), the bass salience of its bass note and a prior for
-          simpler chords; a Viterbi path penalises changes. Qualities: major, minor, dominant 7th, major 7th,
+          simpler chords; a Viterbi path penalises changes. A second pass adds a bonus for chords the local key
+          holds or explains as borrowed, applied or Neapolitan. Qualities: major, minor, dominant 7th, major 7th,
           minor 7th, 6th, minor 6th, minor-major 7th, power (5), sus4, 7sus4, sus2, diminished, half-diminished
           (m7(b5)), diminished 7th, augmented (with 7th, with major 7th), quartal stacks and the Blackadder chord
           (an augmented triad a whole tone above the bass, also read as 7(9,#11) without its third). A bass that

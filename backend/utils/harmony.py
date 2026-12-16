@@ -25,7 +25,7 @@ from scipy.signal import resample_poly
 
 from utils import harmony_function
 
-VERSION = "v5"  # cached results are keyed by it; change it with the output
+VERSION = "v6"  # cached results are keyed by it; change it with the output
 SR = 22050
 N_FFT = 8192
 HOP = 1024
@@ -51,6 +51,9 @@ OPEN_THIRD_LEVEL = 0.3  # a third at this share of the chord tones turns a chord
 SUS_PERSISTENCE = 0.75  # share of a sus chord's beats its suspended tone must sound in, else it is a passing note
 PERSIST_LEVEL = 0.5  # a tone "sounds" in a beat at this share of the beat's strongest chord tone
 KEY_CHORD_WEIGHT = 0.5  # second key pass: weight of the chords' degrees in a key (chord_key_evidence)
+# Second chord pass: score bonus for a chord the beat's key holds, and for one it explains as borrowed, applied
+# (secondary dominant or leading-tone chord) or Neapolitan; other chromatic chords get none.
+KEY_DIATONIC_BONUS, KEY_FUNCTIONAL_BONUS = 0.15, 0.15
 METER_PRIOR = {2: -0.3, 3: -0.1, 4: 0.0}  # beats per bar considered, with a start bias toward 4
 METER_HALF_BAR, METER_OFF_BEAT = 0.4, -0.3  # bar-start evidence weight on the half bar and other beats (bar line: 1)
 METER_SWITCH, METER_RESTART = 3.0, 4.0  # cost of changing beats per bar at a bar line / of a bar cut short
@@ -568,8 +571,32 @@ def _templates(cands: list) -> tuple:
     return treble, bass, prior
 
 
-def chord_path(beat_treble: np.ndarray, beat_bass: np.ndarray, silent: np.ndarray, cands: list) -> np.ndarray:
-    """Candidate index per beat (-1 = no chord) by Viterbi over treble cosine + bass salience + prior."""
+def key_chord_bonus(cands: list, keys: np.ndarray) -> np.ndarray:
+    """Per beat and candidate: KEY_DIATONIC_BONUS for a chord the beat's key holds, KEY_FUNCTIONAL_BONUS for one
+    utils.harmony_function reads as borrowed, applied or Neapolitan in that key (without a next chord). An applied
+    dominant counts only as a major triad or dominant 7th: an augmented 7th would outscore the plain augmented
+    triad, which gets nothing."""
+    groups = {(c.root, c.quality.name): None for c in cands}
+    order = list(groups)
+    member = np.array([order.index((c.root, c.quality.name)) for c in cands])
+    bonus = {"diatonic": KEY_DIATONIC_BONUS, "modal_mixture": KEY_FUNCTIONAL_BONUS,
+             "secondary_dominant": KEY_FUNCTIONAL_BONUS, "secondary_leading_tone": KEY_FUNCTIONAL_BONUS,
+             "neapolitan": KEY_FUNCTIONAL_BONUS}
+    tables = {}
+    for key in set(int(k) for k in keys):
+        categories = [harmony_function.classify(
+            _function_chord(Candidate(root, QUALITY[name], root, "root"), key), *_key_of(key))["category"]
+            for root, name in order]
+        per_group = np.array([0.0 if category == "secondary_dominant" and name not in ("maj", "dom7")
+                              else bonus.get(category, 0.0) for category, (_, name) in zip(categories, order)])
+        tables[key] = per_group[member]
+    return np.array([tables[int(k)] for k in keys]) if len(keys) else np.zeros((0, len(cands)))
+
+
+def chord_path(beat_treble: np.ndarray, beat_bass: np.ndarray, silent: np.ndarray, cands: list,
+               bonus: Optional[np.ndarray] = None) -> np.ndarray:
+    """Candidate index per beat (-1 = no chord) by Viterbi over treble cosine + bass salience + prior, plus ``bonus``
+    (per beat and candidate) when given."""
     n = len(beat_treble)
     treble, bass, prior = _templates(cands)
     bass_share = beat_bass / np.maximum(beat_bass.max(1, keepdims=True), 1e-9)
@@ -578,6 +605,8 @@ def chord_path(beat_treble: np.ndarray, beat_bass: np.ndarray, silent: np.ndarra
     norms = np.linalg.norm(sounding, axis=1, keepdims=True)
     unit = np.divide(sounding, norms, out=np.zeros_like(sounding), where=norms > 0)
     emission = unit @ treble.T + BASS_WEIGHT * bass_share[:, bass] + prior[None]
+    if bonus is not None:
+        emission = emission + bonus
     emission = np.concatenate((emission, np.where(silent, 10.0, -10.0)[:, None]), axis=1)
     count = emission.shape[1]
     score, back = emission[0].copy(), np.zeros((n, count), int)
@@ -1047,6 +1076,8 @@ def analyze(mono: np.ndarray) -> dict:
     path = chord_path(beat_treble, beat_bass, silent, cands)
     if KEY_CHORD_WEIGHT:
         keys = key_path(beat_treble, chord_key_evidence(path, cands))
+    if KEY_DIATONIC_BONUS or KEY_FUNCTIONAL_BONUS:
+        path = chord_path(beat_treble, beat_bass, silent, cands, key_chord_bonus(cands, keys))
     key_segments = []
     for i, key in enumerate(keys):
         if key_segments and key_segments[-1]["_key"] == key:

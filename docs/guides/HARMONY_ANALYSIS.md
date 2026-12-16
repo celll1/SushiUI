@@ -94,6 +94,27 @@ cos(treble/max(treble) + BASS_IN_CHORD * bass/max(bass), template)   # chord ton
 plus a "no chord" column that wins only on silent beats (45 dB under the loudest frame, or no treble energy). A
 Viterbi path with a change penalty of 0.6 smooths the per-beat choice; runs of one candidate become chord segments.
 
+The path runs twice. After the second key pass (section 3), each candidate gets `key_chord_bonus` in the beat's key:
+`KEY_DIATONIC_BONUS` (0.15) when the key holds it, `KEY_FUNCTIONAL_BONUS` (0.15) when `utils/harmony_function.py`
+reads it as borrowed, a secondary dominant or leading-tone chord, or Neapolitan, nothing for other chromatic chords.
+The same classifier names the functions on the result, so the bonus and the display agree on what counts as
+borrowed or applied.
+
+| Bonus (diatonic / functional), development half | root | majmin | category | outside recall / precision |
+|---|---|---|---|---|
+| none | 0.825 | 0.754 | 0.863 | 0.481 / 0.460 |
+| 0.03 / 0, 0.06 / 0, 0.1 / 0 | 0.829-0.830 | 0.763-0.768 | 0.873-0.879 | 0.315-0.419 / 0.500-0.522 |
+| 0.03 / 0.015, 0.06 / 0.03, 0.1 / 0.05 | 0.829-0.833 | 0.767-0.770 | 0.877-0.880 | 0.390-0.434 / 0.515-0.536 |
+| 0.03 / 0.03, 0.06 / 0.06, 0.1 / 0.1 | 0.827-0.832 | 0.757-0.759 | 0.865-0.869 | 0.472-0.482 / 0.468-0.492 |
+| 0.15 / 0.15 | 0.833 | 0.759 | 0.870 | 0.485 / 0.499 |
+| 0.15 / 0.15, applied dominants only as major triads and dominant 7ths (kept) | 0.840 | 0.765 | 0.875 | 0.480 / 0.526 |
+
+A diatonic bonus alone gains the most majmin but loses up to a third of the borrowed and applied chords; equal
+bonuses keep them. Counting an augmented 7th as an applied dominant turned the synthetic `Caug` into `Caug7` (the
+plain augmented triad gets no bonus), so only major triads and dominant 7ths count. Held-out half, none -> kept:
+root 0.812 -> 0.819, majmin 0.742 -> 0.755, sevenths 0.476 -> 0.490, category 0.862 -> 0.891, outside recall /
+precision 0.527 / 0.456 -> 0.512 / 0.543.
+
 **Post-processing** (`describe`), in order:
 
 1. A chord without a third that is not in root position is renamed on its bass first (`Dsus4/G` -> `Gsus2`), when
@@ -293,8 +314,8 @@ Roughly in order of expected gain:
    the NNLS note saliences: the strongest note above the accompaniment register per frame), or weight notes by
    duration (melody notes change faster than the chord).
 2. **Uniform transitions.** Every chord change costs the same. A bar-level change prior was measured without effect
-   (section 2); a key-aware model (diatonic moves, V -> I, ii -> V, with substitutes and borrowed chords left
-   unpenalised) is the next candidate.
+   (section 2), and the key enters only as a per-beat bonus (section 4). Transition bonuses for resolutions (a
+   dominant down a fifth, a tritone substitute down a half step, a diminished chord up a half step) are untested.
 3. **Template weights and priors are hand-set.** A labelled set at scale is available inside SushiUI: ACE Music
    writes songs that follow an ABC score with chord symbols (a song follows its score's chords closely when its chord
    fit is high). Generating many scored songs across styles and fitting chord templates, priors and the bass weight

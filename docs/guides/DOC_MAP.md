@@ -297,7 +297,7 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | Document | Purpose |
 |---|---|
 | [docs/audits/DOCUMENTATION_HYGIENE_2026-09.md](../audits/DOCUMENTATION_HYGIENE_2026-09.md) | Publication-boundary audit and cleanup plan. |
-| [docs/legal/THIRD_PARTY_PROVENANCE.md](../legal/THIRD_PARTY_PROVENANCE.md) | Vendored/adapted source ledger and redistribution gate. |
+| [docs/legal/THIRD_PARTY_PROVENANCE.md](../legal/THIRD_PARTY_PROVENANCE.md) | Third-party source revisions, licenses, notices, and outstanding checks. |
 | [.claude/agents/arch-maintainer.md](../../.claude/agents/arch-maintainer.md) | Architecture-maintenance agent definition. |
 | [.claude/agents/api-tester.md](../../.claude/agents/api-tester.md) | API-test agent definition. |
 | [.claude/agents/code-auditor.md](../../.claude/agents/code-auditor.md) | Code-audit agent definition. |

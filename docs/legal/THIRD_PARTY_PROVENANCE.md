@@ -36,22 +36,3 @@ Status meanings:
 | `backend/core/models/yue2/vendor/` | `https://github.com/multimodal-art-projection/YuE`, commit `88da114a67df892af0329472073b96a5ef700b93` | Apache-2.0 for the adapted YuE2 model, protocol, and sampling code; the package retains `vendor/LICENSE` and per-file modification markers | CC BY-NC 4.0 for the YuE2 weights. SushiUI loads the Comfy-Org packaging as one complete safetensors file containing the tokenizer, ConvRot INT8 AR/NAR tensors, and FP16 VAE; the repository does not redistribute that file | **verified at package level** for the pinned YuE source and adaptation status. `modeling_vae.py` records stable-audio-tools/SnakeBeta MIT ancestry in `THIRD_PARTY_NOTICES.md`; both full MIT texts are bundled under `vendor/licenses/` |
 | `backend/core/inference/fbcache.py` and H3 FBCache wiring | `chengzeyi/Comfy-WaveSpeed`, `chengzeyi/ParaAttention`, and `duckyshell/ComfyUI-MiniMaxH3-FirstBlockCache`; exact source revisions are not yet pinned | MIT | Not applicable | **needs file audit**; notices are retained in `licenses/MIT-FBCache.txt`, but adapted functions still need revision mapping |
 | `backend/core/inference/reference_style.py` and architecture hooks | `jieg9341-lab/ComfyUI-Krea2-StyleTransfer`; exact source revision is not yet pinned | MIT | Not applicable | **needs file audit**; notice is retained in `licenses/MIT-Krea2-StyleTransfer.txt`, but adapted functions still need revision mapping |
-
-## Redistribution gate
-
-Before distributing a source bundle or binary that contains a package marked
-`needs notice check` or `needs file audit`:
-
-1. resolve the package to an immutable upstream revision;
-2. compare every local file with that revision and record whether it is copied,
-   adapted, or independently implemented;
-3. retain all upstream copyright and attribution notices required by the
-   license;
-4. include the full applicable license text and any upstream `NOTICE` file;
-5. review model-weight and hosted-service terms independently from code terms.
-
-Clean-room claims require contemporaneous evidence of separation between the
-person who studies the reference and the person who writes the implementation.
-A design note saying "clean room" is not sufficient. If that evidence does not
-exist, describe the code as adapted and comply with the upstream license until
-the provenance is resolved.

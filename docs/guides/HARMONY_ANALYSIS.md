@@ -1,0 +1,201 @@
+# Harmony analysis (keys and chords over time)
+
+Estimates local keys and chords along an audio file's beats, and shows them as a lane under the media timeline with a
+larger "now" display following playback. Numpy/scipy only; no model, no extra dependency. Everything here is an
+estimate meant as a working aid, not a transcription.
+
+- Backend: `backend/utils/harmony.py` (analysis), `backend/api/media_analysis_routes.py` (endpoints and cache).
+- API contract: `openapi.yaml`, `GET /images/{image_id}/audio/harmony`, `POST /audio/harmony`,
+  `GET /audio/harmony/{digest}`, schemas `AudioHarmony*` (field meanings live there).
+- Frontend: `frontend/src/components/media/HarmonyLane.tsx`, `HarmonyNow.tsx`, `useAudioHarmony.ts`,
+  `frontend/src/utils/audioHarmonyDisplay.ts`; wired into `AudioPlayer.tsx` (gallery) and
+  `components/common/AudioWaveformEditor.tsx` (Img2Img / Outpaint audio inputs).
+- Tests: `backend/tests/harmony_test.py`. Evaluation: `tools/harmony_eval.py`.
+
+## Pipeline
+
+All of it runs in `harmony.analyze(mono)` on a mono signal resampled to 22.05 kHz.
+
+### 1. Note saliences (the Chordino approach)
+
+1. STFT, 8192-sample Hann window, hop 1024 (46 ms), centred frames, computed in chunks of 128 frames.
+2. Each FFT bin is spread onto a tenth-of-a-semitone grid (MIDI 20.5-108.5) with a triangle as wide as the coarser of
+   the two grids (`_fine_map`; low FFT bins are wider than a tenth of a semitone).
+3. Tuning: the fine spectrum is summed over all frames and folded over the 88 notes; the tenth of a semitone where it
+   peaks is the song's offset (`tuning_semitones`, null for silence). Bin `10 n + 5` sits on note `n`.
+4. Semitone spectrum: a triangle of +-half a semitone around each tuned note (`_semitone_map`). The first pass only
+   accumulates the tuning profile; a second STFT pass maps straight to 88 values per frame, so memory stays at 88
+   floats per frame for long files.
+5. Whitening over +-1 octave: subtract the running mean, divide by the running deviation (cumulative sums), keep the
+   positive part.
+6. Non-negative least squares per loud frame against a dictionary of 88 notes, each with 20 partials decaying by
+   0.7 per partial, placed on the nearest semitone (`_note_dictionary`). The result is a salience per note per frame.
+7. Treble and bass chroma: note saliences folded to pitch classes with raised-cosine register weights, treble MIDI
+   40-88, bass MIDI 28-55.
+
+### 2. Beats
+
+Positive log-band (40 bands, 40 Hz-10 kHz) spectral flux every 256 samples, local mean removed; the tempo is the
+autocorrelation peak weighted by a log-Gaussian (one octave) around 120 BPM; beats come from Ellis's dynamic
+programme (tightness 100). Silence gives no beats; a clip too short to hold two periods gets a 0.5 s grid. The tracker
+often picks half the written tempo (a 180 BPM song reads 90.7 BPM); chords are decided per beat, so that halves the
+time resolution rather than breaking anything.
+
+### 3. Local keys
+
+Per beat, the treble chroma summed over a 16-beat window is correlated with the 24 Albrecht & Shanahan key profiles;
+a Viterbi path with a switch penalty of 3.0 (correlation units) gives the key per beat, merged into segments. Only
+major and minor keys exist; a key's `scale` is its natural major or natural minor scale, spelled.
+
+### 4. Chords
+
+**Candidates** (`candidates()`, 1,608 of them): 12 roots x 21 qualities x a bass. The bass is each chord tone
+(root position or an inversion) or, for the qualities marked `outside_bass`, each pitch outside the chord (a slash
+chord). Qualities and their priors (score units):
+
+| Quality | Intervals | Prior | | Quality | Intervals | Prior |
+|---|---|---|---|---|---|---|
+| maj | 0 4 7 | 0 | | dim | 0 3 6 | -0.04 |
+| min | 0 3 7 | 0 | | hdim7 (m7(♭5)) | 0 3 6 10 | -0.04 |
+| dom7 | 0 4 7 10 | -0.02 | | dim7 | 0 3 6 9 | -0.04 |
+| maj7 | 0 4 7 11 | -0.02 | | aug | 0 4 8 | -0.04 |
+| min7 | 0 3 7 10 | -0.02 | | aug7 | 0 4 8 10 | -0.05 |
+| maj6 / min6 | 0 4/3 7 9 | -0.05 | | augmaj7 | 0 4 8 11 | -0.06 |
+| minmaj7 | 0 3 7 11 | -0.05 | | quartal | 0 5 10 | -0.08 |
+| power (5) | 0 7 | -0.15 | | quartal4 | 0 5 10 3 | -0.09 |
+| sus4 / 7sus4 | 0 5 7 (10) | -0.06 | | blackadder | 0 2 6 10 | -0.08 |
+| sus2 | 0 2 7 | -0.08 | | | | |
+
+**Score per beat and candidate** (`chord_path`):
+
+```
+cos(treble/max(treble) + BASS_IN_CHORD * bass/max(bass), template)   # chord tones 1.0, a perfect fifth 0.8
++ BASS_WEIGHT * bass[candidate bass]/max(bass)
++ prior - INVERSION_PENALTY (bass is not the root) - OUTSIDE_BASS_PENALTY (bass outside the chord)
+```
+
+plus a "no chord" column that wins only on silent beats (45 dB under the loudest frame, or no treble energy). A
+Viterbi path with a change penalty of 0.6 smooths the per-beat choice; runs of one candidate become chord segments.
+
+**Post-processing** (`describe`), in order:
+
+1. A power chord whose span holds a third at half its chord-tone level becomes the major or minor triad.
+2. A slash chord (outside bass, not augmented) or an inversion of a chord without a third is renamed on its bass when
+   the notes over the bass form a tertian chord (`tertian`: a third and a seventh or sixth, the sixth only with a
+   perfect fifth; for chords without a third also 7sus4 / sus4 / sus2 / power). The slash form stays in
+   `upper_structure`. This is what names rootless voicings (`Esus4(♭9)/G` -> `G7(9,13)`).
+3. An inversion is renamed on its bass when that reading needs fewer tensions than the inversion's tension count plus
+   `INVERSION_COMPLEXITY` (0.5): `Em(♭9,11)/G` -> `G7(9,13)`, while `Cmaj7/E` stays (not `Em(♭13)`).
+4. Tensions: pitch classes outside the chord (and not its bass) whose mean treble level over the span reaches
+   `TENSION_LEVEL` (0.5) of the strongest chord tone, at a tension interval (1, 2, 3, 5, 6, 8, 9 semitones).
+
+### 5. Naming, chord scale, spelling
+
+- `tension_name`: ♯9 only over a major third (a minor third over a chord without one is ♭3); without a perfect fifth
+  6 semitones is ♭5 on a dominant 7th and ♯11 otherwise, 8 semitones is ♯5 over a major third and ♭13 otherwise; on a
+  chord without a seventh, 9 semitones is 6 and 2 is add9 (6 plus 9 on a triad gives `6(9)`).
+- `reading`: names any pitch set on a given root (used for slash chords, Blackadder and quartal readings), e.g.
+  `D7(9,♯11) no3`, `C6(9,♯11) no3`.
+- Blackadder: an augmented triad a whole tone above the bass, also an aug7 with its seventh in the bass; labelled
+  `Eaug/D`, read `D7(9,♯11) no3`.
+- `chord_scale`: the key's mode on the root when every chord tone is in the key (a minor key also offers its raised
+  seventh, giving harmonic-minor modes); a non-diatonic dominant gets Mixolydian, Mixolydian ♭9 ♭13 toward a minor
+  target or in a minor key, Lydian dominant on IV or ♭VII; other chords their quality's default scale.
+- `available_tensions`: scale tones that are not chord tones and not a minor 9th above one; on a dominant 7th only
+  the third guards, so ♭9 and ♭13 stay available.
+- Spelling: diatonic roots and basses take the key's letters; non-diatonic ones take the letter of their degree as
+  `roman()` numbers it (major ♭II ♭III ♯IV ♭VI ♭VII; minor ♭II ♮III ♯IV ♮VI ♮VII). A dominant 7th resolving down
+  a fifth is spelled from its target's letter, a diminished chord resolving up a half step as the target's leading
+  tone. Chord tones are spelled by letter steps from the root; past a double accidental the plainest name is used.
+- `function`: roman numeral in the local key; a dominant 7th resolving down a fifth to a diatonic non-tonic root is
+  `V7/x`, with `x` lower case when the target's diatonic triad is minor or diminished.
+
+## API and cache
+
+- `GET /images/{image_id}/audio/harmony`: the item's audio through `_open_source` (libsndfile, else ffmpeg).
+- `POST /audio/harmony`: an upload (multipart `audio`) for panel inputs that are not gallery rows. The bytes go to
+  `cache/media_analysis/uploads/` (outside the digest directories, so they never count against the cache budget) and
+  are deleted afterwards; files a stopped process left there are swept after an hour. Undecodable uploads are 400.
+- `GET /audio/harmony/{digest}`: the cached result by SHA-256; the frontend asks this first so it does not upload a
+  file the server already analysed (only where `crypto.subtle` exists, i.e. not on plain-http LAN origins).
+- Results are cached as `cache/media_analysis/<sha256>/harmony.<VERSION>.json`, shared by a gallery row and an
+  upload of the same bytes, under the media-analysis byte budget and LRU eviction. **Change `harmony.VERSION`
+  whenever the output changes**, or old results keep being served.
+- First analysis takes about 1-8 s per song on CPU (a 6-minute song about 7 s); cached reads about 20 ms.
+
+## Frontend
+
+- `useAudioHarmony({imageId} | {src} | null)`: gallery items by id; panel inputs by fetching `src` as a blob,
+  hashing it, asking `GET /audio/harmony/{digest}`, then uploading. In-memory memo (16 entries) per id/src.
+- `HarmonyLane`: receives `{view, width}` from `WaveformTimeline`'s `renderLanes`, like the spectrogram and loudness
+  lanes, and maps time with the shared `timeToX`. Key band (16 px, hue by circle-of-fifths position, minor darker)
+  over chord blocks (28 px at `lg` and up, 40 px below); "N" is a gap; labels hide under 14 px. A tap selects a chord
+  and shows its details in `HarmonyNow`.
+- `HarmonyNow`: current key and scale, current chord, function, bass/inversion, tensions, next chord and the seconds
+  until it, from `transport.currentTime` (the cursor while stopped in the input editor); one row under 520 px width.
+- Toggles: "Harmony" in the player's lane toggles (default on, stored with the other lanes) and in the input editor
+  (`localStorage` key `audio_input_harmony`).
+
+## Measuring changes
+
+1. `backend/tests/harmony_test.py` must pass. Its synthetic progression (16 chords over a 120 BPM click: inversion,
+   outside-bass slash, rootless voicings, Blackadder, augmented, diminished 7th, half-diminished, sus4, tensions) must
+   stay exactly named; it also pins spelling, available tensions, short clips, silence, tuning and the API.
+2. `tools/harmony_eval.py` measures songs written from ABC scores (ACE Music gallery songs with a stored score): per
+   beat, the estimated root and quality against the score's chord symbol at that time, after aligning the score to the
+   audio (`audio_report.score_alignment`). Measures: `root`, `majmin` (root plus major/minor class, MIREX-style) and
+   `sevenths` (maj, min, dom7, maj7, min7 exactly). `--set NAME=VALUE` / `--set prior.<quality>=VALUE` override
+   constants for one run; `--min-fit` leaves out songs whose score barely aligns.
+3. A score is what a song was written from, not a transcription: songs that leave their score, and failed alignments
+   (chord fit under about 0.6), lower the numbers. Compare settings on the same songs, and read the numbers as
+   relative.
+
+Current numbers (13 songs, 5,029 beats): root 71.2 %, majmin 53.8 %, sevenths 36.5 %. By song: a solo piano song
+82 % / 82 %; band songs with power chords and a vocal melody 72-80 % / 30-36 %.
+
+### What was tried
+
+Development subset: four songs (a band song, a solo piano song, a jazz song, a fast electronic song).
+
+| Setting | Songs | root | majmin | Note |
+|---|---|---|---|---|
+| First version (no power chord, change penalty 0.3, bass in chroma 0.5) | 3 (no band song) | 0.712 | 0.635 | the band song alone: 0.482 / 0.214, sus readings with the wrong root |
+| + power chord (prior -0.01), sus priors -0.06/-0.08, sus re-rooted on the bass | 4 | 0.712 | 0.457 | power chords displaced triads |
+| change penalty 0.3, power -0.08 | 4 | 0.716 | 0.534 | |
+| change penalty 0.6, power -0.08 | 4 | 0.750 | 0.577 | |
+| treble range 36-76 / 33-70 instead of 40-88 (same) | 4 | 0.729 / 0.713 | 0.534 / 0.494 | less melody, but less accompaniment too |
+| change penalty 0.6, power -0.15, BASS_IN_CHORD 1.0 | 4 | 0.763 | 0.640 | broke the synthetic inversion, slash and rootless cases |
+| same with BASS_IN_CHORD 0.5 | 4 | 0.756 | 0.631 | |
+| BASS_WEIGHT 1.0 instead of 0.5 (penalty 0.6, power -0.15) | 4 | 0.731-0.732 | 0.594-0.609 | |
+
+On all 13 songs, BASS_IN_CHORD 1.0 gave 0.719 / 0.561 and 0.5 gave 0.709 / 0.536; 0.5 was kept for the synthetic
+cases, the inversion rule (post-processing step 3) then gave 0.719 / 0.544, and the review fixes (spelling, sixth
+chords need a fifth, power chords with a third) 0.712 / 0.538.
+
+## Known weaknesses and improvement ideas
+
+Roughly in order of expected gain:
+
+1. **Melody notes read as harmony.** The vocal (or lead) line reaches the treble chroma; on band songs it turns
+   power chords into sus or add chords and produces false tensions. Options: subtract the predominant melody
+   (a YIN track, `utils/pitch_track.py`, works on one line; on a mix it needs a salience-based melody estimate from
+   the NNLS note saliences: the strongest note above the accompaniment register per frame), or weight notes by
+   duration (melody notes change faster than the chord).
+2. **Uniform transitions.** Every chord change costs the same. A key-aware transition model (diatonic moves,
+   V -> I, ii -> V, a bar-level change prior) would resolve many ambiguous beats; changes are far likelier on bar
+   lines than mid-bar, and there is no downbeat/bar estimate yet.
+3. **Template weights and priors are hand-set.** A labelled set at scale is available inside SushiUI: ACE Music
+   writes songs that follow an ABC score with chord symbols (a song follows its score's chords closely when its chord
+   fit is high). Generating many scored songs across styles and fitting chord templates, priors and the bass weight
+   to them (keeping the synthetic test exact) is the most direct route to better numbers; filter by chord fit.
+4. **Tension detection** uses one level threshold over the whole span. Sustained tensions and passing melody notes
+   are not told apart; a tension that lasts most of the span (frame-level persistence) would be a better test.
+5. **Keys** are major/minor only. Modal music (Dorian, Mixolydian) reads as the relative major/minor, which then
+   colours spelling, functions and chord scales. The 16-beat window lags a key change by a few beats.
+6. **Beat level.** Half-tempo tracking halves chord-time resolution in fast songs; chords that change mid-beat are
+   smeared by the 0.37 s STFT window. A shorter treble window or onset-aligned sub-beat segmentation would help.
+7. **Symmetric chords** (dim7, aug) take their root from the bass or the next chord's resolution; elsewhere the
+   choice is arbitrary among the enharmonic roots.
+8. **"N" (no chord)** is decided by level only; drum-only or noise passages get a chord.
+9. **Evaluation set.** All measured songs come from one generator; a set of real recordings with reference chord
+   annotations (license permitting) would show how far the numbers carry over.

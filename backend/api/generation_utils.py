@@ -1720,6 +1720,10 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
                 f"ace_music_extend_from_sec must be null (automatic) or a positive number of seconds, got {value!r}")
     if "ace_music_edit_score" in params and not isinstance(params["ace_music_edit_score"], str):
         raise ValidationError(f"ace_music_edit_score must be a string, got {params['ace_music_edit_score']!r}")
+    value = params.get("ace_music_reference_start_sec")
+    if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                              or not math.isfinite(value) or value < 0):
+        raise ValidationError(f"ace_music_reference_start_sec must be null or seconds >= 0, got {value!r}")
     from core.models.ace_music.edit import REFERENCE_STRENGTH_MAX
     for name, low, high, low_open in (("ace_music_reference_strength", 0.0, REFERENCE_STRENGTH_MAX, False),
                                       ("ace_music_rerender_strength", 0.0, 1.0, True)):
@@ -1730,6 +1734,8 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
                 or value > high or value < low or (low_open and value <= low)):
             interval = f"({low:g}, {high:g}]" if low_open else f"[{low:g}, {high:g}]"
             raise ValidationError(f"{name} must be in {interval}, got {value!r}")
+    if params.get("ace_music_reference_start_sec") is not None and not params.get("ace_music_reference_strength"):
+        raise ValidationError("ace_music_reference_start_sec needs ace_music_reference_strength above 0")
 
 
 ACE_MUSIC_PREPEND_RANGES = {

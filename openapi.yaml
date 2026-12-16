@@ -1634,6 +1634,7 @@ paths:
                         ace_music_repaint_mode: rerender
                         ace_music_edit_score: ''
                         ace_music_reference_strength: 0.0
+                        ace_music_reference_start_sec: null
                         ace_music_rerender_strength: 1.0
                         ace_music_end_allowance_sec: 10.0
                         ace_music_end_fade_sec: 2.0
@@ -4905,6 +4906,125 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: '`image_id` is not an integer'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /images/{image_id}/audio/reference-score:
+    post:
+      tags:
+      - images
+      summary: Write a reference phrase into an ACE Music song's score
+      description: |
+        For an ACE Music song with a stored ABC score (`image_id`), returns that score with a reference phrase
+        written at the bar nearest `at_sec`, to pass as `ace_music_edit_score` to an edit, and where that edit goes
+        (`edit_start_sec`, and `edit_end_sec` for mode `replace`). Nothing is generated.
+
+        **The phrase** comes from one of:
+        - `source_image_id`: another (or the same) ACE Music gallery song with a stored score; the bars nearest
+          `source_start_sec` .. `source_end_sec` (audio seconds; the score is aligned to the audio by its chords).
+          Its voices map to the song's by name, else by order (a voice with fewer bars rests for the rest). The
+          passage must be in the song's metre at that bar; another L: is rescaled and the song's tempo applies.
+        - `reference_audio`: a recording of ONE sung or played line (no chords, no band). Notes come from YIN
+          pitch tracking every 10 ms (two notes of the same pitch with no gap between them read as one; frames
+          under -60 dBFS are silence), are quantized to the song's L: grid at `reference_bpm` (default: the
+          song's tempo at that bar) from the first onset, and go into the song's melody voice (the voice with the
+          most notes in the 8 bars before). The other voices keep the song's own bars in mode `replace` and rest
+          in mode `insert`. `source_start_sec` / `source_end_sec` trim the recording.
+
+        **level** (how strictly the edit is guided): `full` (melody and chord symbols as written), `melody` (no
+        chord symbols), `skeleton` (the note sounding at each beat held for the beat, no chord symbols), `chords`
+        (chord symbols over rests; not for a recording). Measured on a rearranged 8-bar range of a 4-minute song
+        with the phrase from another song's score: each reference note's pitch class ranked on average 2.0 of 12
+        in the result at `melody`, 3.6 at `skeleton`, 4.6 without a phrase; a recorded line at `melody` ranked
+        1.3 (all 17 notes in the top 3).
+
+        **transpose** moves the phrase onto the song's scale at that bar (relative keys share a scale; the
+        smaller shift, up on a tritone), then by octaves onto the register of the song's voice there; false keeps
+        its key (written with a K: change) and still moves it by octaves.
+
+        In mode `replace` the bars after the phrase get back the song's metre, unit, tempo and key where the
+        phrase left others; the song must keep its metre and tempo over the bars the phrase replaces.
+
+        **mode**: `insert` keeps the score up to the bar and ends it with the phrase (for outpaint extend_forward
+        from `edit_start_sec`; the music tends to stop where the score ends); `replace` writes the phrase over as
+        many bars and keeps the bars after it (for aud2aud rearrange over `edit_start_sec`..`edit_end_sec`, or
+        retake from `edit_start_sec`).
+      operationId: buildAceMusicReferenceScore
+      parameters:
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1234
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AceMusicReferenceScoreRequest'
+      responses:
+        '200':
+          description: The score and where the edit goes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AceMusicReferenceScore'
+        '400':
+          description: A song without a stored score, no or both sources, a passage in another metre, a metre or
+            tempo change inside the replaced bars, a recording with no notes, chords for a recording, an unreadable
+            key with transpose, or an unknown mode or level
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Unknown gallery id, or the media file is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /audio/ace-music/reference-score:
+    post:
+      tags:
+      - images
+      summary: Write a reference phrase into an ACE Music song's score (song sent as its file)
+      description: |
+        `POST /images/{image_id}/audio/reference-score` for a song sent as `target_audio` (the file the gallery
+        holds, as the generation panels send it to ACE Music edits); the song is found by content hash. The other
+        fields and the response are the same.
+      operationId: buildAceMusicReferenceScoreForSong
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/AceMusicReferenceScoreRequest'
+              - type: object
+                required:
+                - target_audio
+                properties:
+                  target_audio:
+                    type: string
+                    format: binary
+      responses:
+        '200':
+          description: The score and where the edit goes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AceMusicReferenceScore'
+        '400':
+          description: The song is not in the gallery, or any refusal of the image-id route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: The media file of the matched song or of the source song is missing, or the source id is
+            unknown
           content:
             application/json:
               schema:
@@ -28373,12 +28493,26 @@ components:
           default: null
           minimum: 0
           maximum: 20
-          description: 'ACE Music retake and rearrange: a logit added to the song''s own music token at each frame the
-            language model writes, pulling the new music toward the original (0 = none). Measured on a 4-minute test
-            song: in a 21 s rearranged range the share of unchanged tokens was 3 % at 0, 28 % at 3 and 86 % at 6; a
-            retake at 6 kept 89 % over 156 s. `effective_config.edit.token_agreement` records the share. Refused for
-            rerender when not 0. null resolves to 0.'
+          description: 'ACE Music retake and rearrange (and outpaint extend_forward): a logit added to the song''s own
+            music token at each frame the language model writes, pulling the new music toward the original (0 =
+            none): the tokens the edit replaces, or the passage from `ace_music_reference_start_sec`.
+            `effective_config.edit.token_agreement` records the share of written frames that took the reference
+            token. Measured on a 4-minute test song, a 21 s rearranged range toward its own tokens: 3 % at 0, 27 %
+            at 3, 59 % at 4, 75 % at 5, 86 % at 6 (a retake at 6 kept 89 % over 156 s). Toward another passage in
+            the same key: 1 % at 4, 20 % at 8, 80 % at 12; toward a passage in another key, 0.4 % at 4 (music tokens
+            carry absolute pitch, so they cannot be moved to another key). Refused for rerender when not 0. null
+            resolves to 0.'
           example: 3.0
+        ace_music_reference_start_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          description: 'ACE Music retake, rearrange and extend_forward with `ace_music_reference_strength` above 0
+            (refused at 0): where in the song the reference passage starts; the edit''s first written frame is pulled
+            toward that frame''s token, the next toward the next, until the song ends. null = the frames the edit
+            replaces.'
+          example: 5.36
         ace_music_rerender_strength:
           type: number
           nullable: true
@@ -28816,6 +28950,26 @@ components:
             music is not checked against them. Refused for rerender and extend_backward. `effective_config.edit.score`
             records replaced or added. null resolves to "".'
           example: "X:1\nM:4/4\nL:1/8\nK:C\nCDEF GABc|"
+        ace_music_reference_strength:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          maximum: 20
+          description: 'ACE Music extend_forward: a logit added to a reference token at each frame the language model
+            writes (0 = none): the song''s own tokens after the join, or the passage from
+            `ace_music_reference_start_sec` (see Aud2AudRequest for measured strengths). An extend from the song''s
+            end has no tokens of its own after the join and is refused without `ace_music_reference_start_sec`.
+            Refused for extend_backward when not 0. null resolves to 0.'
+          example: 8.0
+        ace_music_reference_start_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          description: 'ACE Music extend_forward with `ace_music_reference_strength` above 0 (refused at 0): where in
+            the song the reference passage starts (see Aud2AudRequest). null = the song''s own frames from the join.'
+          example: 5.36
         ace_music_end_allowance_sec:
           type: number
           nullable: true
@@ -34485,6 +34639,103 @@ components:
           nullable: true
         edit_history:
           $ref: '#/components/schemas/AudioEditHistoryResponse'
+    AceMusicReferenceScoreRequest:
+      type: object
+      required:
+      - at_sec
+      properties:
+        at_sec:
+          type: number
+          description: Song seconds where the phrase goes (the nearest bar start, or the score's end for insert)
+          example: 146.7
+        mode:
+          type: string
+          enum: [insert, replace]
+          default: insert
+        level:
+          type: string
+          enum: [full, melody, skeleton, chords]
+          default: melody
+        transpose:
+          type: boolean
+          default: true
+          description: Move the phrase onto the song's scale at that bar; false keeps its key (octaves still move)
+        source_image_id:
+          type: integer
+          nullable: true
+          description: An ACE Music gallery song with a stored score to take the phrase from
+          example: 1235
+        source_start_sec:
+          type: number
+          nullable: true
+          description: Start of the phrase in the source song (or the trim start of reference_audio); default 0
+          example: 14.5
+        source_end_sec:
+          type: number
+          nullable: true
+          description: End of the phrase (or the trim end of reference_audio); default the end
+          example: 29.1
+        reference_audio:
+          type: string
+          format: binary
+          description: A recording of one sung or played line, instead of source_image_id
+        reference_bpm:
+          type: number
+          nullable: true
+          minimum: 20
+          maximum: 400
+          description: Quarter notes per minute of the recording; default the song's tempo
+          example: 120
+    AceMusicReferenceScore:
+      type: object
+      properties:
+        image_id:
+          type: integer
+        source_image_id:
+          type: integer
+          nullable: true
+        score:
+          type: string
+          description: The song's score with the phrase under a `% reference` comment
+        edit_start_sec:
+          type: number
+          example: 146.693
+        edit_end_sec:
+          type: number
+          nullable: true
+          description: End of the phrase's bars (mode replace)
+          example: 157.36
+        bar:
+          type: integer
+          description: Score bar (0-based) where the phrase starts
+        reference_bars:
+          type: integer
+        bar_seconds:
+          type: number
+        melody_voice:
+          type: string
+          example: Vocal
+        target_key:
+          type: string
+          example: D
+        written_key:
+          type: string
+          example: D
+        transposition_semitones:
+          type: integer
+          example: -5
+        level:
+          type: string
+        mode:
+          type: string
+        source:
+          type: object
+          description: 'From a score: bars [first, end), seconds and key; from a recording: notes, bpm and key'
+          additionalProperties: true
+        warnings:
+          type: array
+          items:
+            type: string
     AudioReportScore:
       type: object
       description: The song's ABC score measured on the audio; only `error` when the score cannot be parsed.

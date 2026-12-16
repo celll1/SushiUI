@@ -4020,6 +4020,7 @@ async def generate_aud2aud(
     ace_music_end_fade_sec: Optional[float] = Form(None),
     ace_music_edit_score: Optional[str] = Form(None),
     ace_music_reference_strength: Optional[float] = Form(None),
+    ace_music_reference_start_sec: Optional[float] = Form(None),
     ace_music_rerender_strength: Optional[float] = Form(None),
     reference_audio: UploadFile = File(...),
     db: Session = Depends(get_gallery_db)
@@ -4147,6 +4148,7 @@ async def generate_aud2aud(
                                              ace_music_end_fade_sec=ace_music_end_fade_sec,
                                              ace_music_edit_score=ace_music_edit_score,
                                              ace_music_reference_strength=ace_music_reference_strength,
+                                             ace_music_reference_start_sec=ace_music_reference_start_sec,
                                              ace_music_rerender_strength=ace_music_rerender_strength))
 
     try:
@@ -4429,6 +4431,8 @@ async def generate_outpaint_audio(
     ace_music_end_allowance_sec: Optional[float] = Form(None),
     ace_music_end_fade_sec: Optional[float] = Form(None),
     ace_music_edit_score: Optional[str] = Form(None),
+    ace_music_reference_strength: Optional[float] = Form(None),
+    ace_music_reference_start_sec: Optional[float] = Form(None),
     # ACE Music placement=extend_backward (intro search); None resolves from the outpaint overlay.
     ace_music_prepend_candidates: Optional[int] = Form(None),
     ace_music_prepend_score_sec: Optional[float] = Form(None),
@@ -4676,6 +4680,8 @@ async def generate_outpaint_audio(
                                              ace_music_end_allowance_sec=ace_music_end_allowance_sec,
                                              ace_music_end_fade_sec=ace_music_end_fade_sec,
                                              ace_music_edit_score=ace_music_edit_score,
+                                             ace_music_reference_strength=ace_music_reference_strength,
+                                             ace_music_reference_start_sec=ace_music_reference_start_sec,
                                              ace_music_prepend_candidates=ace_music_prepend_candidates,
                                              ace_music_prepend_score_sec=ace_music_prepend_score_sec,
                                              ace_music_prepend_transition_sec=ace_music_prepend_transition_sec,

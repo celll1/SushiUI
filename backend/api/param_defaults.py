@@ -2347,8 +2347,10 @@ AUD2AUD_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "ace_music_repaint_mode": "rerender",
         # Retake, rearrange and extend forward: an ABC score followed from the edit on; "" keeps the song's score.
         "ace_music_edit_score": "",
-        # Retake and rearrange: logit added to the song's own token at each frame (0 = none).
+        # Retake, rearrange and extend forward: logit added to the song's own token at each frame (0 = none).
         "ace_music_reference_strength": 0.0,
+        # Where in the song the reference passage starts (seconds); None = the frames the edit replaces.
+        "ace_music_reference_start_sec": None,
         # Rerender: flow time the range is redrawn from (1 = from noise; lower keeps more of the song's rendering).
         "ace_music_rerender_strength": 1.0,
         # Retake (and, through the outpaint overlay below, extend) endings.
@@ -2701,6 +2703,9 @@ MEDIA_ANALYSIS_DEFAULTS: Dict[str, Any] = {
     "spectrogram_min_freq": 20.0, "spectrogram_max_freq": None,
 }
 MEDIA_ANALYSIS_LIMITS = {"max_buckets": 8192, "max_spectrogram_width": 4096, "max_spectrogram_height": 1024}
+# POST /images/{id}/audio/reference-score (ACE Music): insert = extend forward from the bar, replace = retake /
+# rearrange over the phrase's bars; level full | melody | skeleton | chords; transpose into the song's key.
+ACE_MUSIC_REFERENCE_DEFAULTS: Dict[str, Any] = {"mode": "insert", "level": "melody", "transpose": True}
 # Process-local cache tuning, not REST parameters. Disk holds per item only base peaks, analysis JSON
 # and the default-view spectrogram (0.62 MB measured for a 120 s stereo song); other views stay in memory.
 MEDIA_ANALYSIS_CACHE = {

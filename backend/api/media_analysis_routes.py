@@ -11,7 +11,9 @@ Video and libsndfile-undecodable audio are decoded by ffmpeg on demand.
 from __future__ import annotations
 
 import asyncio
+import io
 import json
+import math
 import os
 import re
 import shutil
@@ -24,16 +26,17 @@ from typing import Any, Callable, Dict, Literal, Optional, Tuple
 
 import numpy as np
 import soundfile as sf
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from api.error_handlers import APIError, NotFoundError, ValidationError
-from api.param_defaults import MEDIA_ANALYSIS_CACHE, MEDIA_ANALYSIS_DEFAULTS, MEDIA_ANALYSIS_LIMITS
+from api.param_defaults import (ACE_MUSIC_REFERENCE_DEFAULTS, MEDIA_ANALYSIS_CACHE, MEDIA_ANALYSIS_DEFAULTS,
+                                MEDIA_ANALYSIS_LIMITS)
 from config.settings import settings
 from database import get_gallery_db
 from database.models import GeneratedImage
-from utils import audio_analysis, audio_edit_history, audio_report
+from utils import abc_score, ace_music_reference, audio_analysis, audio_edit_history, audio_report, pitch_track
 from utils.image_utils import calculate_file_hash
 
 router = APIRouter()
@@ -572,6 +575,110 @@ async def get_audio_report_png(image_id: int, db: Session = Depends(get_gallery_
              + (f" (declared {declared['key']})" if declared else ""))
     png = await asyncio.to_thread(audio_report.render_png, report, feats, history, title)
     return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+def _scored_song(image_id: int, db: Session, what: str) -> tuple:
+    """``(score text, alignment of its chords to the audio)`` of a gallery song with a stored ABC score."""
+    image = _audio_item(image_id, db, what)
+    text = audio_edit_history.record_parameters(image).get("ace_music_abc_text")
+    if not text:
+        raise ValidationError(f"{what} needs an ACE Music song with a stored ABC score",
+                              detail=f"image_id {image_id} has none (songs written with ace_music_abc or a score have one)")
+    path = _media_path(image)
+    if path is None or not os.path.isfile(path):
+        raise NotFoundError("Media file not found", detail=f"image_id: {image_id}")
+    features = audio_report.features(audio_report.load_mono(path))
+    return text, audio_report.score_alignment(features, abc_score.parse(text))
+
+
+def _recorded_notes(data: bytes, start: Optional[float], end: Optional[float]) -> list:
+    audio, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
+    mono = audio.mean(axis=1)
+    first = int(max(0.0, start or 0.0) * rate)
+    last = len(mono) if end is None else int(end * rate)
+    if last - first < rate // 10:
+        raise ValueError("The recording (after trimming) is shorter than 0.1 s")
+    return pitch_track.notes(mono[first:last], rate)
+
+
+@router.post("/images/{image_id}/audio/reference-score")
+async def build_reference_score(
+    image_id: int,
+    at_sec: float = Form(...),
+    mode: str = Form(ACE_MUSIC_REFERENCE_DEFAULTS["mode"]),
+    level: str = Form(ACE_MUSIC_REFERENCE_DEFAULTS["level"]),
+    transpose: bool = Form(ACE_MUSIC_REFERENCE_DEFAULTS["transpose"]),
+    source_image_id: Optional[int] = Form(None),
+    source_start_sec: Optional[float] = Form(None),
+    source_end_sec: Optional[float] = Form(None),
+    reference_audio: Optional[UploadFile] = File(None),
+    reference_bpm: Optional[float] = Form(None),
+    db: Session = Depends(get_gallery_db),
+):
+    return await _reference_score(image_id, at_sec, mode, level, transpose, source_image_id, source_start_sec,
+                                  source_end_sec, reference_audio, reference_bpm, db)
+
+
+@router.post("/audio/ace-music/reference-score")
+async def build_reference_score_for_song(
+    target_audio: UploadFile = File(...),
+    at_sec: float = Form(...),
+    mode: str = Form(ACE_MUSIC_REFERENCE_DEFAULTS["mode"]),
+    level: str = Form(ACE_MUSIC_REFERENCE_DEFAULTS["level"]),
+    transpose: bool = Form(ACE_MUSIC_REFERENCE_DEFAULTS["transpose"]),
+    source_image_id: Optional[int] = Form(None),
+    source_start_sec: Optional[float] = Form(None),
+    source_end_sec: Optional[float] = Form(None),
+    reference_audio: Optional[UploadFile] = File(None),
+    reference_bpm: Optional[float] = Form(None),
+    db: Session = Depends(get_gallery_db),
+):
+    """The same with the song sent as its file, matched to the gallery by content hash (as ACE Music edits are)."""
+    from utils.image_utils import calculate_bytes_hash
+    _check_reference_request(mode, level, source_image_id, reference_audio, (at_sec, source_start_sec, source_end_sec))
+    digest = calculate_bytes_hash(await target_audio.read())
+    row = (db.query(GeneratedImage).filter(GeneratedImage.image_hash == digest)
+           .filter(GeneratedImage.generation_type.in_(["txt2aud", "outpaint_aud", "repaint"]))
+           .order_by(GeneratedImage.created_at.asc()).first())
+    if row is None:
+        raise ValidationError("The song is not in the gallery",
+                              detail="Send an ACE Music song from the gallery; a re-encoded copy cannot be matched")
+    return await _reference_score(row.id, at_sec, mode, level, transpose, source_image_id, source_start_sec,
+                                  source_end_sec, reference_audio, reference_bpm, db)
+
+
+def _check_reference_request(mode, level, source_image_id, reference_audio, seconds) -> None:
+    if (source_image_id is None) == (reference_audio is None):
+        raise ValidationError("Give either source_image_id or reference_audio")
+    if any(value is not None and not (math.isfinite(value) and value >= 0) for value in seconds):
+        raise ValidationError("at_sec, source_start_sec and source_end_sec must be finite seconds >= 0")
+    try:
+        ace_music_reference.check(mode, level, recorded=reference_audio is not None)
+    except ValueError as exc:
+        raise ValidationError("Invalid reference request", detail=str(exc)) from exc
+
+
+async def _reference_score(image_id, at_sec, mode, level, transpose, source_image_id, source_start_sec,
+                           source_end_sec, reference_audio, reference_bpm, db):
+    _check_reference_request(mode, level, source_image_id, reference_audio, (at_sec, source_start_sec, source_end_sec))
+    kwargs = {"mode": mode, "level": level, "transpose": transpose}
+    try:
+        target_text, target_alignment = await asyncio.to_thread(_scored_song, image_id, db, "The reference target")
+        if source_image_id is not None:
+            source_text, source_alignment = await asyncio.to_thread(_scored_song, source_image_id, db,
+                                                                   "The reference source")
+            kwargs.update(source_text=source_text, source_alignment=source_alignment,
+                          source_start_sec=source_start_sec or 0.0, source_end_sec=source_end_sec)
+        else:
+            data = await reference_audio.read()
+            if reference_bpm is not None and not 20 <= reference_bpm <= 400:
+                raise ValueError("reference_bpm must be from 20 to 400")
+            kwargs.update(notes=await asyncio.to_thread(_recorded_notes, data, source_start_sec, source_end_sec),
+                          notes_bpm=reference_bpm)
+        result = await asyncio.to_thread(ace_music_reference.build, target_text, target_alignment, at_sec, **kwargs)
+    except (ValueError, sf.LibsndfileError) as exc:
+        raise ValidationError("The reference score could not be built", detail=str(exc)) from exc
+    return {"image_id": image_id, "source_image_id": source_image_id, **result}
 
 
 def media_cache_digest(image: GeneratedImage) -> Optional[str]:

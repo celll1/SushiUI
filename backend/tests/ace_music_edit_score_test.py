@@ -73,6 +73,23 @@ def test_guided_runner_pulls_toward_the_reference_of_the_next_frame(monkeypatch)
     assert runner.pick(logits, "music", {}, [0, 0, 0], None) == 1
 
 
+def test_reference_ids_follow_the_written_frames_or_a_passage():
+    song = SongPlan(chat="c", plan="p", metadata={}, condition=None, abc=None, abc_prompt_ids=[], abc_ids=[],
+                    music_prefix_ids=[1], music_ids=[1000 + i for i in range(100)] + [7], music_tokens=list(range(100)),
+                    attempts=1)
+    assert edit.reference_ids(song, 90, 20, None) == {f: 1000 + f for f in range(90, 100)}
+    assert edit.reference_ids(song, 120, 10, 0.4) == {120 + i: 1010 + i for i in range(10)}
+    assert edit.reference_ids(song, 50, 30, 3.6) == {50 + i: 1090 + i for i in range(10)}
+    with pytest.raises(ValueError, match="inside the song"):
+        edit.reference_ids(song, 50, 10, 4.0)
+    assert edit._reference(song, 90, 20, None, 0.0) == {f: 1000 + f for f in range(90, 100)}
+    with pytest.raises(ValueError, match="needs a reference strength"):
+        edit._reference(song, 50, 10, 0.4, 0.0)
+    with pytest.raises(ValueError, match="give a reference passage start"):
+        edit._reference(song, 100, 20, None, 8.0)
+    assert edit._reference_agreement([0] * 120, {}, 1000) is None
+
+
 @pytest.mark.parametrize("start, end, frames", [(2.0, 4.0, 200), (6.0, 8.04, 201), (0.0, 1.0, 200)])
 def test_rearrange_splices_new_tokens_into_the_range(monkeypatch, start, end, frames):
     from core.models.ace_music.vendor.stages import StageResult
@@ -117,25 +134,30 @@ def test_pipeline_passes_the_edit_fields_and_refuses_the_ones_a_mode_ignores(mon
     from api.error_handlers import ValidationError
     mixin, seen = _mixin(monkeypatch)
     repaint = dict(mode="repaint", repaint_start=1.0, repaint_end=2.0, ace_music_end_allowance_sec=10.0,
-                   ace_music_end_fade_sec=2.0, ace_music_edit_score=f" {SCORE} ",
-                   ace_music_reference_strength=3.0, ace_music_rerender_strength=1.0)
+                   ace_music_end_fade_sec=2.0, ace_music_edit_score=f" {SCORE} ", ace_music_reference_strength=3.0,
+                   ace_music_reference_start_sec=0.5, ace_music_rerender_strength=1.0)
     mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="retake"), "song.flac")
     mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="rearrange"), "song.flac")
     rerender = dict(repaint, ace_music_repaint_mode="rerender", ace_music_edit_score="",
-                    ace_music_reference_strength=0.0, ace_music_rerender_strength=0.4)
+                    ace_music_reference_strength=0.0, ace_music_reference_start_sec=None,
+                    ace_music_rerender_strength=0.4)
     mixin._generate_aud2aud_ace_music(rerender, "song.flac")
     extend = dict(placement="extend_forward", extend_duration_sec=5.0, ace_music_extend_from_sec=None,
-                  ace_music_end_allowance_sec=10.0, ace_music_end_fade_sec=2.0, ace_music_edit_score=SCORE)
+                  ace_music_end_allowance_sec=10.0, ace_music_end_fade_sec=2.0, ace_music_edit_score=SCORE,
+                  ace_music_reference_strength=4.0, ace_music_reference_start_sec=1.5)
     mixin._generate_audoutpaint_ace_music(extend, "song.flac")
-    for name in ("retake", "rearrange"):
-        assert (seen[name]["score"], seen[name]["reference_strength"]) == (SCORE, 3.0)
-    assert seen["rerender_range"]["strength"] == 0.4 and seen["extend_forward"]["score"] == SCORE
+    for name, strength, start in (("retake", 3.0, 0.5), ("rearrange", 3.0, 0.5), ("extend_forward", 4.0, 1.5)):
+        assert (seen[name]["score"], seen[name]["reference_strength"], seen[name]["reference_start"]) == \
+            (SCORE, strength, start)
+    assert seen["rerender_range"]["strength"] == 0.4
     with pytest.raises(ValidationError, match="retake and rearrange"):
         mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="rerender"), "song.flac")
+    with pytest.raises(ValidationError, match="retake and rearrange"):
+        mixin._generate_aud2aud_ace_music(dict(rerender, ace_music_reference_start_sec=1.0), "song.flac")
     with pytest.raises(ValidationError, match="applies to rerender"):
         mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="retake",
                                                ace_music_rerender_strength=0.5), "song.flac")
-    with pytest.raises(ValidationError, match="applies to retake, rearrange and extend forward"):
+    with pytest.raises(ValidationError, match="apply to retake, rearrange and extend forward"):
         mixin._generate_audoutpaint_ace_music(dict(extend, placement="extend_backward"), "song.flac")
 
 

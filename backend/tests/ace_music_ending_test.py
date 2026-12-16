@@ -279,7 +279,8 @@ def _aud2aud(env, **overrides):
                    mode="repaint", repaint_start=4.0, repaint_end=8.0, loras="[]", music3_repaint_mode=None,
                    num_inference_steps=None, flow_guidance_scale=None, ace_music_repaint_mode="retake",
                    ace_music_end_allowance_sec=None, ace_music_end_fade_sec=None, ace_music_edit_score=None,
-                   ace_music_reference_strength=None, ace_music_rerender_strength=None,
+                   ace_music_reference_strength=None, ace_music_reference_start_sec=None,
+                   ace_music_rerender_strength=None,
                    reference_audio=UploadFile(file=io.BytesIO(env.content), filename="song.flac"), db=env.session)
     return env.routes.generate_aud2aud(**(kwargs | overrides))
 
@@ -293,7 +294,8 @@ def _outpaint(env, **overrides):
                                              "block_swap_ring_size"),
                    placement="extend_forward", extend_duration_sec=None, num_inference_steps=None,
                    flow_guidance_scale=None, ace_music_extend_from_sec=None, ace_music_end_allowance_sec=None,
-                   ace_music_end_fade_sec=None, ace_music_edit_score=None, ace_music_prepend_candidates=None,
+                   ace_music_end_fade_sec=None, ace_music_edit_score=None, ace_music_reference_strength=None,
+                   ace_music_reference_start_sec=None, ace_music_prepend_candidates=None,
                    ace_music_prepend_score_sec=None,
                    ace_music_prepend_transition_sec=None, ace_music_prepend_intro_tag=None, loras="[]",
                    reference_audio=UploadFile(file=io.BytesIO(env.content), filename="song.flac"), db=env.session)
@@ -377,13 +379,14 @@ def test_extend_math_on_a_stopped_song(monkeypatch):
     assert seen["edit"]["join_source"] == "ending_start" and seen["edit"]["source_ended_with_stop"] is True
 
 
-def _run_continue(monkeypatch, *, join, reason, audio=None, recorded_fade=0.0, frames=100, new_frames=160):
+def _run_continue(monkeypatch, *, join, reason, audio=None, recorded_fade=0.0, frames=100, new_frames=160,
+                  reference=None, reference_strength=0.0):
     from core.models.ace_music.vendor.stages import StageResult
 
     class Runner:
         first, last = 0, 32767
 
-        def __init__(self, lm, tokenizer, *, device):
+        def __init__(self, lm, tokenizer, *, device, **kwargs):
             pass
 
         def sample(self, stage, prefix, ids, *, min_new, limit, **kwargs):
@@ -391,6 +394,7 @@ def _run_continue(monkeypatch, *, join, reason, audio=None, recorded_fade=0.0, f
             return StageResult(list(ids) + [5] * (new_frames - len(ids)), reason, new_frames - len(ids), 0.0, 0.0)
 
     monkeypatch.setattr(edit, "StageRunner", Runner)
+    monkeypatch.setattr(edit, "GuidedRunner", Runner)
     monkeypatch.setattr(edit, "_encode", lambda *a: (None, None))
     monkeypatch.setattr(edit.render, "denoise", lambda model, silence, tokens, *a, **k: torch.zeros(len(tokens), 128))
     decodes = []
@@ -415,8 +419,17 @@ def _run_continue(monkeypatch, *, join, reason, audio=None, recorded_fade=0.0, f
     result = edit._continue(components, artifacts, audio, keep_frames=join, song=SimpleNamespace(), prefix_ids=[1],
                             kept_ids=[5] * join, limit=999, sampling={}, seed=1, condition=None, device="cpu",
                             cancelled=lambda: False, progress=lambda *a: None, edit={"mode": "extend_forward"},
-                            min_new=7, end_allowance=10.0, end_fade=0.5)
+                            min_new=7, end_allowance=10.0, end_fade=0.5, reference=reference,
+                            reference_strength=reference_strength)
     return result, result.waveform.T.numpy(), decodes
+
+
+def test_continue_reports_agreement_with_its_reference(monkeypatch):
+    """The written tokens are all 5; a reference of 5 over half its frames and 9 over the rest agrees on half."""
+    reference = {frame: 5 if frame < 80 else 9 for frame in range(50, 110)}
+    result, _, _ = _run_continue(monkeypatch, join=50, reason="length", reference=reference, reference_strength=4.0)
+    edit_info = result.effective_config["edit"]
+    assert edit_info["reference_strength"] == 4.0 and edit_info["token_agreement"] == 0.5
 
 
 @pytest.mark.parametrize("join, reason", [(50, "length"), (100, "length"), (50, "stop"), (50, "context")])

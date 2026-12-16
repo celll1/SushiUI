@@ -114,12 +114,14 @@ class _Voice:
     def __init__(self, time: float):
         self.time, self.bars, self.units = time, 0, Fraction(0)
         self.pending: list = []
+        self.starts: list = []
         self.tuplet_left, self.tuplet_scale = 0, Fraction(1)
 
 
 def parse(text: str) -> dict:
-    """The score's timeline: ``bars``, ``duration``, ``sections``, ``keys``, ``chords``, ``notes`` (onset times),
-    the first ``tempo_bpm`` (quarter notes per minute), ``meter`` and ``warnings``."""
+    """The score's timeline: ``bars``, ``bar_starts`` (seconds, of the voice with the most bars), ``duration``,
+    ``sections``, ``keys``, ``chords``, ``notes`` (onset times), the first ``tempo_bpm`` (quarter notes per minute),
+    ``meter`` and ``warnings``."""
     headers = {"M": "4/4", "L": None, "Q": None, "K": None}
     body_lines, in_body = [], False
     for raw in (text or "").splitlines():
@@ -169,6 +171,7 @@ def parse(text: str) -> dict:
                 chords.append({"time": v.time + offset, "bar": v.bars, "symbol": payload})
             else:
                 notes.append(v.time + offset)
+        v.starts.append(v.time)
         v.time += seconds
         v.bars += 1
         v.units, v.pending = Fraction(0), []
@@ -260,4 +263,5 @@ def parse(text: str) -> dict:
             "bars": max((v.bars for v in voices.values()), default=0), "duration": round(duration, 3),
             "sections": sections, "keys": [dict(k, time=round(k["time"], 3)) for k in keys if k["key"]],
             "chords": unique, "notes": sorted(round(t, 3) for t in notes), "voices": sorted(voices),
+            "bar_starts": [round(t, 3) for t in max((v.starts for v in voices.values()), key=len, default=[])],
             "warnings": sorted(warnings)}

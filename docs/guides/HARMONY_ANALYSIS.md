@@ -242,8 +242,8 @@ Every chord except quartal and Blackadder chords gets, in its local key:
    answer gives a chord with a third that read as one without) and `open_recall` (beats of a written sus chord read
    as one on the right root).
 
-Current numbers on all 33 scored gallery songs (8,164 beats): root 73.8 %, majmin 64.0 %, sevenths 44.0 %;
-chords without a third on 5.3 % of beats against 0.9 % in the scores.
+Current numbers on all 33 scored gallery songs (8,164 beats): root 74.4 %, majmin 64.6 %, sevenths 44.9 %;
+chords without a third on 5.5 % of beats against 0.9 % in the scores.
 
 The bench also measures functions: the answer chord's category comes from the same classifier applied to the
 score's chord symbol in the score's key. Of beats the answer puts outside the key, `outside_recall` is the share that

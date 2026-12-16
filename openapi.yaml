@@ -4609,8 +4609,8 @@ paths:
         **Measured**: a synthetic 16-chord progression over a click (inversions, slash, rootless voicings,
         Blackadder, augmented, diminished 7th, half-diminished, sus4, tensions) was named exactly. Against the
         chord symbols of the scores 33 generated songs were written from (aligned to the audio; the songs do
-        not follow their scores exactly), the root matched on 73.8 % of beats, root plus major/minor on 64.0 %
-        and the exact seventh chord on 44.0 %; 5.3 % of beats were read as a chord without a third, against 0.9 %
+        not follow their scores exactly), the root matched on 74.4 % of beats, root plus major/minor on 64.6 %
+        and the exact seventh chord on 44.9 %; 5.5 % of beats were read as a chord without a third, against 0.9 %
         in the scores. Melody notes, drums and dense mixes reach the chroma as well.
 
         Silence gives no beats, a null tempo and tuning and one "N" chord; a clip too short to hold a tempo is

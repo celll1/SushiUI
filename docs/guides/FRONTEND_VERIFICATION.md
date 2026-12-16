@@ -40,8 +40,9 @@ Serving the result is separate from these checks: start.bat builds the productio
 frontend at startup when the build fingerprint changed, and Settings → Restart
 Frontend (`POST /system/restart-frontend`) stops the running `next start`, rebuilds
 when the fingerprint changed (or when forced), keeping the previous build until the
-new one succeeds, and starts it again. That restart is the owner's action; an agent
-does not trigger it without the owner's go-ahead.
+new one succeeds, and starts it again. An agent may call it without asking (owner
+decision, 2026-12-16), but only after `npm run verify -- --build` passed and the
+frontend change is committed.
 
 Logs and `report.json` remain beside the isolated project. A nonzero check makes
 the runner fail; unchanged pre-existing diagnostics never turn a failed full

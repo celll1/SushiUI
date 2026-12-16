@@ -5540,10 +5540,12 @@ export const getAudioSpectrogram = async (imageId: number, query: AudioSpectrogr
 export interface AudioHarmonyKey {
   start: number;
   end: number;
-  /** e.g. "D major". */
+  /** e.g. "D major", "E Phrygian". */
   key: string;
   tonic: string;
+  /** By the third over the tonic: Dorian and Phrygian are "minor", Lydian and Mixolydian "major". */
   mode: "major" | "minor";
+  church_mode?: "ionian" | "aeolian" | "dorian" | "phrygian" | "lydian" | "mixolydian";
   /** Spelled, e.g. ["D", "E", "F♯", ...]. */
   scale: string[];
   scale_name: string;
@@ -5588,7 +5590,8 @@ export interface AudioHarmonyChord {
   category?: AudioHarmonyCategory | null;
   /** E.g. "Ⅴ7/Ⅴ", "subⅤ7/Ⅰ", "Ⅱm7/Ⅳ", "N"; the degree name for most other chords. */
   functional_label?: string | null;
-  /** For a modal_mixture chord: "parallel minor" or "parallel major". */
+  /** For a modal_mixture chord: "parallel minor", "parallel major", "parallel Dorian", "parallel Phrygian",
+   *  "parallel Lydian" or "parallel Mixolydian". */
   borrowed_from?: string | null;
   /** The chord borrows only the minor sixth (Moll-Dur). */
   moll_dur?: boolean;

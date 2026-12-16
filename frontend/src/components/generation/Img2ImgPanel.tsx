@@ -150,6 +150,7 @@ interface Img2ImgParams extends ApiImg2ImgParams {
   ace_music_reference_seconds?: number | null;
   ace_music_rerender_strength?: number;
   ace_music_guide_strength?: number;
+  ace_music_render_mode?: "windowed" | "whole";
   ace_music_guide_span?: number;
   ace_music_guide_start_sec?: number | null;
   ace_music_guide_seconds?: number | null;
@@ -307,6 +308,7 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   ace_music_reference_seconds: null,
   ace_music_rerender_strength: 1.0,
   ace_music_guide_strength: 0.0,
+  ace_music_render_mode: "whole",
   ace_music_guide_span: 0.3,
   ace_music_guide_start_sec: null,
   ace_music_guide_seconds: null,
@@ -1553,6 +1555,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       if ("music3_repaint_mode" in overlay) next.music3_repaint_mode = overlay.music3_repaint_mode as "regenerate" | "rerender";
       if ("num_inference_steps" in overlay) next.music3_num_inference_steps = overlay.num_inference_steps as number;
       if ("flow_guidance_scale" in overlay) next.flow_guidance_scale = overlay.flow_guidance_scale as number;
+      if ("ace_music_render_mode" in overlay) {
+        next.ace_music_render_mode = overlay.ace_music_render_mode as Img2ImgParams["ace_music_render_mode"];
+      }
       if ("ace_music_repaint_mode" in overlay) {
         next.ace_music_repaint_mode = overlay.ace_music_repaint_mode as Img2ImgParams["ace_music_repaint_mode"];
       }
@@ -2746,6 +2751,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           : {}),
         ...(freshIsAceMusic && params.audio_defaults_arch === "ace_music" ? {
           ace_music_guide_strength: params.ace_music_guide_strength,
+          ace_music_render_mode: params.ace_music_render_mode,
           ace_music_guide_span: params.ace_music_guide_span,
         } : {}),
         ...(freshIsAceMusic && aceMusicRepaintMode !== "rerender"

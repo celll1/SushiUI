@@ -193,6 +193,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   ace_music_reference_start_sec?: number | null;
   ace_music_reference_seconds?: number | null;
   ace_music_guide_strength?: number;
+  ace_music_render_mode?: "windowed" | "whole";
   ace_music_guide_span?: number;
   ace_music_guide_start_sec?: number | null;
   ace_music_guide_seconds?: number | null;
@@ -447,6 +448,7 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   ace_music_reference_start_sec: null,
   ace_music_reference_seconds: null,
   ace_music_guide_strength: 0.0,
+  ace_music_render_mode: "whole",
   ace_music_guide_span: 0.3,
   ace_music_guide_start_sec: null,
   ace_music_guide_seconds: null,
@@ -1370,6 +1372,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         next.ace_music_prepend_intro_tag = overlay.ace_music_prepend_intro_tag as boolean;
       }
       if ("ace_music_edit_score" in overlay) next.ace_music_edit_score = overlay.ace_music_edit_score as string;
+      if ("ace_music_render_mode" in overlay) {
+        next.ace_music_render_mode = overlay.ace_music_render_mode as OutpaintPanelParams["ace_music_render_mode"];
+      }
       if ("num_inference_steps" in overlay) next.music3_num_inference_steps = overlay.num_inference_steps as number;
       if ("flow_guidance_scale" in overlay) next.flow_guidance_scale = overlay.flow_guidance_scale as number;
       return next;
@@ -2510,6 +2515,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             ace_music_end_fade_sec: params.ace_music_end_fade_sec,
             ace_music_reference_strength: params.ace_music_reference_strength,
             ace_music_guide_strength: params.ace_music_guide_strength,
+            ace_music_render_mode: params.ace_music_render_mode,
             ace_music_guide_span: params.ace_music_guide_span,
           } : {}),
           ...aceMusicReferenceStart(params.ace_music_reference_strength, params.ace_music_reference_start_sec,

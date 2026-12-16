@@ -1957,6 +1957,7 @@ export interface Aud2AudParams {
   ace_music_rerender_strength?: number;
   // Retake/rearrange/rerender DiT guide; start/seconds/image id are refused while the strength is 0.
   ace_music_guide_strength?: number;
+  ace_music_render_mode?: "windowed" | "whole";
   ace_music_guide_span?: number;
   ace_music_guide_start_sec?: number | null;
   ace_music_guide_seconds?: number | null;
@@ -2036,6 +2037,7 @@ export interface OutpaintAudioParams {
   ace_music_reference_seconds?: number | null;
   // ACE Music extend_forward DiT guide; start/seconds/image id are refused while the strength is 0.
   ace_music_guide_strength?: number;
+  ace_music_render_mode?: "windowed" | "whole";
   ace_music_guide_span?: number;
   ace_music_guide_start_sec?: number | null;
   ace_music_guide_seconds?: number | null;
@@ -4383,6 +4385,7 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
   appendGenerationScalar(formData, params, "ace_music_reference_seconds");
   appendGenerationScalar(formData, params, "ace_music_rerender_strength");
   for (const key of ACE_MUSIC_GUIDE_KEYS) appendGenerationScalar(formData, params, key);
+  appendGenerationScalar(formData, params, "ace_music_render_mode");
   appendGenerationScalar(formData, params, "ace_music_end_allowance_sec");
   appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
   // Weight-only quantization (both axes). Appended only when set, so an unset
@@ -5237,6 +5240,7 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
   appendGenerationScalar(formData, params, "ace_music_reference_start_sec");
   appendGenerationScalar(formData, params, "ace_music_reference_seconds");
   for (const key of ACE_MUSIC_GUIDE_KEYS) appendGenerationScalar(formData, params, key);
+  appendGenerationScalar(formData, params, "ace_music_render_mode");
   appendGenerationScalar(formData, params, "ace_music_prepend_candidates");
   appendGenerationScalar(formData, params, "ace_music_prepend_score_sec");
   appendGenerationScalar(formData, params, "ace_music_prepend_transition_sec");

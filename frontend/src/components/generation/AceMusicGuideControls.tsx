@@ -1,10 +1,11 @@
 "use client";
 
 import Input from "../common/Input";
+import Select from "../common/Select";
 import Slider from "../common/Slider";
 import { ACE_MUSIC_GUIDE_KEYS, type Aud2AudParams } from "@/utils/api";
 
-type AceMusicGuideParams = Pick<Aud2AudParams, (typeof ACE_MUSIC_GUIDE_KEYS)[number]>;
+type AceMusicGuideParams = Pick<Aud2AudParams, (typeof ACE_MUSIC_GUIDE_KEYS)[number] | "ace_music_render_mode">;
 
 /** Start, length and song of the guide: only with a strength above 0 (the server refuses them at 0). */
 export const aceMusicGuideOptional = (params: AceMusicGuideParams) => {
@@ -35,7 +36,12 @@ export function AceMusicGuideControls<T extends AceMusicGuideParams>({ params, d
   const active = strength > 0;
   return (
     <div className="mt-3 rounded-md border border-gray-700 p-3">
-      <p className="text-sm font-medium text-gray-300 mb-2">DiT guide</p>
+      <p className="text-sm font-medium text-gray-300 mb-2">DiT rendering and guide</p>
+      <Select label="DiT render for the new audio" value={params.ace_music_render_mode ?? defaults.ace_music_render_mode ?? "whole"}
+        onChange={(e) => onChange({ ...params, ace_music_render_mode: e.target.value as "windowed" | "whole" })}
+        options={[{ value: "whole", label: "Whole song as context (one pass)" },
+          { value: "windowed", label: "Windowed (release recipe, 10.24 s locked before each window)" }]} />
+      <div className="mt-2" />
       <Slider label="Guide strength (0 = off)" min={0} max={1} step={0.05} value={strength}
         onChange={(e) => onChange({ ...params, ace_music_guide_strength: parseFloat(e.target.value) })} />
       <Slider label="Guide span (share of the denoising from noise)" min={0.05} max={1} step={0.05}

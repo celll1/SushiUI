@@ -24,7 +24,9 @@ import TabbedOptions from "../common/TabbedOptions";
 import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
 import { AceMusicEndingControls } from "./AceMusicAudioControls";
-import AceMusicReferencePhrase, { AceMusicReferenceStartInput, aceMusicReferenceStart } from "./AceMusicReferencePhrase";
+import AceMusicReferencePhrase, {
+  AceMusicEditLyricsInput, AceMusicReferenceStartInput, aceMusicReferenceStart,
+} from "./AceMusicReferencePhrase";
 import { AceMusicGuideControls, aceMusicGuideOptional } from "./AceMusicGuideControls";
 import AudioWaveformEditor, { type AudioWaveformEditorProps } from "../common/AudioWaveformEditor";
 import Textarea, {
@@ -145,6 +147,7 @@ interface Img2ImgParams extends ApiImg2ImgParams {
   music3_repaint_mode?: "regenerate" | "rerender";
   ace_music_repaint_mode?: "rerender" | "retake" | "rearrange";
   ace_music_edit_score?: string;
+  ace_music_edit_lyrics?: string;
   ace_music_reference_strength?: number;
   ace_music_reference_start_sec?: number | null;
   ace_music_reference_seconds?: number | null;
@@ -303,6 +306,7 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   // Fallback mirroring AUD2AUD_GEN_ARCH_OVERLAYS["ace_music"].
   ace_music_repaint_mode: "rerender",
   ace_music_edit_score: "",
+  ace_music_edit_lyrics: "",
   ace_music_reference_strength: 0.0,
   ace_music_reference_start_sec: null,
   ace_music_reference_seconds: null,
@@ -1562,6 +1566,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         next.ace_music_repaint_mode = overlay.ace_music_repaint_mode as Img2ImgParams["ace_music_repaint_mode"];
       }
       if ("ace_music_edit_score" in overlay) next.ace_music_edit_score = overlay.ace_music_edit_score as string;
+      if ("ace_music_edit_lyrics" in overlay) next.ace_music_edit_lyrics = overlay.ace_music_edit_lyrics as string;
       for (const key of ["ace_music_reference_strength", "ace_music_rerender_strength", "ace_music_guide_strength",
         "ace_music_guide_span", "ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
@@ -2738,7 +2743,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         repaint_end: freshIsAceMusic && aceMusicRepaintMode === "retake"
           ? (referenceAudioSeconds ?? params.repaint_end) : params.repaint_end,
         ...(freshIsAceMusic ? { ace_music_repaint_mode: aceMusicRepaintMode } : {}),
-        ...(freshIsAceMusic && aceMusicRepaintMode !== "rerender" ? { ace_music_edit_score: params.ace_music_edit_score } : {}),
+        ...(freshIsAceMusic && aceMusicRepaintMode !== "rerender"
+          ? { ace_music_edit_score: params.ace_music_edit_score, ace_music_edit_lyrics: params.ace_music_edit_lyrics }
+          : {}),
         // Not yet resolved for this arch: omitted, so the server overlay applies.
         ...(freshIsAceMusic && aceMusicRepaintMode === "retake" && params.audio_defaults_arch === "ace_music" ? {
           ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
@@ -5794,6 +5801,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                     Empty keeps the song&apos;s score. Bars before the retake point should be the song&apos;s own bars.
                   </p>
                 </div>
+                <AceMusicEditLyricsInput value={params.ace_music_edit_lyrics}
+                  onChange={(v) => setParams({ ...params, ace_music_edit_lyrics: v })} />
                 <Slider
                   label="Reference strength (pull toward the song's own notes, 0 = none)"
                   min={0}
@@ -5870,6 +5879,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                         Empty keeps the song&apos;s score. Bars before the range should be the song&apos;s own bars.
                       </p>
                     </div>
+                    <AceMusicEditLyricsInput value={params.ace_music_edit_lyrics}
+                      onChange={(v) => setParams({ ...params, ace_music_edit_lyrics: v })} />
                     <Slider
                       label="Reference strength (pull toward the song's own notes, 0 = none)"
                       min={0}

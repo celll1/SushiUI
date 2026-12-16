@@ -19,7 +19,9 @@ import TabbedOptions from "../common/TabbedOptions";
 import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
 import { AceMusicEndingControls } from "./AceMusicAudioControls";
-import AceMusicReferencePhrase, { AceMusicReferenceStartInput, aceMusicReferenceStart } from "./AceMusicReferencePhrase";
+import AceMusicReferencePhrase, {
+  AceMusicEditLyricsInput, AceMusicReferenceStartInput, aceMusicReferenceStart,
+} from "./AceMusicReferencePhrase";
 import { AceMusicGuideControls, aceMusicGuideOptional } from "./AceMusicGuideControls";
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import Textarea, {
@@ -189,6 +191,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   ace_music_extend_from?: "auto" | "end" | "point";
   ace_music_extend_point_sec?: number | null;
   ace_music_edit_score?: string;
+  ace_music_edit_lyrics?: string;
   ace_music_reference_strength?: number;
   ace_music_reference_start_sec?: number | null;
   ace_music_reference_seconds?: number | null;
@@ -444,6 +447,7 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   ace_music_end_allowance_sec: 10.0,
   ace_music_end_fade_sec: 2.0,
   ace_music_edit_score: "",
+  ace_music_edit_lyrics: "",
   ace_music_reference_strength: 0.0,
   ace_music_reference_start_sec: null,
   ace_music_reference_seconds: null,
@@ -1372,6 +1376,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         next.ace_music_prepend_intro_tag = overlay.ace_music_prepend_intro_tag as boolean;
       }
       if ("ace_music_edit_score" in overlay) next.ace_music_edit_score = overlay.ace_music_edit_score as string;
+      if ("ace_music_edit_lyrics" in overlay) next.ace_music_edit_lyrics = overlay.ace_music_edit_lyrics as string;
       if ("ace_music_render_mode" in overlay) {
         next.ace_music_render_mode = overlay.ace_music_render_mode as OutpaintPanelParams["ace_music_render_mode"];
       }
@@ -2509,6 +2514,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           extend_duration_sec: aceMusicExtendSec,
           ace_music_extend_from_sec: aceMusicExtendFromSec,
           ace_music_edit_score: params.ace_music_edit_score,
+          ace_music_edit_lyrics: params.ace_music_edit_lyrics,
           // Not yet resolved for this arch: omitted, so the server overlay applies.
           ...(params.audio_defaults_arch === "ace_music" ? {
             ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
@@ -4219,6 +4225,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   <p className="mt-1 text-xs text-gray-500">
                     Empty keeps the song&apos;s score. Bars before the join should be the song&apos;s own bars.
                   </p>
+                  <AceMusicEditLyricsInput value={params.ace_music_edit_lyrics}
+                    onChange={(v) => setParams({ ...params, ace_music_edit_lyrics: v })} />
                 </div>
                 <div>
                   <Slider

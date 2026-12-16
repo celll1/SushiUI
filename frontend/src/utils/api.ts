@@ -1948,6 +1948,7 @@ export interface Aud2AudParams {
   ace_music_repaint_mode?: "rerender" | "retake" | "rearrange";
   // ACE Music retake/rearrange: ABC score followed from repaint_start on; empty keeps the song's score.
   ace_music_edit_score?: string;
+  ace_music_edit_lyrics?: string;
   // Retake/rearrange only: logit pull toward the song's own tokens (0 = none).
   ace_music_reference_strength?: number;
   // Retake/rearrange: song second the reference passage starts at; null = the frames the edit replaces.
@@ -2031,6 +2032,7 @@ export interface OutpaintAudioParams {
   ace_music_end_fade_sec?: number;
   // ACE Music extend_forward: ABC score followed from the join on; empty keeps the song's score.
   ace_music_edit_score?: string;
+  ace_music_edit_lyrics?: string;
   // ACE Music extend_forward: reference pull (0 = none) and its passage start (null = the song's frames from the join).
   ace_music_reference_strength?: number;
   ace_music_reference_start_sec?: number | null;
@@ -4380,6 +4382,9 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
   if (params.ace_music_edit_score) {
     appendGenerationScalar(formData, params, "ace_music_edit_score");
   }
+  if (params.ace_music_edit_lyrics) {
+    appendGenerationScalar(formData, params, "ace_music_edit_lyrics");
+  }
   appendGenerationScalar(formData, params, "ace_music_reference_strength");
   appendGenerationScalar(formData, params, "ace_music_reference_start_sec");
   appendGenerationScalar(formData, params, "ace_music_reference_seconds");
@@ -5235,6 +5240,9 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
   appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
   if (params.ace_music_edit_score) {
     appendGenerationScalar(formData, params, "ace_music_edit_score");
+  }
+  if (params.ace_music_edit_lyrics) {
+    appendGenerationScalar(formData, params, "ace_music_edit_lyrics");
   }
   appendGenerationScalar(formData, params, "ace_music_reference_strength");
   appendGenerationScalar(formData, params, "ace_music_reference_start_sec");

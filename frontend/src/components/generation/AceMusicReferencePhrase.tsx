@@ -6,6 +6,7 @@ import Button from "../common/Button";
 import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
 import Select from "../common/Select";
+import Textarea from "../common/Textarea";
 import {
   buildAceMusicReferenceScore,
   mediaRequestErrorMessage,
@@ -19,6 +20,21 @@ const optionalNumber = (text: string): number | null => {
   const value = Number(text);
   return Number.isFinite(value) ? value : null;
 };
+
+/** The song's whole lyrics, edited, for an ACE Music edit; empty keeps the song's. */
+export function AceMusicEditLyricsInput({ value, onChange }: { value: string | undefined; onChange: (value: string) => void }) {
+  return (
+    <div className="mt-3">
+      <Textarea label="Lyrics for the edit (optional)" rows={4} value={value ?? ""}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={"[Verse]\n...\n\n[Outro - Guitar Solo]"} />
+      <p className="mt-1 mb-3 text-xs text-gray-500">
+        The song&apos;s whole lyrics with your changes (section tags, words for the new music). They replace the
+        song&apos;s lyrics from the edit on and stay with the result. Empty keeps the song&apos;s lyrics.
+      </p>
+    </div>
+  );
+}
 
 /** The passage start and length an edit request sends: only with a strength above 0 (the server refuses them at 0). */
 export const aceMusicReferenceStart = (strength: number | undefined, start: number | null | undefined,

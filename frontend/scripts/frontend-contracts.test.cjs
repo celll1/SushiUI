@@ -111,6 +111,10 @@ test('ACE Music reference fields reach aud2aud and audio outpaint only when set,
     assert.equal(sent.at(-1).body.ace_music_reference_strength, '8', method);
     assert.equal(sent.at(-1).body.ace_music_reference_start_sec, '0', method);
     assert.equal(sent.at(-1).body.ace_music_reference_seconds, '4', method);
+    await api[method]({prompt: '', ace_music_edit_lyrics: '[Outro]'}, song);
+    assert.equal(sent.at(-1).body.ace_music_edit_lyrics, '[Outro]', method);
+    await api[method]({prompt: '', ace_music_edit_lyrics: ''}, song);
+    assert.equal(Object.hasOwn(sent.at(-1).body, 'ace_music_edit_lyrics'), false, method);
     await api[method]({prompt: '', ace_music_reference_start_sec: null, ace_music_reference_seconds: null}, song);
     assert.equal(Object.hasOwn(sent.at(-1).body, 'ace_music_reference_start_sec'), false, method);
     assert.equal(Object.hasOwn(sent.at(-1).body, 'ace_music_reference_seconds'), false, method);

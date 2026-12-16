@@ -4820,7 +4820,8 @@ paths:
           written chord tones and the sounding pitch classes, `chord_fit_transposed_mean` the same with the chords
           moved by 1-11 semitones). Per `% section` comment of the score, at the local shift (within 1.5 s) that fits
           best: the share of written major/minor chords whose best-matching sounding triad is the same
-          (`chord_match`), written notes and detected onsets per second, and the estimated key. Per `K:` region:
+          (`chord_match`), written notes and detected onsets per second, the estimated key, the spectral centroid
+          and the share of power below 250 Hz. Per `K:` region:
           the estimated key, runner-up, margin and the written key's rank among the 24 keys. An unparsable score
           gives `{"error": ...}`.
 
@@ -34524,6 +34525,16 @@ components:
                 type: string
                 nullable: true
                 enum: [same, fifth, relative, parallel, other, null]
+              centroid_hz:
+                type: number
+                nullable: true
+                description: Power-weighted geometric mean of the 64 band centres over the section
+                example: 240
+              low_share:
+                type: number
+                nullable: true
+                description: Share of power below 250 Hz (a bass solo raises it)
+                example: 0.71
         keys:
           type: array
           items:

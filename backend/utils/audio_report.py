@@ -54,6 +54,7 @@ ONSET_FFT, ONSET_HOP, ONSET_BANDS, ONSET_LOW_HZ = 1024, 256, 48, 60.0
 ONSET_MEAN_FRAMES, ONSET_DELTA, ONSET_FLOOR, ONSET_MIN_GAP_SEC = 11, 0.05, 0.1, 0.03
 ONSET_SCALE_PERCENTILE = 99.5
 DENSITY_WINDOW_SEC = 4.0
+LOW_SHARE_HZ = 250.0
 SCORE_OFFSET_MIN_SEC, SCORE_OFFSET_MAX_SEC, SCORE_SCALE_SPAN, SCORE_LOCAL_SHIFT_SEC = -2.0, 30.0, 0.06, 1.5
 
 
@@ -510,6 +511,21 @@ def score_alignment(f: Features, score: dict) -> Optional[dict]:
             "chord_fit": round(best[0], 3), "chord_fit_transposed_mean": round(float(np.mean(transposed)), 3)}
 
 
+def texture(f: Features, start: float, end: float) -> dict:
+    """Spectral centroid (power-weighted geometric mean of the 64 band centres) and the share of power below
+    LOW_SHARE_HZ over ``[start, end)``: a bass solo or a bass-only passage moves both down."""
+    span = _span(max(0.0, start), min(f.duration, end), len(f.bands))
+    power = 10 ** (f.bands[span] / 10)
+    if not power.size or power.sum() <= 0:
+        return {"centroid_hz": None, "low_share": None}
+    edges = np.geomspace(BAND_LOW_HZ, BAND_HIGH_HZ, BANDS + 1)
+    centres = np.sqrt(edges[:-1] * edges[1:])
+    total = power.sum(1)
+    centroid = np.exp((power @ np.log(centres)) / total)
+    low = power[:, centres < LOW_SHARE_HZ].sum(1) / total
+    return {"centroid_hz": round(float(np.mean(centroid))), "low_share": round(float(np.mean(low)), 2)}
+
+
 def _best_triads(pcs: np.ndarray) -> list:
     names, templates = _triads()
     norms = np.linalg.norm(pcs, axis=1, keepdims=True)
@@ -522,8 +538,9 @@ def score_report(f: Features, score: dict, onsets: np.ndarray) -> dict:
 
     Per section: the chord fit (mean cosine between written chord tones and the sounding pitch classes) and chord
     match (share of written major/minor chords whose best-matching sounding triad is the same) at the local shift
-    (within SCORE_LOCAL_SHIFT_SEC) that fits it best, the written notes and the detected onsets per second, and
-    the estimated key. Per key region: the written key, the estimated key, and the written key's rank among 24.
+    (within SCORE_LOCAL_SHIFT_SEC) that fits it best, the written notes and the detected onsets per second, the
+    estimated key and the ``texture``. Per key region: the written key, the estimated key, and the written key's
+    rank among 24.
     """
     alignment = score_alignment(f, score)
     offset, scale = (alignment["offset_sec"], alignment["tempo_scale"]) if alignment else (0.0, 1.0)
@@ -586,7 +603,8 @@ def score_report(f: Features, score: dict, onsets: np.ndarray) -> dict:
                 entry["chord_match"] = round(float((weights * same * counted).sum() / (weights * counted).sum()), 3)
             entry["chord_fit"] = round(chosen[1], 3)
         found = key_of(s_start, s_end, shift)[0]
-        entry.update(detected_key=found["key"], key_relation=key_relation(entry["score_key"], found["key"]))
+        entry.update(detected_key=found["key"], key_relation=key_relation(entry["score_key"], found["key"]),
+                     **texture(f, a, b))
         sections.append(entry)
     regions = []
     for index, item in enumerate(score["keys"]):

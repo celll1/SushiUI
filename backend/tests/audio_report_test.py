@@ -141,6 +141,14 @@ def test_score_sections_keys_and_alignment(tmp_path):
     assert "error" in ar.build_report(_write(tmp_path, music, "bad.flac"), {"edits": []}, "X:1\nabc|")[0]["score"]
 
 
+def test_texture_follows_the_register():
+    t = np.arange(4 * ar.SR) / ar.SR
+    low = ar.texture(ar.features((0.3 * np.sin(2 * np.pi * 82 * t)).astype(np.float32)), 0.5, 3.5)
+    high = ar.texture(ar.features((0.3 * np.sin(2 * np.pi * 1320 * t)).astype(np.float32)), 0.5, 3.5)
+    assert low["low_share"] > 0.9 and high["low_share"] < 0.1
+    assert 60 < low["centroid_hz"] < 120 and 1000 < high["centroid_hz"] < 1700
+
+
 def test_edge_cases(tmp_path):
     import pytest
     stereo = np.zeros((2 * RATE, 2), np.float32)

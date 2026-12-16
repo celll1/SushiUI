@@ -1,5 +1,5 @@
 // Pure lookup and formatting for components/media HarmonyLane and HarmonyNow.
-import type { AudioHarmonyChord, AudioHarmonyKey } from "./api";
+import type { AudioHarmonyCategory, AudioHarmonyChord, AudioHarmonyKey, AudioHarmonyPivotSide } from "./api";
 import { formatTimeMs } from "./audioWaveform";
 
 export const NO_CHORD = "N";
@@ -93,6 +93,42 @@ export function formatTensions(chord: AudioHarmonyChord): string | null {
 
 const SPECIAL_LABEL: Record<string, string> = { blackadder: "Blackadder chord", quartal: "Quartal stack" };
 
+export const CATEGORY_LABEL: Record<AudioHarmonyCategory, string> = {
+  diatonic: "Diatonic",
+  modal_mixture: "Borrowed",
+  secondary_dominant: "Secondary dominant",
+  secondary_leading_tone: "Secondary leading-tone",
+  related_two: "Related Ⅱ",
+  tritone_substitute: "Tritone substitute",
+  neapolitan: "Neapolitan",
+  chromatic: "Chromatic",
+};
+
+/** "Ⅱ7 = Ⅴ7/Ⅴ", "Ⅳm", "♭Ⅱ = N", "Ⅲm7 (Ⅱm7/Ⅱm)"; the Roman numeral when the result carries no degree name. */
+export function chordFunctionText(chord: AudioHarmonyChord): string | null {
+  if (isNoChord(chord)) return null;
+  if (!chord.degree) return chord.function ?? null;
+  const label = chord.functional_label;
+  if (!label || label === chord.degree) return chord.degree;
+  return label.startsWith(chord.degree) ? label : `${chord.degree} = ${label}`;
+}
+
+/** The category badge for a chord outside the key; null for diatonic chords. */
+export function chordCategoryBadge(chord: AudioHarmonyChord): string | null {
+  if (!chord.category || chord.category === "diatonic") return null;
+  if (chord.category === "modal_mixture") return chord.moll_dur ? "Borrowed (Moll-Dur)" : "Borrowed";
+  return CATEGORY_LABEL[chord.category] ?? chord.category;
+}
+
+/** "Ⅵm7 in D major = Ⅱm7 in A major" (with the respelled chord when it differs). */
+export function chordPivotText(chord: AudioHarmonyChord): string | null {
+  const pivot = chord.pivot;
+  if (!pivot) return null;
+  const side = (s: AudioHarmonyPivotSide) =>
+    `${s.functional_label} in ${s.key}${s.label !== chord.label ? ` (${s.label})` : ""}`;
+  return `${side(pivot.from)} = ${side(pivot.to)}`;
+}
+
 /** [label, value] rows for a chord's detail view and tooltip; absent fields are left out. */
 export function chordDetailRows(chord: AudioHarmonyChord): Array<[string, string]> {
   const rows: Array<[string, string]> = [["Time", `${formatTimeMs(chord.start)}–${formatTimeMs(chord.end)}`]];
@@ -111,7 +147,18 @@ export function chordDetailRows(chord: AudioHarmonyChord): Array<[string, string
   rows.push(["Tensions", tensions ?? "None"]);
   if (chord.available_tensions?.length) rows.push(["Available tensions", chord.available_tensions.join(", ")]);
   if (chord.chord_scale) rows.push(["Chord scale", chord.chord_scale]);
-  if (chord.function) rows.push(["Function", chord.function]);
+  const functionText = chordFunctionText(chord);
+  if (functionText) rows.push(["Function", functionText]);
+  if (chord.category) {
+    let category = CATEGORY_LABEL[chord.category] ?? chord.category;
+    if (chord.borrowed_from) category += ` from the ${chord.borrowed_from}`;
+    if (chord.moll_dur) category += " (only the minor 6th: Moll-Dur)";
+    rows.push(["Category", category]);
+  }
+  if (chord.also) rows.push(["Also read as", chord.also]);
+  const pivot = chordPivotText(chord);
+  if (pivot) rows.push(["Pivot", pivot]);
+  if (chord.degree && chord.function) rows.push(["Roman numeral", chord.function]);
   if (chord.confidence != null && Number.isFinite(chord.confidence)) rows.push(["Confidence", chord.confidence.toFixed(2)]);
   return rows;
 }

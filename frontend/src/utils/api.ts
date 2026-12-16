@@ -5583,8 +5583,40 @@ export interface AudioHarmonyChord {
   chord_scale?: string;
   /** Roman numeral in the local key. */
   function?: string | null;
+  /** Degree name in the local key, e.g. "Ⅱ7", "♭Ⅵ", "Ⅳm"; null for quartal and Blackadder chords. */
+  degree?: string | null;
+  category?: AudioHarmonyCategory | null;
+  /** E.g. "Ⅴ7/Ⅴ", "subⅤ7/Ⅰ", "Ⅱm7/Ⅳ", "N"; the degree name for most other chords. */
+  functional_label?: string | null;
+  /** For a modal_mixture chord: "parallel minor" or "parallel major". */
+  borrowed_from?: string | null;
+  /** The chord borrows only the minor sixth (Moll-Dur). */
+  moll_dur?: boolean;
+  /** Another reading of the same chord, e.g. "augmented sixth (German)". */
+  also?: string | null;
+  /** Near a key change: the chord read in the key before and after it. */
+  pivot?: { from: AudioHarmonyPivotSide; to: AudioHarmonyPivotSide } | null;
   /** Cosine of the span's treble chroma with the chord tones. */
   confidence?: number;
+}
+
+export type AudioHarmonyCategory =
+  | "diatonic"
+  | "modal_mixture"
+  | "secondary_dominant"
+  | "secondary_leading_tone"
+  | "related_two"
+  | "tritone_substitute"
+  | "neapolitan"
+  | "chromatic";
+
+export interface AudioHarmonyPivotSide {
+  /** E.g. "D major". */
+  key: string;
+  /** The chord as spelled in that key. */
+  label: string;
+  degree: string;
+  functional_label: string;
 }
 
 export interface AudioHarmony {

@@ -6,7 +6,10 @@ import { cn } from "@/lib/utils";
 import type { AudioHarmony, AudioHarmonyChord, AudioHarmonyTension } from "@/utils/api";
 import {
   chordBassLine,
+  chordCategoryBadge,
   chordDetailRows,
+  chordFunctionText,
+  chordPivotText,
   formatKeyTooltip,
   harmonyIndexAt,
   harmonyNextIndex,
@@ -50,6 +53,14 @@ function TensionChips({ tensions }: { tensions: AudioHarmonyTension[] }) {
         </span>
       ))}
     </span>
+  );
+}
+
+function CategoryBadge({ chord }: { chord: AudioHarmonyChord }) {
+  const badge = chordCategoryBadge(chord);
+  if (!badge) return null;
+  return (
+    <span className="shrink-0 rounded bg-sky-900/60 px-1 text-[11px] leading-4 text-sky-200">{badge}</span>
   );
 }
 
@@ -112,6 +123,8 @@ function HarmonyNow({ harmony, time, selected = null, onClearSelected, className
   const nextLabel = next ? (isNoChord(next) ? "No chord" : next.label) : null;
   const bassLine = chord && !noChord ? chordBassLine(chord) : null;
   const tensions = chord && !noChord ? chord.tensions ?? [] : [];
+  const functionText = chord ? chordFunctionText(chord) : null;
+  const pivotText = chord && !noChord ? chordPivotText(chord) : null;
 
   return (
     <section
@@ -133,7 +146,8 @@ function HarmonyNow({ harmony, time, selected = null, onClearSelected, className
           <span className={cn("min-w-0 truncate text-lg font-bold leading-7", noChord ? "text-gray-500" : "text-gray-50")}>
             {chordLabel}
           </span>
-          {chord?.function && <span className="shrink-0 font-mono text-xs text-violet-300">{chord.function}</span>}
+          {functionText && <span className="shrink-0 font-mono text-xs text-violet-300">{functionText}</span>}
+          {chord && !noChord && <CategoryBadge chord={chord} />}
           {nextLabel && (
             <span className="ml-auto min-w-0 shrink truncate text-[11px] text-gray-400">
               → {nextLabel} <span className="tabular-nums">{until != null ? `${until.toFixed(1)} s` : ""}</span>
@@ -160,12 +174,14 @@ function HarmonyNow({ harmony, time, selected = null, onClearSelected, className
           <div className="min-w-0 flex-1">
             <div className="text-[10px] uppercase tracking-wide text-gray-500">Chord</div>
             <div className={cn("truncate text-2xl font-bold leading-8", noChord ? "text-gray-500" : "text-gray-50")}>{chordLabel}</div>
-            {(chord?.function || bassLine) && (
-              <div className="truncate text-xs text-gray-300">
-                {chord?.function && <span className="mr-2 font-mono text-violet-300">{chord.function}</span>}
-                {bassLine}
+            {(functionText || bassLine) && (
+              <div className="flex min-w-0 items-center gap-2 text-xs text-gray-300">
+                {functionText && <span className="shrink-0 font-mono text-violet-300">{functionText}</span>}
+                {chord && !noChord && <CategoryBadge chord={chord} />}
+                {bassLine && <span className="min-w-0 truncate">{bassLine}</span>}
               </div>
             )}
+            {pivotText && <div className="truncate text-[11px] text-sky-300">Pivot: {pivotText}</div>}
             {tensions.length > 0 && <div className="mt-0.5"><TensionChips tensions={tensions} /></div>}
           </div>
           <div className="w-32 shrink-0 text-right">

@@ -4716,7 +4716,7 @@ paths:
         required: true
         schema:
           type: integer
-        example: 12917
+        example: 1234
       responses:
         '200':
           description: Edit history, newest edit first
@@ -4725,10 +4725,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/AudioEditHistoryResponse'
               example:
-                image_id: 910013
+                image_id: 1234
                 duration: 15.6
                 edits:
-                - image_id: 910013
+                - image_id: 1234
                   depth: 0
                   generation_type: outpaint_aud
                   operation: extend_backward
@@ -4757,7 +4757,7 @@ paths:
                     kind: scored
                     direction: null
                 origin:
-                  image_id: 910010
+                  image_id: 1200
                   generation_type: txt2aud
                 complete: true
         '400':
@@ -4768,6 +4768,121 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Unknown gallery id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: '`image_id` is not an integer'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /images/{image_id}/audio/report:
+    get:
+      tags:
+      - images
+      summary: Key, chords, seam measurements, noise and start/end of a gallery audio item
+      description: |
+        A report for checking a song without listening (an agent or a person), computed from the file at 24 kHz mono
+        and the item's edit history (`GET /images/{image_id}/audio/edit-history`, included as `edit_history`). The
+        last 8 reports stay in memory.
+
+        - `key`: a chromagram (the six octaves C2-B7 from an 8192-point STFT, each pitch class weighted equally,
+          log-compressed, with 30 % of each class's level removed from the class a fifth above it, where its 3rd
+          harmonic lands) correlated with the Albrecht-Shanahan major and minor profiles; `global` over the whole
+          song (with the runner-up and the correlation margin; all null for a silent file), `segments` from the 8 s
+          window centred on each 2 s step, merged where the key repeats (around a key change the window mixes both
+          keys, so a short segment of a third key can appear). Estimates: on 25 ACE Music songs the global key named
+          the requested key for 16/16 major and 7/9 minor keys (the misses read the relative major).
+        - `chords`: the major or minor triad with the highest cosine similarity per 1 s window every 0.5 s
+          (`N` when the window is 30 dB below the song's median level or no triad reaches 0.55), merged. Estimates.
+        - `declared_key`: for ACE Music, the key its plan declared and whether the global estimate names it.
+        - `seams`: every interior boundary of an edit span (`edge` start or end) with: levels in the 3 s before and
+          after (0.15 s guard), `dip_db` (lowest 40 ms level within 0.5 s minus the median level of the 6 s around),
+          `spectral_change` (64-band spectrum distance before/after divided by the song's median of the same
+          distance at points every 5 s; 1 = a typical 3 s change of this song), `chroma_similarity` and keys over
+          8 s on each side, the high-band (8-11.5 kHz) share and onset rates on each side.
+        - `noise`: whole seconds whose high-band share is more than 12 dB above the song's median while their
+          spectral flatness is more than twice its median (and the level is within 40 dB of the median), as ranges
+          with their length and whether nothing audible follows them (`at_song_end`); `sustained_noise_sec` sums
+          ranges of 3 s or more, or 10 s or more for a range at the song's end (fading tails raised both measures for
+          1-6 s in clean songs). Calibration: the two owner-judged noisy continuations sum 20 and 26 s, 24 clean
+          songs 0.
+        - `start_end`: peak of the first 5 ms over all channels at the file's own rate, leading silence, first time
+          within 12 dB of the median level, the RMS level of the last 100 ms, the level slope over the last 3 s and
+          whether the song ends in silence.
+
+        Files shorter than 0.5 s or undecodable are refused with 400. Seam fields that need 0.5 s on both sides are
+        null when one side is shorter.
+      operationId: getAudioReport
+      parameters:
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1234
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AudioReport'
+        '400':
+          description: The item is not audio, or its file cannot be decoded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Unknown gallery id, or the media file is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: '`image_id` is not an integer'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /images/{image_id}/audio/report.png:
+    get:
+      tags:
+      - images
+      summary: The audio report drawn as one PNG
+      description: |
+        The same report as `GET /images/{image_id}/audio/report`, drawn as one image: the level envelope with the edit
+        spans (the item's own stronger, ancestors fainter) and the item's own edit inputs (held hatched, read as a
+        top line, blends as steps from the old to the new side, the scored window dashed), a 64-band spectrogram, the
+        chromagram with chord labels, the key segments, the high-band share with noise ranges, and a 10 s zoom of
+        the spectrogram and level around each of the first 6 seams with its measurements.
+      operationId: getAudioReportPng
+      parameters:
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1234
+      responses:
+        '200':
+          description: PNG image
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: The item is not audio, or its file cannot be decoded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Unknown gallery id, or the media file is missing
           content:
             application/json:
               schema:
@@ -33953,7 +34068,7 @@ components:
         image_id:
           type: integer
           description: Gallery id of the edit
-          example: 12917
+          example: 1234
         depth:
           type: integer
           description: 0 = the requested item, 1 = its parent, and so on
@@ -34004,7 +34119,7 @@ components:
       properties:
         image_id:
           type: integer
-          example: 12917
+          example: 1234
         duration:
           type: number
           nullable: true
@@ -34023,7 +34138,7 @@ components:
           properties:
             image_id:
               type: integer
-              example: 12908
+              example: 1200
             generation_type:
               type: string
               example: txt2aud
@@ -34079,6 +34194,205 @@ components:
           type: integer
           description: Port this backend listens on (`backend/.port_info`)
           example: 8000
+    AudioReportKey:
+      type: object
+      properties:
+        key:
+          type: string
+          nullable: true
+          description: null for a silent file
+          example: G major
+        correlation:
+          type: number
+          nullable: true
+          example: 0.88
+        margin:
+          type: number
+          nullable: true
+          description: Correlation of the best key minus the runner-up's
+          example: 0.09
+        runner_up:
+          type: string
+          nullable: true
+          example: E minor
+    AudioReportSeam:
+      type: object
+      properties:
+        time:
+          type: number
+          example: 30.0
+        image_id:
+          type: integer
+          example: 1234
+        operation:
+          type: string
+          example: retake
+        edge:
+          type: string
+          enum: [start, end]
+        role:
+          type: string
+          enum: [regenerated, rerendered]
+        depth:
+          type: integer
+          example: 0
+        exact:
+          type: boolean
+        level_before_db:
+          type: number
+          nullable: true
+        level_after_db:
+          type: number
+          nullable: true
+        level_step_db:
+          type: number
+          nullable: true
+        dip_db:
+          type: number
+          nullable: true
+        spectral_change:
+          type: number
+          nullable: true
+          description: 1 = a typical 3 s change of this song
+        chroma_similarity:
+          type: number
+          nullable: true
+        key_before:
+          type: string
+          nullable: true
+        key_after:
+          type: string
+          nullable: true
+        key_relation:
+          type: string
+          nullable: true
+          enum: [same, fifth, relative, parallel, other, null]
+          description: How the keys before and after relate (fifth = dominant or subdominant in the same mode)
+        near_song_edge:
+          type: boolean
+          description: Within 3 s of the song's start or end, so one side is short or holds the song's own start/end
+        hf_share_before_db:
+          type: number
+          nullable: true
+        hf_share_after_db:
+          type: number
+          nullable: true
+        onset_rate_before:
+          type: number
+          nullable: true
+        onset_rate_after:
+          type: number
+          nullable: true
+    AudioReport:
+      type: object
+      properties:
+        image_id:
+          type: integer
+          example: 1234
+        generation_type:
+          type: string
+          example: repaint
+        filename:
+          type: string
+        duration:
+          type: number
+          example: 59.32
+        key:
+          type: object
+          properties:
+            global:
+              $ref: '#/components/schemas/AudioReportKey'
+            segments:
+              type: array
+              items:
+                type: object
+                properties:
+                  start:
+                    type: number
+                  end:
+                    type: number
+                  key:
+                    type: string
+                  correlation:
+                    type: number
+        chords:
+          type: array
+          items:
+            type: object
+            properties:
+              start:
+                type: number
+              end:
+                type: number
+              chord:
+                type: string
+                example: Am
+              score:
+                type: number
+        declared_key:
+          type: object
+          nullable: true
+          properties:
+            key:
+              type: string
+              example: G major
+            source:
+              type: string
+              example: ace_music_plan
+            matches_estimate:
+              type: boolean
+        seams:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudioReportSeam'
+        noise:
+          type: array
+          items:
+            type: object
+            properties:
+              start:
+                type: integer
+              end:
+                type: integer
+              hf_share_db:
+                type: number
+              hf_share_song_median_db:
+                type: number
+              seconds:
+                type: integer
+              at_song_end:
+                type: boolean
+                description: Nothing audible follows the range (a fading tail also raises both measures)
+        sustained_noise_sec:
+          type: integer
+          description: Seconds in noise ranges of at least 3 s, or at least 10 s for a range at the song's end
+        start_end:
+          type: object
+          properties:
+            first_5ms_peak_dbfs:
+              type: number
+              nullable: true
+            leading_silence_sec:
+              type: number
+              nullable: true
+            first_loud_sec:
+              type: number
+              nullable: true
+            last_100ms_level_db:
+              type: number
+              nullable: true
+            last_3s_slope_db_per_sec:
+              type: number
+              nullable: true
+            ends_in_silence:
+              type: boolean
+            song_median_level_db:
+              type: number
+        spectral_baseline_db:
+          type: number
+          nullable: true
+        edit_history:
+          $ref: '#/components/schemas/AudioEditHistoryResponse'
     ErrorResponse:
       type: object
       required:

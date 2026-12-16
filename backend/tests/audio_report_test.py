@@ -1,0 +1,110 @@
+"""Song report (utils.audio_report) on synthetic music: keys, chords, a modulation, seams, noise, start and end."""
+
+import numpy as np
+import soundfile as sf
+
+from utils import audio_report as ar
+
+RATE = 48000
+CHORDS = {"C": (48, 60, 64, 67), "F": (41, 53, 57, 60), "G": (43, 55, 59, 62), "Am": (45, 57, 60, 64),
+          "Dm": (38, 50, 53, 57), "E": (40, 52, 56, 59)}
+
+
+def _tone(notes, seconds, transpose=0):
+    t = np.arange(int(seconds * RATE)) / RATE
+    out = np.zeros_like(t)
+    for midi in notes:
+        f = 440.0 * 2 ** ((midi + transpose - 69) / 12)
+        for h in range(1, 6):
+            out += 0.6 ** (h - 1) * np.sin(2 * np.pi * h * f * t)
+    envelope = np.minimum(1, np.minimum(t, seconds - t) / 0.02)
+    return (0.05 * out * envelope).astype(np.float32)
+
+
+def _progression(names, seconds=2.0, transpose=0, repeats=2):
+    return np.concatenate([_tone(CHORDS[n], seconds, transpose) for _ in range(repeats) for n in names])
+
+
+def _write(tmp_path, mono, name="song.flac"):
+    path = tmp_path / name
+    sf.write(path, np.stack([mono, mono], axis=1), RATE)
+    return str(path)
+
+
+def _history(*edges):
+    return {"edits": [{"image_id": 7, "operation": "retake", "depth": 0, "exact": True,
+                       "regions": [{"start": start, "end": end, "role": "regenerated"} for start, end in edges]}]}
+
+
+def test_keys_chords_and_a_modulation(tmp_path):
+    major = ar.build_report(_write(tmp_path, _progression(["C", "F", "G", "C"])), {"edits": []})[0]
+    assert major["key"]["global"]["key"] == "C major"
+    names = [c["chord"] for c in major["chords"] if c["chord"] != "N"]
+    assert names[:4] == ["C", "F", "G", "C"]
+    minor = ar.build_report(_write(tmp_path, _progression(["Am", "Dm", "E", "Am"]), "minor.flac"), {"edits": []})[0]
+    assert minor["key"]["global"]["key"] == "A minor"
+    modulating = np.concatenate((_progression(["C", "F", "G", "C"]), _progression(["C", "F", "G", "C"], transpose=2)))
+    segments = ar.build_report(_write(tmp_path, modulating, "mod.flac"), _history((16.0, 32.0)))[0]["key"]["segments"]
+    assert segments[0]["key"] == "C major" and segments[-1]["key"] == "D major"
+
+
+def test_seam_measurements(tmp_path):
+    music = _progression(["C", "F", "G", "C"])
+    music[int(8.0 * RATE):int(8.4 * RATE)] = 0
+    report = ar.build_report(_write(tmp_path, music), _history((4.0, 8.0)))[0]
+    seams = {round(s["time"]): s for s in report["seams"]}
+    assert seams[8]["dip_db"] < -20 and seams[4]["dip_db"] > -6
+    assert seams[8]["edge"] == "end" and seams[4]["edge"] == "start" and seams[8]["image_id"] == 7
+    assert seams[4]["key_before"] == seams[4]["key_after"] == "C major" and seams[4]["chroma_similarity"] > 0.9
+    assert seams[4]["key_relation"] == "same" and not seams[4]["near_song_edge"]
+    assert report["spectral_baseline_db"] is not None and seams[4]["spectral_change"] is not None
+
+
+def test_noise_and_start_end(tmp_path):
+    music = _progression(["C", "F", "G", "C"])
+    rng = np.random.default_rng(0)
+    music[5 * RATE:8 * RATE] += rng.normal(0, 0.2, 3 * RATE).astype(np.float32)
+    silent = np.zeros(RATE // 2, np.float32)
+    report = ar.build_report(_write(tmp_path, np.concatenate((silent, music, silent, silent))), {"edits": []})[0]
+    assert report["noise"] and report["noise"][0]["start"] <= 6 and report["noise"][-1]["end"] >= 8
+    assert not any(item["at_song_end"] for item in report["noise"]) and report["sustained_noise_sec"] >= 3
+    start_end = report["start_end"]
+    assert 0.4 <= start_end["leading_silence_sec"] <= 0.56 and start_end["first_5ms_peak_dbfs"] < -100
+    assert start_end["ends_in_silence"]
+
+
+def test_key_names_and_png(tmp_path):
+    assert ar.parse_key("B♭ minor") == (10, "minor") and ar.parse_key("C# major") == (1, "major")
+    assert ar.parse_key("Eb major") == (3, "major") and ar.parse_key("bad") is None and ar.parse_key(None) is None
+    relation = ar.key_relation
+    assert relation("C major", "G major") == relation("G major", "C major") == "fifth"
+    assert relation("C major", "A minor") == relation("A minor", "C major") == "relative"
+    assert relation("C major", "C minor") == "parallel" and relation("C major", "D major") == "other"
+    assert relation("C major", "C major") == "same" and relation(None, "C major") is None
+    history = _history((4.0, 8.0))
+    report, features = ar.build_report(_write(tmp_path, _progression(["C", "F", "G", "C"])), history)
+    assert ar.render_png(report, features, history, "test").startswith(b"\x89PNG")
+
+
+def test_noise_times_stay_on_the_clock_late_in_a_song(tmp_path):
+    music = np.tile(_progression(["C", "F", "G", "C"]), 7)[:100 * RATE]
+    rng = np.random.default_rng(1)
+    music[80 * RATE:90 * RATE] += rng.normal(0, 0.2, 10 * RATE).astype(np.float32)
+    noise = ar.build_report(_write(tmp_path, music), {"edits": []})[0]["noise"]
+    assert len(noise) == 1 and 79 <= noise[0]["start"] <= 80 and 90 <= noise[0]["end"] <= 91
+
+
+def test_edge_cases(tmp_path):
+    import pytest
+    stereo = np.zeros((2 * RATE, 2), np.float32)
+    stereo[0, 0] = 1.0
+    stereo[RATE // 2:, :] = _tone(CHORDS["C"], 1.5)[:, None]
+    path = tmp_path / "click.flac"
+    sf.write(path, stereo, RATE)
+    report = ar.build_report(str(path), _history((0.2, 1.9)))[0]
+    assert report["start_end"]["first_5ms_peak_dbfs"] > -0.5
+    assert all("level_before_db" in seam and "spectral_change" in seam for seam in report["seams"])
+    silent = ar.build_report(_write(tmp_path, np.zeros(3 * RATE, np.float32), "silent.flac"), {"edits": []})[0]
+    assert silent["key"]["global"]["key"] is None and silent["noise"] == []
+    with pytest.raises(ValueError):
+        ar.build_report(_write(tmp_path, np.zeros(RATE // 100, np.float32), "short.flac"), {"edits": []})

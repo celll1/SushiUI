@@ -1,4 +1,5 @@
-"""Gallery audio analysis: waveform peaks, loudness/tempo analysis, spectrogram PNGs and edit history.
+"""Gallery audio analysis: waveform peaks, loudness/tempo analysis, spectrogram PNGs, edit history and the
+song report (key, chords, seams, noise; JSON and PNG).
 
 Keyed by gallery id; the client never sends a path. Contract and cache policy:
 docs/plans/MEDIA_PLAYER_DESIGN_2026-12.md §2. On disk, per file SHA-256
@@ -32,7 +33,7 @@ from api.param_defaults import MEDIA_ANALYSIS_CACHE, MEDIA_ANALYSIS_DEFAULTS, ME
 from config.settings import settings
 from database import get_gallery_db
 from database.models import GeneratedImage
-from utils import audio_analysis, audio_edit_history
+from utils import audio_analysis, audio_edit_history, audio_report
 from utils.image_utils import calculate_file_hash
 
 router = APIRouter()
@@ -496,20 +497,80 @@ async def get_audio_spectrogram(
     return _png_response(data)
 
 
-@router.get("/images/{image_id}/audio/edit-history")
-async def get_audio_edit_history(image_id: int, db: Session = Depends(get_gallery_db)):
+def _audio_item(image_id: int, db: Session, what: str) -> GeneratedImage:
     image = db.query(GeneratedImage).filter(GeneratedImage.id == image_id).first()
     if image is None:
         raise NotFoundError("Image not found", detail=f"image_id: {image_id}")
     if _media_kind(image) != "audio":
-        raise ValidationError("Edit history is for audio items", detail=f"image_id: {image_id}")
+        raise ValidationError(f"{what} is for audio items", detail=f"image_id: {image_id}")
+    return image
 
+
+def _edit_history(image: GeneratedImage, db: Session) -> dict:
     def find_parent(digest: str, before_id: int) -> Optional[GeneratedImage]:
         return (db.query(GeneratedImage)
                 .filter(GeneratedImage.image_hash == digest, GeneratedImage.id < before_id)
                 .order_by(GeneratedImage.id.desc()).first())
 
     return audio_edit_history.edit_history(image, find_parent)
+
+
+@router.get("/images/{image_id}/audio/edit-history")
+async def get_audio_edit_history(image_id: int, db: Session = Depends(get_gallery_db)):
+    return _edit_history(_audio_item(image_id, db, "Edit history"), db)
+
+
+_REPORT_MEMO_ENTRIES = 8
+_report_memo: "OrderedDict[tuple, tuple]" = OrderedDict()
+
+
+async def _audio_report(image_id: int, db: Session) -> tuple:
+    """``(report, features, history)``; the last few stay in memory, keyed by file, lineage and declared key."""
+    image = _audio_item(image_id, db, "The audio report")
+    path = _media_path(image)
+    if path is None or not os.path.isfile(path):
+        raise NotFoundError("Media file not found", detail=f"image_id: {image_id}")
+    history = _edit_history(image, db)
+    params = audio_edit_history.record_parameters(image)
+    metadata = params.get("ace_music_metadata") if isinstance(params.get("ace_music_metadata"), dict) else {}
+    declared_text = metadata.get("keyscale")
+    st = os.stat(path)
+    key = (image_id, path, st.st_size, st.st_mtime_ns, json.dumps(history, sort_keys=True), declared_text)
+    async with _single_flight(f"report:{image_id}"):
+        if key in _report_memo:
+            _report_memo.move_to_end(key)
+            return _report_memo[key]
+        try:
+            report, feats = await asyncio.to_thread(audio_report.build_report, path, history)
+        except (sf.LibsndfileError, RuntimeError, ValueError) as exc:
+            raise ValidationError("The audio could not be analysed", detail=str(exc)) from exc
+        declared = audio_report.parse_key(declared_text)
+        estimated = audio_report.parse_key(report["key"]["global"]["key"])
+        report = {"image_id": image_id, "generation_type": image.generation_type, "filename": image.filename,
+                  **report,
+                  "declared_key": {"key": declared_text, "source": "ace_music_plan",
+                                   "matches_estimate": declared == estimated} if declared else None,
+                  "edit_history": history}
+        _report_memo[key] = (report, feats, history)
+        while len(_report_memo) > _REPORT_MEMO_ENTRIES:
+            _report_memo.popitem(last=False)
+        return _report_memo[key]
+
+
+@router.get("/images/{image_id}/audio/report")
+async def get_audio_report(image_id: int, db: Session = Depends(get_gallery_db)):
+    return (await _audio_report(image_id, db))[0]
+
+
+@router.get("/images/{image_id}/audio/report.png")
+async def get_audio_report_png(image_id: int, db: Session = Depends(get_gallery_db)):
+    report, feats, history = await _audio_report(image_id, db)
+    declared = report["declared_key"]
+    title = (f"#{image_id} {report['generation_type']} {report['filename']} - {report['duration']:.2f} s - "
+             f"estimated key {report['key']['global']['key']}"
+             + (f" (declared {declared['key']})" if declared else ""))
+    png = await asyncio.to_thread(audio_report.render_png, report, feats, history, title)
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 def media_cache_digest(image: GeneratedImage) -> Optional[str]:

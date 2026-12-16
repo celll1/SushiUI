@@ -24,6 +24,7 @@ import TabbedOptions from "../common/TabbedOptions";
 import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
 import { AceMusicEndingControls } from "./AceMusicAudioControls";
+import AceMusicReferencePhrase, { AceMusicReferenceStartInput, aceMusicReferenceStart } from "./AceMusicReferencePhrase";
 import AudioWaveformEditor, { type AudioWaveformEditorProps } from "../common/AudioWaveformEditor";
 import Textarea, {
   GENERATION_LYRICS_HEIGHT_KEY,
@@ -144,6 +145,7 @@ interface Img2ImgParams extends ApiImg2ImgParams {
   ace_music_repaint_mode?: "rerender" | "retake" | "rearrange";
   ace_music_edit_score?: string;
   ace_music_reference_strength?: number;
+  ace_music_reference_start_sec?: number | null;
   ace_music_rerender_strength?: number;
 }
 
@@ -294,6 +296,7 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   ace_music_repaint_mode: "rerender",
   ace_music_edit_score: "",
   ace_music_reference_strength: 0.0,
+  ace_music_reference_start_sec: null,
   ace_music_rerender_strength: 1.0,
   ace_music_end_allowance_sec: 10.0,
   ace_music_end_fade_sec: 2.0,
@@ -1545,6 +1548,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         "ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
       }
+      if ("ace_music_reference_start_sec" in overlay) {
+        next.ace_music_reference_start_sec = overlay.ace_music_reference_start_sec as number | null;
+      }
       return next;
     });
   }, [isAudio, loadedArch, generationDefaults, params.audio_defaults_arch]);
@@ -2724,6 +2730,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             ? { ace_music_rerender_strength: params.ace_music_rerender_strength }
             : { ace_music_reference_strength: params.ace_music_reference_strength }
           : {}),
+        ...(freshIsAceMusic && aceMusicRepaintMode !== "rerender"
+          ? aceMusicReferenceStart(params.ace_music_reference_strength, params.ace_music_reference_start_sec) : {}),
         // MiniMax Music 3 repaint only. Omitted entirely, not sent as
         // undefined/null, when this architecture is not loaded, so ACE-Step's
         // request is byte-for-byte what it always was (CLAUDE.md: sending an
@@ -5768,6 +5776,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                   value={params.ace_music_reference_strength ?? DEFAULT_PARAMS.ace_music_reference_strength ?? 0}
                   onChange={(e) => setParams({ ...params, ace_music_reference_strength: parseFloat(e.target.value) })}
                 />
+                <AceMusicReferenceStartInput value={params.ace_music_reference_start_sec}
+                  strength={params.ace_music_reference_strength} emptyMeaning="The replaced frames"
+                  onChange={(v) => setParams({ ...params, ace_music_reference_start_sec: v })} />
                 <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
                   allowanceLabel="End allowance (seconds past the planned duration or the song length if longer, 0 = release budget)" />
               </div>
@@ -5839,6 +5850,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                       value={params.ace_music_reference_strength ?? DEFAULT_PARAMS.ace_music_reference_strength ?? 0}
                       onChange={(e) => setParams({ ...params, ace_music_reference_strength: parseFloat(e.target.value) })}
                     />
+                    <AceMusicReferenceStartInput value={params.ace_music_reference_start_sec}
+                      strength={params.ace_music_reference_strength} emptyMeaning="The replaced frames"
+                      onChange={(v) => setParams({ ...params, ace_music_reference_start_sec: v })} />
                   </>
                 ) : (
                   <div className="mt-3">
@@ -5855,6 +5869,14 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               </div>
               );
             })()}
+            {(params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode) !== "rerender" && (
+              <AceMusicReferencePhrase mode="replace" targetAudio={referenceAudioFile}
+                defaultAtSec={params.repaint_start ?? 0}
+                onBuilt={(r) => setParams((prev) => ({ ...prev, ace_music_edit_score: r.score,
+                  repaint_start: r.edit_start_sec,
+                  ...(prev.ace_music_repaint_mode === "rearrange" && r.edit_end_sec != null
+                    ? { repaint_end: r.edit_end_sec } : {}) }))} />
+            )}
 
             <div className="mt-2">
               <label className="block text-xs text-gray-400 mb-1">Seed</label>

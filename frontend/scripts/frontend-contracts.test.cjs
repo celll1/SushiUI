@@ -98,6 +98,28 @@ test('all 20 architectures preserve explicit scalars and defer omitted defaults 
   }
 });
 
+test('ACE Music reference fields reach aud2aud and audio outpaint only when set, and the phrase builder posts its form', async () => {
+  const sent = [], client = {get: imageModelGet('ace_music'), interceptors: {request: {use() {}}, response: {use() {}}},
+    async post(url, body) {sent.push({url, body: Object.fromEntries(body.entries())}); return {data: {score: 'X:1'}};}};
+  const api = load('utils/api.ts', {axios: {default: {create: () => client}}, './websocket': {},
+    './attentionSettings': {resolveSparseAttention: x => x ?? '', resolveGlobalAttentionType: x => x ?? 'normal',
+      resolveGlobalAttentionImpl: x => x ?? 'conduit', resolveGlobalAttentionMethod: x => x ?? 'normal'}, './trainingCapabilities': {}});
+  const song = new Blob(['synthetic']);
+  for (const method of ['generateAud2Aud', 'generateOutpaintAudio']) {
+    await api[method]({prompt: '', ace_music_reference_strength: 8, ace_music_reference_start_sec: 0}, song);
+    assert.equal(sent.at(-1).body.ace_music_reference_strength, '8', method);
+    assert.equal(sent.at(-1).body.ace_music_reference_start_sec, '0', method);
+    await api[method]({prompt: '', ace_music_reference_start_sec: null}, song);
+    assert.equal(Object.hasOwn(sent.at(-1).body, 'ace_music_reference_start_sec'), false, method);
+  }
+  await api.buildAceMusicReferenceScore({target_audio: song, at_sec: 12.5, mode: 'replace', level: 'skeleton',
+    transpose: false, source_image_id: 7, source_start_sec: null, source_end_sec: 20, reference_bpm: undefined});
+  const {url, body} = sent.at(-1);
+  assert.equal(url, '/audio/ace-music/reference-score');
+  assert.deepEqual(Object.keys(body).sort(), ['at_sec', 'level', 'mode', 'source_end_sec', 'source_image_id', 'target_audio', 'transpose']);
+  assert.deepEqual([body.at_sec, body.mode, body.level, body.transpose, body.source_image_id], ['12.5', 'replace', 'skeleton', 'false', '7']);
+});
+
 test('the queued Inpaint selector preserves model, sampler and preview settings through the real multipart transport', async () => {
   const name=path.join(sourceRoot,'components/generation/GenerationQueueProcessor.tsx');
   const source=ts.createSourceFile(name,fs.readFileSync(name,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);

@@ -19,6 +19,7 @@ import TabbedOptions from "../common/TabbedOptions";
 import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
 import { AceMusicEndingControls } from "./AceMusicAudioControls";
+import AceMusicReferencePhrase, { AceMusicReferenceStartInput, aceMusicReferenceStart } from "./AceMusicReferencePhrase";
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import Textarea, {
   GENERATION_LYRICS_HEIGHT_KEY,
@@ -187,6 +188,8 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   ace_music_extend_from?: "auto" | "end" | "point";
   ace_music_extend_point_sec?: number | null;
   ace_music_edit_score?: string;
+  ace_music_reference_strength?: number;
+  ace_music_reference_start_sec?: number | null;
   // ACE Music placement (UI state, sent as `placement`) and the extend_backward (intro) search controls.
   ace_music_placement?: "extend_forward" | "extend_backward";
   ace_music_prepend_candidates?: number;
@@ -433,6 +436,8 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   ace_music_end_allowance_sec: 10.0,
   ace_music_end_fade_sec: 2.0,
   ace_music_edit_score: "",
+  ace_music_reference_strength: 0.0,
+  ace_music_reference_start_sec: null,
   ace_music_placement: "extend_forward",
   // Fallback mirroring OUTPAINT_AUDIO_ARCH_OVERLAYS["ace_music"].
   ace_music_prepend_candidates: 4,
@@ -1340,8 +1345,11 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       const next: OutpaintPanelParams = { ...prev, audio_defaults_arch: _arch };
       if ("extend_duration_sec" in overlay) next.extend_duration_sec = overlay.extend_duration_sec as number;
       for (const key of ["ace_music_end_allowance_sec", "ace_music_end_fade_sec", "ace_music_prepend_candidates",
-        "ace_music_prepend_score_sec", "ace_music_prepend_transition_sec"] as const) {
+        "ace_music_prepend_score_sec", "ace_music_prepend_transition_sec", "ace_music_reference_strength"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
+      }
+      if ("ace_music_reference_start_sec" in overlay) {
+        next.ace_music_reference_start_sec = overlay.ace_music_reference_start_sec as number | null;
       }
       if ("ace_music_prepend_intro_tag" in overlay) {
         next.ace_music_prepend_intro_tag = overlay.ace_music_prepend_intro_tag as boolean;
@@ -2485,7 +2493,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           ...(params.audio_defaults_arch === "ace_music" ? {
             ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
             ace_music_end_fade_sec: params.ace_music_end_fade_sec,
+            ace_music_reference_strength: params.ace_music_reference_strength,
           } : {}),
+          ...aceMusicReferenceStart(params.ace_music_reference_strength, params.ace_music_reference_start_sec),
         } : isMusic3 ? {
           placement: "extend_forward" as const,
           extend_duration_sec: params.extend_duration_sec,
@@ -4185,6 +4195,25 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                     Empty keeps the song&apos;s score. Bars before the join should be the song&apos;s own bars.
                   </p>
                 </div>
+                <div>
+                  <Slider
+                    label="Reference strength (pull toward the song's own notes, 0 = none)"
+                    min={0}
+                    max={20}
+                    step={0.5}
+                    value={params.ace_music_reference_strength ?? DEFAULT_PARAMS.ace_music_reference_strength ?? 0}
+                    onChange={(e) => setParams({ ...params, ace_music_reference_strength: parseFloat(e.target.value) })}
+                  />
+                  <AceMusicReferenceStartInput value={params.ace_music_reference_start_sec}
+                    strength={params.ace_music_reference_strength}
+                    emptyMeaning="The song's frames after the join (none at its end)"
+                    onChange={(v) => setParams({ ...params, ace_music_reference_start_sec: v })} />
+                </div>
+                <AceMusicReferencePhrase mode="insert" targetAudio={audioFile}
+                  defaultAtSec={(params.ace_music_extend_from ?? "auto") === "point"
+                    ? params.ace_music_extend_point_sec ?? null : audioDurationSec}
+                  onBuilt={(r) => setParams((prev) => ({ ...prev, ace_music_edit_score: r.score,
+                    ace_music_extend_from: "point", ace_music_extend_point_sec: r.edit_start_sec }))} />
                 <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
                   allowanceLabel="End allowance (seconds past the new plan duration, 0 = release budget)" />
                 <p className="text-xs text-gray-500">

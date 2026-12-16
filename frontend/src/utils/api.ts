@@ -1947,6 +1947,8 @@ export interface Aud2AudParams {
   ace_music_edit_score?: string;
   // Retake/rearrange only: logit pull toward the song's own tokens (0 = none).
   ace_music_reference_strength?: number;
+  // Retake/rearrange: song second the reference passage starts at; null = the frames the edit replaces.
+  ace_music_reference_start_sec?: number | null;
   // Rerender only: flow time the range is redrawn from (1 = from noise).
   ace_music_rerender_strength?: number;
   // ACE Music retake ending; `undefined` resolves from the aud2aud overlay.
@@ -2018,6 +2020,9 @@ export interface OutpaintAudioParams {
   ace_music_end_fade_sec?: number;
   // ACE Music extend_forward: ABC score followed from the join on; empty keeps the song's score.
   ace_music_edit_score?: string;
+  // ACE Music extend_forward: reference pull (0 = none) and its passage start (null = the song's frames from the join).
+  ace_music_reference_strength?: number;
+  ace_music_reference_start_sec?: number | null;
   // ACE Music extend_backward (intro); `undefined` resolves from the outpaint overlay.
   ace_music_prepend_candidates?: number;
   ace_music_prepend_score_sec?: number;
@@ -4357,6 +4362,7 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
     appendGenerationScalar(formData, params, "ace_music_edit_score");
   }
   appendGenerationScalar(formData, params, "ace_music_reference_strength");
+  appendGenerationScalar(formData, params, "ace_music_reference_start_sec");
   appendGenerationScalar(formData, params, "ace_music_rerender_strength");
   appendGenerationScalar(formData, params, "ace_music_end_allowance_sec");
   appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
@@ -5208,6 +5214,8 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
   if (params.ace_music_edit_score) {
     appendGenerationScalar(formData, params, "ace_music_edit_score");
   }
+  appendGenerationScalar(formData, params, "ace_music_reference_strength");
+  appendGenerationScalar(formData, params, "ace_music_reference_start_sec");
   appendGenerationScalar(formData, params, "ace_music_prepend_candidates");
   appendGenerationScalar(formData, params, "ace_music_prepend_score_sec");
   appendGenerationScalar(formData, params, "ace_music_prepend_transition_sec");
@@ -5435,6 +5443,62 @@ export interface AudioEditHistoryResponse {
 
 export const getAudioEditHistory = async (imageId: number, signal?: AbortSignal): Promise<AudioEditHistoryResponse> =>
   (await api.get(`/images/${imageId}/audio/edit-history`, { signal })).data;
+
+/** insert = outpaint extend_forward from the bar; replace = aud2aud retake / rearrange over the phrase's bars. */
+export type AceMusicReferenceMode = "insert" | "replace";
+export type AceMusicReferenceLevel = "full" | "melody" | "skeleton" | "chords";
+
+/** POST /audio/ace-music/reference-score: exactly one of `source_image_id` / `reference_audio`. Omitted fields use the server defaults. */
+export interface AceMusicReferenceScoreRequest {
+  /** The song file as the gallery holds it (matched by content hash). */
+  target_audio: Blob;
+  at_sec: number;
+  mode?: AceMusicReferenceMode;
+  level?: AceMusicReferenceLevel;
+  transpose?: boolean;
+  source_image_id?: number | null;
+  /** Source song seconds, or the trim of `reference_audio`. */
+  source_start_sec?: number | null;
+  source_end_sec?: number | null;
+  /** A recording of one sung or played line. */
+  reference_audio?: Blob | null;
+  reference_bpm?: number | null;
+}
+
+export interface AceMusicReferenceScore {
+  image_id: number;
+  source_image_id: number | null;
+  /** The song's score with the phrase written in; pass as `ace_music_edit_score`. */
+  score: string;
+  edit_start_sec: number;
+  /** Mode replace only. */
+  edit_end_sec: number | null;
+  /** 0-based. */
+  bar: number;
+  reference_bars: number;
+  bar_seconds: number;
+  melody_voice: string;
+  target_key: string;
+  written_key: string;
+  transposition_semitones: number;
+  level: string;
+  mode: string;
+  source: Record<string, unknown>;
+  warnings: string[];
+}
+
+export const buildAceMusicReferenceScore = async (
+  request: AceMusicReferenceScoreRequest, signal?: AbortSignal,
+): Promise<AceMusicReferenceScore> => {
+  const { target_audio, reference_audio, ...fields } = request;
+  const formData = new FormData();
+  formData.append("target_audio", target_audio);
+  if (reference_audio) formData.append("reference_audio", reference_audio);
+  for (const key of Object.keys(fields)) appendGenerationScalar(formData, fields, key);
+  return (await api.post("/audio/ace-music/reference-score", formData, {
+    headers: { "Content-Type": "multipart/form-data" }, signal,
+  })).data;
+};
 
 /** PNG of the STFT magnitude; the frequency axis is the caller's `min_freq`..`max_freq` on `scale`. */
 export const getAudioSpectrogram = async (imageId: number, query: AudioSpectrogramQuery, signal?: AbortSignal): Promise<Blob> =>

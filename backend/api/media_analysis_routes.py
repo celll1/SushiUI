@@ -1,5 +1,6 @@
-"""Gallery audio analysis: waveform peaks, loudness/tempo analysis, spectrogram PNGs, edit history and the
-song report (key, chords, seams, noise; JSON and PNG).
+"""Gallery audio analysis: waveform peaks, loudness/tempo analysis, spectrogram PNGs, edit history, the song
+report (key, chords, seams, noise; JSON and PNG) and keys and chords over time (utils.harmony; also for an uploaded
+clip, by its SHA-256).
 
 Keyed by gallery id; the client never sends a path. Contract and cache policy:
 docs/plans/MEDIA_PLAYER_DESIGN_2026-12.md §2. On disk, per file SHA-256
@@ -11,6 +12,7 @@ Video and libsndfile-undecodable audio are decoded by ffmpeg on demand.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import io
 import json
 import math
@@ -21,7 +23,7 @@ import subprocess
 import threading
 import time
 from collections import OrderedDict
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, suppress
 from typing import Any, Callable, Dict, Literal, Optional, Tuple
 
 import numpy as np
@@ -36,7 +38,8 @@ from api.param_defaults import (ACE_MUSIC_REFERENCE_DEFAULTS, MEDIA_ANALYSIS_CAC
 from config.settings import settings
 from database import get_gallery_db
 from database.models import GeneratedImage
-from utils import abc_score, ace_music_reference, audio_analysis, audio_edit_history, audio_report, pitch_track
+from utils import (abc_score, ace_music_reference, audio_analysis, audio_edit_history, audio_report, harmony,
+                   pitch_track)
 from utils.image_utils import calculate_file_hash
 
 router = APIRouter()
@@ -424,6 +427,90 @@ async def get_audio_analysis(image_id: int, db: Session = Depends(get_gallery_db
             await _build_once(item, (path,), build)
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
+
+
+def _sweep_stale(directory: str, age_seconds: float = 3600.0) -> None:
+    """Remove uploads a stopped process left behind."""
+    with suppress(OSError):
+        for entry in os.scandir(directory):
+            if entry.is_file() and time.time() - entry.stat().st_mtime > age_seconds:
+                with suppress(OSError):
+                    os.remove(entry.path)
+
+
+def _harmony_path(directory: str) -> str:
+    return os.path.join(directory, f"harmony.{harmony.VERSION}.json")
+
+
+async def _harmony(item: _Item) -> dict:
+    """Keys and chords of an item, built once per content digest."""
+    path = _harmony_path(item.directory)
+    with _pinned(item.digest):
+        if not os.path.isfile(path):
+            source = await _open_source(item)
+
+            def build() -> None:
+                mono = harmony.mono_from_blocks(source.blocks(0, None, audio_analysis.BLOCK_FRAMES),
+                                                source.sample_rate)
+                _write_atomic(path, json.dumps(harmony.analyze(mono), ensure_ascii=False).encode("utf-8"))
+
+            try:
+                await _build_once(item, (path,), build)
+            except ValueError as exc:
+                raise ValidationError("The audio could not be analysed", detail=str(exc)) from exc
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+
+@router.get("/images/{image_id}/audio/harmony")
+async def get_audio_harmony(image_id: int, db: Session = Depends(get_gallery_db)):
+    return await _harmony(await _resolve(image_id, db))
+
+
+@router.get("/audio/harmony/{digest}")
+async def get_cached_audio_harmony(digest: str):
+    """The analysis of audio already analysed (by its SHA-256), so a client need not upload it again."""
+    if _valid_digest(digest) is None:
+        raise ValidationError("Invalid digest", detail="Expected 64 lowercase hexadecimal characters")
+    await _ensure_index()
+    path = _harmony_path(os.path.join(_cache_root(), digest))
+    if not os.path.isfile(path):
+        raise NotFoundError("No harmony analysis for this audio", detail=f"digest: {digest}")
+    _index.touch(digest)
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+@router.post("/audio/harmony")
+async def analyze_audio_harmony(audio: UploadFile = File(...)):
+    """Keys and chords of an uploaded clip (a panel input that is not a gallery row), cached by its SHA-256."""
+    data = await audio.read()
+    if not data:
+        raise ValidationError("The uploaded audio is empty")
+    digest = hashlib.sha256(data).hexdigest()
+    await _ensure_index()
+    directory = os.path.join(_cache_root(), digest)
+    if os.path.isfile(_harmony_path(directory)):
+        _index.touch(digest)
+        with open(_harmony_path(directory), "r", encoding="utf-8") as f:
+            return json.load(f)
+    suffix = os.path.splitext(audio.filename or "")[1].lower()
+    suffix = suffix if suffix in _AUDIO_EXTS | _VIDEO_EXTS else ""
+    # Outside the digest directories, so the upload never counts against (or is evicted with) the cache budget.
+    uploads = os.path.join(_cache_root(), "uploads")
+    await asyncio.to_thread(_sweep_stale, uploads)
+    upload = os.path.join(uploads, f"{digest}.{os.getpid()}-{time.time_ns()}{suffix}")
+    with _pinned(digest):
+        try:
+            await asyncio.to_thread(_write_atomic, upload, data)
+            return await _harmony(_Item(0, upload, "audio", digest))
+        except APIError as exc:
+            if exc.message in ("Audio probe failed", "Audio decode failed"):
+                raise ValidationError("The uploaded file has no decodable audio", detail=exc.detail) from exc
+            raise
+        finally:
+            with suppress(OSError):
+                os.remove(upload)
 
 
 def _remember_png(key: tuple, png: bytes) -> None:

@@ -4561,6 +4561,157 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /images/{image_id}/audio/harmony:
+    get:
+      tags:
+      - images
+      summary: Keys and chords over time of a gallery audio or video item
+      description: |
+        Local keys and chords along the item's beats, computed once per file content and cached with the other
+        analysis files (see `GET /images/{image_id}/audio/peaks`).
+
+        **Method** (no extra dependencies; an estimate):
+        - Notes: an STFT (8192 samples at 22.05 kHz, hop 1024) on a tenth-of-a-semitone log-frequency grid,
+          tuned to the song's own pitch offset, reduced to semitones A0-C8, whitened over +-1 octave and
+          explained by non-negative least squares as notes with decaying harmonics (the Chordino approach).
+          Treble and bass chroma weigh those notes by register.
+        - Beats: dynamic programming over an onset envelope (Ellis 2007), tempo prior centred on 120 BPM.
+        - Keys: Viterbi over the 24 major/minor key profiles (Albrecht & Shanahan) of 16-beat windows.
+        - Chords: per beat, every root x quality x bass candidate is scored by the cosine of its chord tones
+          with the treble chroma (the bass counted in), the bass salience of its bass note and a prior for
+          simpler chords; a Viterbi path penalises changes. Qualities: major, minor, dominant 7th, major 7th,
+          minor 7th, 6th, minor 6th, minor-major 7th, power (5), sus4, 7sus4, sus2, diminished, half-diminished
+          (m7(b5)), diminished 7th, augmented (with 7th, with major 7th), quartal stacks and the Blackadder chord
+          (an augmented triad a whole tone above the bass, also read as 7(9,#11) without its third). A bass that
+          is a chord tone gives an inversion (`base_chord`, `inversion`); a bass outside it gives a slash chord
+          with its `reading` on the bass, and a slash or inversion whose reading on the bass is a seventh or sixth
+          chord with fewer tensions is named on the bass (rootless voicings; the slash form stays in
+          `upper_structure`).
+        - Tensions: non-chord pitch classes of the chord's span at half the level of its strongest chord tone
+          or more, named for the chord (#9 over a major third, b5 / #5 without a perfect fifth, 6 / add9 without
+          a seventh). The chord scale comes from the local key (its mode on the root, a minor key's raised 7th, a
+          dominant's Mixolydian or Mixolydian b9 b13 toward a minor target); `available_tensions` are its tones
+          that are not chord tones and not a minor 9th above one (on a dominant 7th only the third counts). Roots
+          and basses are spelled from the key's scale, a dominant from the root it resolves to, a diminished
+          chord as the leading tone of the next chord.
+
+        **Measured**: a synthetic 16-chord progression over a click (inversions, slash, rootless voicings,
+        Blackadder, augmented, diminished 7th, half-diminished, sus4, tensions) was named exactly. Against the
+        chord symbols of the scores 13 generated songs were written from (aligned to the audio; the songs do
+        not follow their scores exactly), the root matched on 71.2 % of beats and root plus major/minor on
+        53.8 % (a solo piano song 82 % / 82 %, rock songs with power chords and a vocal melody 72-80 % / 30-36 %).
+        Melody notes, drums and dense mixes reach the chroma as well.
+
+        Silence gives no beats, a null tempo and tuning and one "N" chord; a clip too short to hold a tempo is
+        divided on a 0.5 s grid.
+      operationId: getAudioHarmony
+      parameters:
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 1234
+      responses:
+        '200':
+          description: Keys and chords
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AudioHarmony'
+        '400':
+          description: The item is not audio or video, has no decodable audio, or no samples
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Unknown gallery id, or the media file is missing on disk
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The audio could not be decoded or ffmpeg extraction failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /audio/harmony:
+    post:
+      tags:
+      - images
+      summary: Keys and chords over time of an uploaded clip
+      description: |
+        `GET /images/{image_id}/audio/harmony` for audio that is not a gallery row (a panel input). The result
+        is cached under the upload's SHA-256, shared with a gallery row of the same bytes; ask
+        `GET /audio/harmony/{digest}` first to skip the upload. The upload itself is not kept.
+      operationId: analyzeAudioHarmony
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - audio
+              properties:
+                audio:
+                  type: string
+                  format: binary
+                  description: Any audio libsndfile or ffmpeg can decode
+      responses:
+        '200':
+          description: Keys and chords
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AudioHarmony'
+        '400':
+          description: An empty upload, no audio libsndfile or ffmpeg can decode, or no samples
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The audio could not be decoded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /audio/harmony/{digest}:
+    get:
+      tags:
+      - images
+      summary: A cached keys-and-chords analysis by the audio's SHA-256
+      operationId: getCachedAudioHarmony
+      parameters:
+      - name: digest
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        example: 3f1d9c0b6a5e4f2d8c7b6a5948372615a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9
+      responses:
+        '200':
+          description: Keys and chords
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AudioHarmony'
+        '400':
+          description: The digest is not 64 lowercase hexadecimal characters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No analysis of that audio is cached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /images/{image_id}/audio/spectrogram.png:
     get:
       tags:
@@ -34922,6 +35073,153 @@ components:
           type: array
           items:
             type: string
+    AudioHarmony:
+      type: object
+      properties:
+        duration:
+          type: number
+          example: 244.28
+        tuning_semitones:
+          type: number
+          nullable: true
+          description: The song's pitch offset from A = 440 Hz in semitones, to a tenth of a semitone (null for
+            silence)
+          example: 0.0
+        tempo_bpm:
+          type: number
+          nullable: true
+          description: 60 / the median beat interval
+          example: 90.7
+        beats:
+          type: array
+          items:
+            type: number
+          example: [0.42, 1.08, 1.74]
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudioHarmonyKey'
+        chords:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudioHarmonyChord'
+    AudioHarmonyKey:
+      type: object
+      properties:
+        start:
+          type: number
+          example: 0.0
+        end:
+          type: number
+          example: 194.7
+        key:
+          type: string
+          example: D major
+        tonic:
+          type: string
+          example: D
+        mode:
+          type: string
+          enum: [major, minor]
+        scale:
+          type: array
+          items:
+            type: string
+          description: The key's scale, spelled
+          example: [D, E, F♯, G, A, B, C♯]
+        scale_name:
+          type: string
+          example: Ionian (major)
+    AudioHarmonyTension:
+      type: object
+      properties:
+        degree:
+          type: string
+          example: '9'
+        available:
+          type: boolean
+          description: Whether the chord scale offers it (see `available_tensions`)
+    AudioHarmonyChord:
+      type: object
+      properties:
+        start:
+          type: number
+          example: 40.01
+        end:
+          type: number
+          example: 42.67
+        label:
+          type: string
+          description: The chord as written, with tensions and a slash bass ("N" = no chord)
+          example: Cmaj7(9)/E
+        base_chord:
+          type: string
+          description: The chord without its bass (for an inversion, the chord inverted)
+          example: Cmaj7(9)
+        root:
+          type: string
+          example: C
+        bass:
+          type: string
+          example: E
+        bass_role:
+          type: string
+          description: root, 2nd, 3rd, 4th, 5th, 6th, 7th, or outside (a bass that is not a chord tone)
+          example: 3rd
+        inversion:
+          type: integer
+          nullable: true
+          description: 0 root position, 1-3 the chord tone in the bass; null for an outside bass
+          example: 1
+        special:
+          type: string
+          nullable: true
+          enum: [blackadder, quartal, null]
+        reading:
+          type: string
+          nullable: true
+          description: The same notes named on the bass (slash chords and special chords)
+          example: D7(9,♯11) no3
+        upper_structure:
+          type: string
+          nullable: true
+          description: The slash form when the chord was named on its bass instead
+          example: Esus4(♭9)/G
+        quality:
+          type: string
+          nullable: true
+          description: maj, min, dom7, maj7, min7, maj6, min6, minmaj7, power, sus4, dom7sus4, sus2, dim, hdim7,
+            dim7, aug, aug7, augmaj7, quartal, quartal4 or blackadder; null for "N"
+          example: maj7
+        group:
+          type: string
+          example: major
+        tension_names:
+          type: array
+          items:
+            type: string
+          example: ['9']
+        tensions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudioHarmonyTension'
+        available_tensions:
+          type: array
+          items:
+            type: string
+          example: ['9', '13']
+        chord_scale:
+          type: string
+          example: Ionian
+        function:
+          type: string
+          nullable: true
+          description: Roman numeral in the local key (secondary dominants as V7/x)
+          example: Imaj7
+        confidence:
+          type: number
+          description: Cosine of the span's treble chroma with the chord tones
+          example: 0.83
     AudioReportScore:
       type: object
       description: The song's ABC score measured on the audio; only `error` when the score cannot be parsed.

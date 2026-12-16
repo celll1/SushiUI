@@ -114,6 +114,41 @@ Viterbi path with a change penalty of 0.6 smooths the per-beat choice; runs of o
   tone. Chord tones are spelled by letter steps from the root; past a double accidental the plainest name is used.
 - `function`: roman numeral in the local key; a dominant 7th resolving down a fifth to a diatonic non-tonic root is
   `V7/x`, with `x` lower case when the target's diatonic triad is minor or diminished.
+- Symmetric chords (`_symmetric_root`): a diminished 7th has four equal roots and an augmented triad three. The root
+  is picked by weight: it resolves to the next chord (a leading tone up a half step: 2, a dominant down a fifth: 2),
+  it is shared with the previous or next chord (1.5), it is the bass (1), plus 0.25 per tone the key's scale spells
+  that way (a minor key counts its leading tone). The inversion rule (step 4 above) is skipped for them, or it
+  would put the root back on the bass.
+
+### 6. Functions (`utils/harmony_function.py`)
+
+Every chord except quartal and Blackadder chords gets, in its local key:
+
+- `degree`: the degree name, counted against the tonic's major scale in both modes (♭Ⅲ, ♭Ⅵ, ♭Ⅶ in minor), the
+  numeral from the root's letter and the accidental from its spelling (♯Ⅳ for F♯, ♭Ⅴ for G♭ in C), plus the chord
+  suffix: `Ⅳm`, `Ⅱ7`, `♭Ⅵ`, `Ⅶm7(♭5)`.
+- `category`, first match wins:
+
+  | Category | Rule | Label |
+  |---|---|---|
+  | diatonic | every tone in the key's scale (a minor key: natural, harmonic or melodic) | the degree; a diatonic dominant 7th resolving down a fifth off the tonic is `Ⅴ7/x` (♭Ⅶ7 -> ♭Ⅲ in minor) |
+  | secondary_dominant (resolving) | major triad, dominant 7th or aug7 a fifth above a major or minor scale degree other than the tonic (a minor key's Ⅴ counts as major), followed by that degree; the following chord's third names the target | `Ⅴ7/Ⅴ` (Doppeldominante), `Ⅴ7/Ⅵm` |
+  | tritone_substitute | dominant 7th followed by a chord a half step down | `subⅤ7/Ⅰ`; ♭Ⅵ7 -> Ⅴ also carries `also: augmented sixth (German)` |
+  | neapolitan | major triad on ♭Ⅱ | `N` |
+  | modal_mixture | every tone in the parallel key's scale (major key: natural or harmonic minor; minor key: major); `moll_dur` when only the minor sixth is borrowed (Ⅳm, Ⅱm7(♭5), Ⅶdim7) | the degree, `borrowed_from` |
+  | secondary_dominant (unresolved) | as above without the resolution | |
+  | secondary_leading_tone | diminished, dim7 or m7(♭5) a half step under a major or minor scale degree, followed by it (or last) | `Ⅶ°7/Ⅱm` |
+  | chromatic | none of these | the degree |
+
+  So the tonic major in a minor key is `Ⅴ/Ⅳm` when it moves to Ⅳm and a borrowed (Picardy) tonic when it ends a
+  phrase. After classifying, a minor or half-diminished chord a fourth under a non-diatonic secondary dominant
+  becomes its `related_two` (`Ⅴm7 Ⅰ7` in major: `Ⅱm7/Ⅳ Ⅴ7/Ⅳ`; the parallel-key fields are dropped); a diatonic
+  one keeps its category and gains the reading in parentheses (`Ⅲm7 (Ⅱm7/Ⅱm)` before Ⅵ7). Chords marked
+  `special` (quartal, Blackadder, including an augmented triad read as Blackadder over its bass) get no function.
+- `pivot` (`_pivots`): at each key change, among the chords within `PIVOT_WINDOW_BEATS` (8) beats of it, the last
+  chord before the first one only the new key holds, when both keys hold it as a diatonic chord and no chord only
+  the old key holds follows it. It gets both readings with its tensions; a symmetric chord is respelled for each
+  key (the old key without its resolution into the new one): `Bdim7` in C minor = `G♯dim7/B` in A minor.
 
 ## API and cache
 
@@ -136,8 +171,11 @@ Viterbi path with a change penalty of 0.6 smooths the per-beat choice; runs of o
   lanes, and maps time with the shared `timeToX`. Key band (16 px, hue by circle-of-fifths position, minor darker)
   over chord blocks (28 px at `lg` and up, 40 px below); "N" is a gap; labels hide under 14 px. A tap selects a chord
   and shows its details in `HarmonyNow`.
-- `HarmonyNow`: current key and scale, current chord, function, bass/inversion, tensions, next chord and the seconds
-  until it, from `transport.currentTime` (the cursor while stopped in the input editor); one row under 520 px width.
+- `HarmonyNow`: current key and scale, current chord, its degree and function (`Ⅱ7 = Ⅴ7/Ⅴ`), a badge for a
+  chord outside the key (Borrowed, Secondary dominant, Related Ⅱ, ...), a pivot line at key changes, bass/inversion,
+  tensions, next chord and the seconds until it, from `transport.currentTime` (the cursor while stopped in the
+  input editor); one row under 520 px width. `chordDetailRows` (details and lane tooltips) adds Category, Also read
+  as, Pivot and the Roman numeral.
 - Toggles: "Harmony" in the player's lane toggles (default on, stored with the other lanes) and in the input editor
   (`localStorage` key `audio_input_harmony`).
 
@@ -167,6 +205,11 @@ Viterbi path with a change penalty of 0.6 smooths the per-beat choice; runs of o
 
 Current numbers on all 33 scored gallery songs (8,164 beats): root 73.8 %, majmin 64.0 %, sevenths 44.0 %;
 chords without a third on 5.3 % of beats against 0.9 % in the scores.
+
+The bench also measures functions: the answer chord's category comes from the same classifier applied to the
+score's chord symbol in the score's key. On the development half: category agreement 82.4 % of beats; of beats the
+answer puts outside the key, 39.3 % get that category (`outside_recall`); of beats the estimate puts outside the key,
+33.8 % match the answer (`outside_precision`). Key errors (key agreement 71.4 %) and misread chords both land here.
 
 ### What was tried
 

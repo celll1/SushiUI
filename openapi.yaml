@@ -4596,6 +4596,11 @@ paths:
           that are not chord tones and not a minor 9th above one (on a dominant 7th only the third counts). Roots
           and basses are spelled from the key's scale, a dominant from the root it resolves to, a diminished
           chord as the leading tone of the next chord.
+        - Functions: each chord's degree name in its local key (`degree`), its `category` (diatonic, borrowed
+          from the parallel key, secondary dominant or leading-tone chord, related Ⅱ, tritone substitute,
+          Neapolitan, chromatic) and `functional_label`. A diminished 7th or augmented triad is named on the root
+          that weighs most: resolving to the next chord, shared with a neighbouring chord, in the bass, and spelled
+          by the key's scale each add weight. At a key change, a chord both keys hold gets both readings (`pivot`).
 
         **Measured**: a synthetic 16-chord progression over a click (inversions, slash, rootless voicings,
         Blackadder, augmented, diminished 7th, half-diminished, sus4, tensions) was named exactly. Against the
@@ -35218,10 +35223,79 @@ components:
           nullable: true
           description: Roman numeral in the local key (secondary dominants as V7/x)
           example: Imaj7
+        degree:
+          type: string
+          nullable: true
+          description: Degree name in the local key, counted against the tonic's major scale in both modes (♭Ⅲ,
+            ♭Ⅵ, ♭Ⅶ in minor) and spelled from the root; null for quartal and Blackadder chords
+          example: Ⅱ7
+        category:
+          type: string
+          nullable: true
+          enum: [diatonic, modal_mixture, secondary_dominant, secondary_leading_tone, related_two,
+            tritone_substitute, neapolitan, chromatic, null]
+          description: "diatonic: in the key's scale (a minor key also counts its harmonic and melodic forms).
+            modal_mixture: in the parallel key's scale instead. secondary_dominant: a major triad, dominant 7th or
+            augmented 7th a fifth above a major or minor scale degree (resolving to it, or not in the parallel
+            key). secondary_leading_tone: a diminished chord a half step under one, moving to it or ending the
+            passage. related_two: a minor or
+            half-diminished chord a fourth under a secondary dominant. tritone_substitute: a dominant 7th
+            resolving down a half step. neapolitan: the major triad on ♭Ⅱ. chromatic: none of these."
+          example: secondary_dominant
+        functional_label:
+          type: string
+          nullable: true
+          description: The chord's function written out (Ⅴ7/Ⅴ, Ⅶ°7/Ⅱm, subⅤ7/Ⅰ, Ⅱm7/Ⅳ, N); the degree name for
+            a diatonic or borrowed chord
+          example: Ⅴ7/Ⅴ
+        borrowed_from:
+          type: string
+          nullable: true
+          enum: [parallel minor, parallel major, null]
+          description: For a modal_mixture chord, the key it is taken from
+        moll_dur:
+          type: boolean
+          description: A modal_mixture chord in a major key that takes only the minor sixth from the parallel minor
+            (Ⅳm, Ⅱm7(♭5), Ⅶdim7)
+        also:
+          type: string
+          nullable: true
+          description: Another reading of the same chord
+          example: augmented sixth (German)
+        pivot:
+          allOf:
+          - $ref: '#/components/schemas/AudioHarmonyPivot'
+          nullable: true
+          description: At a key change, the last chord before the first one only the new key holds, when both keys
+            hold it as a diatonic chord
         confidence:
           type: number
           description: Cosine of the span's treble chroma with the chord tones
           example: 0.83
+    AudioHarmonyPivot:
+      type: object
+      properties:
+        from:
+          $ref: '#/components/schemas/AudioHarmonyPivotSide'
+        to:
+          $ref: '#/components/schemas/AudioHarmonyPivotSide'
+    AudioHarmonyPivotSide:
+      type: object
+      properties:
+        key:
+          type: string
+          example: D major
+        label:
+          type: string
+          description: The chord as spelled in this key (a diminished 7th or augmented triad takes the root this key
+            resolves it from)
+          example: Bm7
+        degree:
+          type: string
+          example: Ⅵm7
+        functional_label:
+          type: string
+          example: Ⅵm7
     AudioReportScore:
       type: object
       description: The song's ABC score measured on the audio; only `error` when the score cannot be parsed.

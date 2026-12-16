@@ -62,6 +62,65 @@ def test_a_synthetic_progression_names_every_chord(analysed):
     assert analysed["keys"][0]["key"] == "C major" and analysed["keys"][0]["scale"][:3] == ["C", "D", "E"]
 
 
+def _classified(tonic, mode, tonic_name, chords):
+    from utils import harmony_function as hf
+    names = {"C": 0, "D♭": 1, "C♯": 1, "D": 2, "E": 4, "F": 5, "F♯": 6, "G": 7, "A♭": 8, "A": 9, "B♭": 10, "B": 11}
+    seq = [hf.Chord(names[r], q, h.QUALITY[q].intervals, h.QUALITY[q].suffix, r) for r, q in chords]
+    return [(f["degree"], f["category"], f["label"]) for f in hf.classify_sequence(seq, [(tonic, mode, tonic_name)] * len(seq))]
+
+
+def test_functions_name_borrowed_and_applied_chords():
+    # Ⅳmaj7 Ⅲ7 Ⅵm7 Ⅴm7 Ⅰ7: the Ⅴm7 before Ⅰ7 is the related Ⅱ of Ⅴ7/Ⅳ.
+    assert _classified(0, "major", "C", [("F", "maj7"), ("E", "dom7"), ("A", "min7"), ("G", "min7"), ("C", "dom7"),
+                                         ("F", "maj7")])[1:5] == [
+        ("Ⅲ7", "secondary_dominant", "Ⅴ7/Ⅵm"), ("Ⅵm7", "diatonic", "Ⅵm7"), ("Ⅴm7", "related_two", "Ⅱm7/Ⅳ"),
+        ("Ⅰ7", "secondary_dominant", "Ⅴ7/Ⅳ")]
+    major = _classified(0, "major", "C", [("D", "dom7"), ("G", "dom7"), ("F", "min"), ("A♭", "dom7"), ("G", "dom7"),
+                                          ("D♭", "maj"), ("C♯", "dim7"), ("D", "min")])
+    assert major[0] == ("Ⅱ7", "secondary_dominant", "Ⅴ7/Ⅴ")
+    assert major[2] == ("Ⅳm", "modal_mixture", "Ⅳm")
+    assert major[3] == ("♭Ⅵ7", "tritone_substitute", "subⅤ7/Ⅴ")
+    assert major[5] == ("♭Ⅱ", "neapolitan", "N")
+    assert major[6] == ("♯Ⅰdim7", "secondary_leading_tone", "Ⅶ°7/Ⅱm")
+    # Ⅰ in a minor key: Ⅴ/Ⅳm when it moves to Ⅳm, a borrowed (Picardy) tonic at the end.
+    minor = _classified(9, "minor", "A", [("A", "maj"), ("D", "min"), ("E", "dom7"), ("A", "maj")])
+    assert minor[0][1:] == ("secondary_dominant", "Ⅴ/Ⅳm") and minor[3][1] == "modal_mixture"
+    # A minor key's Ⅴ is major: B7 -> E is Ⅴ7/Ⅴ.
+    assert _classified(9, "minor", "A", [("B", "dom7"), ("E", "dom7")])[0][2] == "Ⅴ7/Ⅴ"
+
+
+def test_a_pivot_chord_gets_both_keys():
+    d_major, a_major, c_minor, a_minor = 2, 9, 12, 12 + 9
+
+    def run(chords, keys):
+        runs, read, out, beat = [], [], [], 0
+        for (root, quality, bass, beats), key in zip(chords, keys):
+            c = h._with_bass(root, h.QUALITY[quality], bass)
+            runs.append([len(runs), beat, beat + beats])
+            read.append((c, key, ()))
+            out.append({"label": h._label(c, [], key, None)["label"]})
+            beat += beats
+        per_beat = np.concatenate([[key] * beats for (_, _, _, beats), key in zip(chords, keys)])
+        h._pivots(out, read, runs, per_beat)
+        return out
+
+    common = run([(2, "maj", 2, 4), (11, "min7", 11, 4), (4, "maj", 4, 4), (9, "maj", 9, 4)],
+                 [d_major, d_major, a_major, a_major])
+    assert (common[1]["pivot"]["from"]["functional_label"], common[1]["pivot"]["to"]["functional_label"]) == (
+        "Ⅵm7", "Ⅱm7")
+    # Am (both keys) F (C only) D7 (G only): F after Am means Am was not the turning point.
+    c_major, g_major = 0, 7
+    broken = run([(9, "min", 9, 4), (5, "maj", 5, 4), (2, "dom7", 2, 4), (7, "maj", 7, 4)],
+                 [c_major, c_major, g_major, g_major])
+    assert all("pivot" not in chord for chord in broken)
+    # A diminished 7th is the leading-tone chord of both keys, spelled for each: B°7 in C minor, G♯°7 (over the same
+    # B) in A minor.
+    enharmonic = run([(0, "min", 0, 4), (11, "dim7", 11, 4), (9, "min", 9, 8)], [c_minor, c_minor, a_minor])
+    sides = enharmonic[1]["pivot"]
+    assert (sides["from"]["label"], sides["to"]["label"]) == ("Bdim7", "G♯dim7/B")
+    assert (sides["from"]["degree"], sides["to"]["degree"]) == ("Ⅶdim7", "Ⅶdim7")
+
+
 def test_readings_name_a_pitch_set_on_a_root():
     assert h.reading([0, 2, 6, 10], "D", 0) == "D7(9,♯11) no3"
     assert h.reading([0, 2, 6, 9], "C", 0) == "C6(9,♯11) no3"

@@ -23,7 +23,9 @@ import soundfile as sf
 from scipy.optimize import nnls
 from scipy.signal import resample_poly
 
-VERSION = "v2"  # cached results are keyed by it; change it with the output
+from utils import harmony_function
+
+VERSION = "v3"  # cached results are keyed by it; change it with the output
 SR = 22050
 N_FFT = 8192
 HOP = 1024
@@ -758,13 +760,45 @@ def _open_chord(c: Candidate, span: np.ndarray, rows: Optional[np.ndarray]) -> C
     return _with_bass(c.root, QUALITY["power"], c.bass) if c.quality.name != "dom7sus4" else c
 
 
-def describe(c: Candidate, span: np.ndarray, key: int, next_root: Optional[int]) -> dict:
+# Qualities whose tones repeat around the octave: semitones between their equal roots.
+SYMMETRIC = {"dim7": 3, "aug": 4}
+
+
+def _symmetric_root(c: Candidate, key: int, prev_root: Optional[int], next_root: Optional[int]) -> Candidate:
+    """The root a diminished 7th (four equal roots) or an augmented triad (three) is named on, by weight: resolving to
+    the next chord (a leading tone up a half step, a dominant down a fifth), shared with a neighbouring chord, in the
+    bass, and how many of its tones the key's scale spells that way."""
+    q = c.quality
+    spelling = scale_spelling(key)
+    if key >= 12:
+        # A minor key spells its leading tone too (B in C minor), so its vii°7 is the one it spells.
+        letter, alter = spelling[(key + 10) % 12]
+        spelling[(key + 11) % 12] = (letter, alter + 1)
+    resolution = 1 if q.name == "dim7" else 5
+
+    def weight(root: int) -> float:
+        letter, alter = spell_root(root, key)
+        tones = [spell_from(letter, root, i, s) for i, s in zip(q.intervals, q.letters)]
+        spelled = sum(spelling.get((root + i) % 12) == t for i, t in zip(q.intervals, tones))
+        return (2.0 * (next_root is not None and (next_root - root) % 12 == resolution)
+                + 1.5 * (root in (prev_root, next_root)) + 1.0 * (root == c.bass) + 0.25 * spelled
+                + 0.01 * (root == c.root))
+
+    best = max(((c.root + k * SYMMETRIC[q.name]) % 12 for k in range(12 // SYMMETRIC[q.name])), key=weight)
+    return c if best == c.root else _with_bass(best, q, c.bass)
+
+
+def describe(c: Candidate, span: np.ndarray, key: int, next_root: Optional[int],
+             prev_root: Optional[int] = None) -> dict:
     """Names, tensions, chord scale and function of a chord over a span: its per-beat treble chroma rows (or their
     mean). A chord over a bass outside its tones becomes the chord on the bass when that reading has a third and a
-    seventh or sixth (a rootless voicing); the slash form stays as its upper structure."""
+    seventh or sixth (a rootless voicing); the slash form stays as its upper structure. ``_candidate`` is the chord
+    as finally read and ``_tensions`` its tensions' pitch classes (analyze() takes both out)."""
     rows = span if span.ndim == 2 else None
     span = span.mean(0) if span.ndim == 2 else span
     upper = None
+    if c.quality.name in SYMMETRIC:
+        c = _symmetric_root(c, key, prev_root, next_root)
     if c.role != "root" and 3 not in c.quality.intervals and 4 not in c.quality.intervals:
         # A chord without a third has no settled root (Dsus4/G = Gsus2): the bass takes it before its third is read.
         rooted = _on_bass(c, span, open_fifth=True)
@@ -779,7 +813,7 @@ def describe(c: Candidate, span: np.ndarray, key: int, next_root: Optional[int])
         if rooted is not None:
             upper = _label(c, _tensions_of(c, span), key, next_root)["label"]
             c = rooted
-    elif c.role != "root":
+    elif c.role != "root" and c.quality.name not in SYMMETRIC:
         # An inversion that needs more tensions than the chord on its bass (Em(b9,11)/G vs G7(9,13)) is that chord.
         rooted = _on_bass(c, span)
         if rooted is not None and len(_tensions_of(rooted, span)) < len(_tensions_of(c, span)) + INVERSION_COMPLEXITY:
@@ -796,7 +830,83 @@ def describe(c: Candidate, span: np.ndarray, key: int, next_root: Optional[int])
             "tensions": [{"degree": tension_name(i, c.quality), "available": i in available} for i in found],
             "available_tensions": [tension_name(i, c.quality) for i in available],
             "chord_scale": scale_name, "function": roman(c.root, c.quality, key, next_root),
-            "confidence": round(float(span @ template / (norm * np.linalg.norm(template))), 3) if norm > 0 else 0.0}
+            "confidence": round(float(span @ template / (norm * np.linalg.norm(template))), 3) if norm > 0 else 0.0,
+            "_candidate": c, "_tensions": tuple((c.root + i) % 12 for i in found)}
+
+
+# --- functions in the key ----------------------------------------------------------------------------------------
+
+PIVOT_WINDOW_BEATS = KEY_WINDOW_BEATS // 2  # how far from a key change a pivot chord is looked for
+
+
+def _tonic_name(key: int) -> str:
+    return (MINOR_TONICS if key >= 12 else MAJOR_TONICS)[key % 12]
+
+
+def _function_chord(c: Candidate, key: int, root_name: Optional[str] = None) -> harmony_function.Chord:
+    return harmony_function.Chord(c.root, c.quality.name, c.quality.intervals, c.quality.suffix,
+                                  root_name or note_name(*spell_root(c.root, key)))
+
+
+def _key_of(key: int) -> tuple:
+    return key % 12, "minor" if key >= 12 else "major", _tonic_name(key)
+
+
+def _functions(chords: list, read: list) -> None:
+    """Degree name, category and functional label of every chord in its key (utils.harmony_function); special
+    chords (quartal, Blackadder) get none."""
+    usable = [None if r is None or chord.get("special") else r for r, chord in zip(read, chords)]
+    found = harmony_function.classify_sequence(
+        [None if r is None else _function_chord(r[0], r[1], chord["root"]) for r, chord in zip(usable, chords)],
+        [None if r is None else _key_of(r[1]) for r in usable])
+    for chord, r, f in zip(chords, read, found):
+        if r is None:
+            continue
+        chord.update({"degree": f and f["degree"], "category": f and f["category"],
+                      "functional_label": f and f["label"], "borrowed_from": f and f.get("source"),
+                      "moll_dur": bool(f and f.get("moll_dur")), "also": f and f.get("also"), "pivot": None})
+
+
+def _pivot_side(c: Candidate, tensions: tuple, key: int, prev_root: Optional[int], next_chord: Optional[Candidate],
+                resolves: bool) -> dict:
+    """The chord read in ``key``; the key being left reads it without its resolution into the new key."""
+    next_root = next_chord.root if next_chord is not None and resolves else None
+    if c.quality.name in SYMMETRIC:
+        c = _symmetric_root(c, key, prev_root, next_root)
+    following = None if next_chord is None or not resolves else _function_chord(next_chord, key)
+    found = harmony_function.classify(_function_chord(c, key), *_key_of(key), following)
+    intervals = sorted(((pc - c.root) % 12 for pc in tensions), key=lambda i: (TENSION_LETTERS.get(i, 9), i))
+    tonic, mode, _ = key_scale(key)
+    return {"key": f"{_tonic_name(key)} {mode}", "label": _label(c, intervals, key, next_root)["label"],
+            "degree": found["degree"], "functional_label": found["label"]}
+
+
+def _pivots(chords: list, read: list, runs: list, keys: np.ndarray) -> None:
+    """At each key change: the last chord before the first one only the new key holds, when both keys hold it as a
+    diatonic chord (a diminished 7th or augmented triad respelled for each key), gets both readings. A chord only
+    the old key holds after it means it was not the turning point."""
+    for i in range(1, len(keys)):
+        if keys[i] == keys[i - 1]:
+            continue
+        old, new = int(keys[i - 1]), int(keys[i])
+        near = [n for n, (index, first, last) in enumerate(runs)
+                if read[n] is not None and not chords[n].get("special")
+                and last > i - PIVOT_WINDOW_BEATS and first < i + PIVOT_WINDOW_BEATS]
+        pivot = None
+        for n in near:
+            c = read[n][0]
+            fits = [harmony_function.classify(_function_chord(c, k), *_key_of(k))["category"] == "diatonic"
+                    for k in (old, new)]
+            if fits[1] and not fits[0]:
+                break
+            pivot = n if all(fits) else None if fits[0] else pivot
+        if pivot is None:
+            continue
+        prev_root = next((read[m][0].root for m in range(pivot - 1, -1, -1) if read[m] is not None), None)
+        following = next((read[m][0] for m in range(pivot + 1, len(read)) if read[m] is not None), None)
+        c, _, tensions = read[pivot]
+        chords[pivot]["pivot"] = {"from": _pivot_side(c, tensions, old, prev_root, following, resolves=False),
+                                  "to": _pivot_side(c, tensions, new, prev_root, following, resolves=True)}
 
 
 # --- analysis ----------------------------------------------------------------------------------------------------
@@ -848,16 +958,23 @@ def analyze(mono: np.ndarray) -> dict:
             runs[-1][2] = i + 1
         else:
             runs.append([int(index), i, i + 1])
-    chords = []
+    chords, read = [], []  # read: (the chord as finally read, its key, tension pitch classes), None for "N"
+    prev_root = None
     for n, (index, first, last) in enumerate(runs):
         start, end = float(edges[first]), float(edges[last])
         if index < 0:
             chords.append({"start": round(start, 3), "end": round(end, 3), "label": "N", "quality": None})
+            read.append(None)
             continue
         key = int(np.bincount(keys[first:last]).argmax())
         next_root = next((cands[r[0]].root for r in runs[n + 1:] if r[0] >= 0), None)
-        chords.append({"start": round(start, 3), "end": round(end, 3),
-                       **describe(cands[index], beat_treble[first:last], key, next_root)})
+        described = describe(cands[index], beat_treble[first:last], key, next_root, prev_root)
+        final, tensions = described.pop("_candidate"), described.pop("_tensions")
+        prev_root = final.root
+        chords.append({"start": round(start, 3), "end": round(end, 3), **described})
+        read.append((final, key, tensions))
+    _functions(chords, read)
+    _pivots(chords, read, runs, keys)
     for segment in key_segments:
         segment.pop("_key")
     return {"duration": round(duration, 3),

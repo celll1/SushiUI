@@ -1636,6 +1636,11 @@ paths:
                         ace_music_reference_strength: 0.0
                         ace_music_reference_start_sec: null
                         ace_music_rerender_strength: 1.0
+                        ace_music_guide_strength: 0.0
+                        ace_music_guide_span: 0.3
+                        ace_music_guide_start_sec: null
+                        ace_music_guide_seconds: null
+                        ace_music_guide_image_id: null
                         ace_music_end_allowance_sec: 10.0
                         ace_music_end_fade_sec: 2.0
                   outpaint_audio_arch_overlays:
@@ -2587,6 +2592,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: ACE Music only, the `ace_music_guide_image_id` gallery song does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: A model load or component switch is changing the loaded model. Generation is refused while the components
             are being replaced; retry once the switch completes.
@@ -2678,6 +2689,12 @@ paths:
             its audio is not separately addressable. On MiniMax Music 3: an omitted or unsupported `placement` (only `extend_forward`
             is accepted -- the autoregressive stage is causal), or a `reference_audio` upload that does not match a song already
             in this server''s gallery by content hash (no frame-code sidecar to resume from).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: ACE Music only, the `ace_music_guide_image_id` gallery song does not exist.
           content:
             application/json:
               schema:
@@ -28526,6 +28543,62 @@ components:
             19 s range: waveform correlation with the original 0.82 at 0.1, 0.47 at 0.3, 0.23 at 0.6, 0.10 at 1).
             Refused for retake and rearrange when not 1. null resolves to 1.'
           example: 0.3
+        ace_music_guide_strength:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          maximum: 1
+          description: 'ACE Music retake, rearrange, rerender (and outpaint extend_forward): a DiT reference guide, as
+            the image pipelines'' reference guide. While the flow time is above 1 - `ace_music_guide_span`, the clean
+            sample the DiT predicts for each new frame moves this share of the way to a song''s latents: the edited
+            song''s own frames at the same times, or the passage from `ace_music_guide_start_sec`, of this song or of
+            `ace_music_guide_image_id`. The music tokens still decide the notes; the guide shapes the early, coarse
+            part of the rendering. Measured on a retake with the music tokens held equal (seed and score unchanged),
+            guided toward the original''s frames for the 4 s after the cut: log-mel distance to the original over
+            the first second 3.13 dB without the guide, 2.98 dB at 0.4 (span 0.3), 2.70 dB at 0.6 (span 0.5).
+            `effective_config.edit.guide` records the settings and the guided frames'' mean cosine similarity to the
+            guide. Refused for extend_backward when not 0. null resolves to 0.'
+          example: 0.4
+        ace_music_guide_span:
+          type: number
+          nullable: true
+          default: null
+          exclusiveMinimum: true
+          minimum: 0
+          maximum: 1
+          description: 'ACE Music guide: the share of the flow, from noise, the guide acts on (0.3 = flow times above
+            0.7). A rerender with `ace_music_rerender_strength` at or below 1 - span starts below that and is refused
+            with a guide. null resolves to 0.3.'
+          example: 0.3
+        ace_music_guide_start_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          description: 'ACE Music guide with `ace_music_guide_strength` above 0 (refused at 0): where the guide
+            passage starts in its song; the first new frame is guided toward that frame, the next toward the next.
+            null = the frames at the same times in the edited song (none past its end, so an extend from the song''s
+            end needs a start).'
+          example: 61.4
+        ace_music_guide_seconds:
+          type: number
+          nullable: true
+          default: null
+          exclusiveMinimum: true
+          minimum: 0
+          description: 'ACE Music guide with `ace_music_guide_strength` above 0 (refused at 0): how many seconds of
+            new frames the guide covers from the edit''s first new frame. null = while the guide passage lasts.'
+          example: 4.0
+        ace_music_guide_image_id:
+          type: integer
+          nullable: true
+          default: null
+          minimum: 1
+          description: 'ACE Music guide with `ace_music_guide_strength` above 0 (refused at 0): the gallery id of an
+            ACE Music song generated here whose latents guide the edit (null = the edited song). 404 for an unknown
+            id; 400 for a song without ACE Music latents.'
+          example: 1235
         ace_music_end_allowance_sec:
           type: number
           nullable: true
@@ -28970,6 +29043,49 @@ components:
           description: 'ACE Music extend_forward with `ace_music_reference_strength` above 0 (refused at 0): where in
             the song the reference passage starts (see Aud2AudRequest). null = the song''s own frames from the join.'
           example: 5.36
+        ace_music_guide_strength:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          maximum: 1
+          description: 'ACE Music extend_forward: the DiT reference guide over the new frames (see Aud2AudRequest).
+            Refused for extend_backward when not 0. null resolves to 0.'
+          example: 0.4
+        ace_music_guide_span:
+          type: number
+          nullable: true
+          default: null
+          exclusiveMinimum: true
+          minimum: 0
+          maximum: 1
+          description: 'ACE Music guide: the share of the flow from noise it acts on. null resolves to 0.3.'
+          example: 0.3
+        ace_music_guide_start_sec:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          description: 'ACE Music guide (strength above 0): where the guide passage starts in its song. null = the
+            edited song''s frames after the join (none when the join is the song''s end).'
+          example: 61.4
+        ace_music_guide_seconds:
+          type: number
+          nullable: true
+          default: null
+          exclusiveMinimum: true
+          minimum: 0
+          description: 'ACE Music guide (strength above 0): seconds of new frames it covers from the join. null =
+            while the guide passage lasts.'
+          example: 8.0
+        ace_music_guide_image_id:
+          type: integer
+          nullable: true
+          default: null
+          minimum: 1
+          description: 'ACE Music guide (strength above 0): gallery id of the ACE Music song whose latents guide the
+            extension (null = the edited song).'
+          example: 1235
         ace_music_end_allowance_sec:
           type: number
           nullable: true

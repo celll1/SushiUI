@@ -1720,13 +1720,23 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
                 f"ace_music_extend_from_sec must be null (automatic) or a positive number of seconds, got {value!r}")
     if "ace_music_edit_score" in params and not isinstance(params["ace_music_edit_score"], str):
         raise ValidationError(f"ace_music_edit_score must be a string, got {params['ace_music_edit_score']!r}")
-    value = params.get("ace_music_reference_start_sec")
+    for name in ("ace_music_reference_start_sec", "ace_music_guide_start_sec"):
+        value = params.get(name)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                  or not math.isfinite(value) or value < 0):
+            raise ValidationError(f"{name} must be null or seconds >= 0, got {value!r}")
+    value = params.get("ace_music_guide_image_id")
+    if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
+        raise ValidationError(f"ace_music_guide_image_id must be null or a gallery id, got {value!r}")
+    value = params.get("ace_music_guide_seconds")
     if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
-                              or not math.isfinite(value) or value < 0):
-        raise ValidationError(f"ace_music_reference_start_sec must be null or seconds >= 0, got {value!r}")
+                              or not math.isfinite(value) or value <= 0):
+        raise ValidationError(f"ace_music_guide_seconds must be null or positive seconds, got {value!r}")
     from core.models.ace_music.edit import REFERENCE_STRENGTH_MAX
     for name, low, high, low_open in (("ace_music_reference_strength", 0.0, REFERENCE_STRENGTH_MAX, False),
-                                      ("ace_music_rerender_strength", 0.0, 1.0, True)):
+                                      ("ace_music_rerender_strength", 0.0, 1.0, True),
+                                      ("ace_music_guide_strength", 0.0, 1.0, False),
+                                      ("ace_music_guide_span", 0.0, 1.0, True)):
         if name not in params:
             continue
         value = params[name]
@@ -1736,6 +1746,11 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
             raise ValidationError(f"{name} must be in {interval}, got {value!r}")
     if params.get("ace_music_reference_start_sec") is not None and not params.get("ace_music_reference_strength"):
         raise ValidationError("ace_music_reference_start_sec needs ace_music_reference_strength above 0")
+    if (any(params.get(name) is not None for name in ("ace_music_guide_start_sec", "ace_music_guide_seconds",
+                                                      "ace_music_guide_image_id"))
+            and not params.get("ace_music_guide_strength")):
+        raise ValidationError("ace_music_guide_start_sec, ace_music_guide_seconds and ace_music_guide_image_id need "
+                              "ace_music_guide_strength above 0")
 
 
 ACE_MUSIC_PREPEND_RANGES = {

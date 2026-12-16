@@ -994,11 +994,24 @@ def _ace_music_result_params(result) -> dict:
     }
 
 
-def _ace_music_edit_fields(resolved: dict, **supplied) -> dict:
-    """ACE Music edit Form fields, omitted ones from the route's resolved defaults, checked before GPU work."""
+def _ace_music_edit_fields(resolved: dict, db=None, **supplied) -> dict:
+    """ACE Music edit Form fields, omitted ones from the route's resolved defaults, checked before GPU work; a guide
+    song id also resolves to its server file under ``_ace_music_guide_path`` (not stored with the result)."""
     from api.generation_utils import validate_ace_music_ending
     fields = {key: resolved[key] if value is None else value for key, value in supplied.items()}
     validate_ace_music_ending(fields)
+    image_id = fields.get("ace_music_guide_image_id")
+    if image_id is not None:
+        from core.models.ace_music.artifacts import sidecar_paths
+        row = db.query(GeneratedImage).filter(GeneratedImage.id == int(image_id)).first()
+        if row is None or not row.filename:
+            raise NotFoundError("The ACE Music guide song is not in the gallery", detail=f"image_id: {image_id}")
+        path = os.path.join(settings.outputs_dir, row.filename)
+        if (row.generation_type not in ("txt2aud", "outpaint_aud", "repaint")
+                or not sidecar_paths(path)["json"].is_file()):
+            raise CustomValidationError("The ACE Music guide song needs the latents ACE Music saved with it",
+                                        detail=f"image_id {image_id} is not an ACE Music song generated here")
+        fields["_ace_music_guide_path"] = path
     return fields
 
 
@@ -4022,6 +4035,11 @@ async def generate_aud2aud(
     ace_music_reference_strength: Optional[float] = Form(None),
     ace_music_reference_start_sec: Optional[float] = Form(None),
     ace_music_rerender_strength: Optional[float] = Form(None),
+    ace_music_guide_strength: Optional[float] = Form(None),
+    ace_music_guide_span: Optional[float] = Form(None),
+    ace_music_guide_start_sec: Optional[float] = Form(None),
+    ace_music_guide_seconds: Optional[float] = Form(None),
+    ace_music_guide_image_id: Optional[int] = Form(None),
     reference_audio: UploadFile = File(...),
     db: Session = Depends(get_gallery_db)
 ):
@@ -4144,12 +4162,17 @@ async def generate_aud2aud(
         "block_swap_ring_size": block_swap_ring_size,
     }
     if _is_ace_music:
-        params.update(_ace_music_edit_fields(_resolved_aud2aud, ace_music_end_allowance_sec=ace_music_end_allowance_sec,
+        params.update(_ace_music_edit_fields(_resolved_aud2aud, db, ace_music_end_allowance_sec=ace_music_end_allowance_sec,
                                              ace_music_end_fade_sec=ace_music_end_fade_sec,
                                              ace_music_edit_score=ace_music_edit_score,
                                              ace_music_reference_strength=ace_music_reference_strength,
                                              ace_music_reference_start_sec=ace_music_reference_start_sec,
-                                             ace_music_rerender_strength=ace_music_rerender_strength))
+                                             ace_music_rerender_strength=ace_music_rerender_strength,
+                                             ace_music_guide_strength=ace_music_guide_strength,
+                                             ace_music_guide_span=ace_music_guide_span,
+                                             ace_music_guide_start_sec=ace_music_guide_start_sec,
+                                             ace_music_guide_seconds=ace_music_guide_seconds,
+                                             ace_music_guide_image_id=ace_music_guide_image_id))
 
     try:
         reference_audio_bytes = await reference_audio.read()
@@ -4433,6 +4456,11 @@ async def generate_outpaint_audio(
     ace_music_edit_score: Optional[str] = Form(None),
     ace_music_reference_strength: Optional[float] = Form(None),
     ace_music_reference_start_sec: Optional[float] = Form(None),
+    ace_music_guide_strength: Optional[float] = Form(None),
+    ace_music_guide_span: Optional[float] = Form(None),
+    ace_music_guide_start_sec: Optional[float] = Form(None),
+    ace_music_guide_seconds: Optional[float] = Form(None),
+    ace_music_guide_image_id: Optional[int] = Form(None),
     # ACE Music placement=extend_backward (intro search); None resolves from the outpaint overlay.
     ace_music_prepend_candidates: Optional[int] = Form(None),
     ace_music_prepend_score_sec: Optional[float] = Form(None),
@@ -4676,12 +4704,17 @@ async def generate_outpaint_audio(
         "block_swap_ring_size": block_swap_ring_size,
     }
     if _is_ace_music:
-        params.update(_ace_music_edit_fields(_resolved_aud, ace_music_extend_from_sec=ace_music_extend_from_sec,
+        params.update(_ace_music_edit_fields(_resolved_aud, db, ace_music_extend_from_sec=ace_music_extend_from_sec,
                                              ace_music_end_allowance_sec=ace_music_end_allowance_sec,
                                              ace_music_end_fade_sec=ace_music_end_fade_sec,
                                              ace_music_edit_score=ace_music_edit_score,
                                              ace_music_reference_strength=ace_music_reference_strength,
                                              ace_music_reference_start_sec=ace_music_reference_start_sec,
+                                             ace_music_guide_strength=ace_music_guide_strength,
+                                             ace_music_guide_span=ace_music_guide_span,
+                                             ace_music_guide_start_sec=ace_music_guide_start_sec,
+                                             ace_music_guide_seconds=ace_music_guide_seconds,
+                                             ace_music_guide_image_id=ace_music_guide_image_id,
                                              ace_music_prepend_candidates=ace_music_prepend_candidates,
                                              ace_music_prepend_score_sec=ace_music_prepend_score_sec,
                                              ace_music_prepend_transition_sec=ace_music_prepend_transition_sec,

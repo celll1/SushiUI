@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import torch
@@ -12,15 +13,34 @@ from .vendor.sampling import ab3_sample, euler_sample, euler_times, flow_sample,
 EDGE_NOISE_SEED_OFFSET = 1
 
 
+@dataclass(frozen=True)
+class Guide:
+    """Regenerated ``rows`` pulled toward ``latents`` early in the flow (the image pipelines' reference guide): while
+    the flow time is above ``1 - span`` the clean-sample prediction moves ``weight`` of the way to the guide."""
+    latents: torch.Tensor  # [frames, 128]
+    rows: torch.Tensor  # [frames] bool
+    weight: float
+    span: float
+
+    def window(self, start: int, end: int) -> "Guide":
+        return Guide(self.latents[start:end], self.rows[start:end], self.weight, self.span)
+
+    def padded(self, head: int, tail: int) -> "Guide":
+        return Guide(torch.cat((torch.zeros(head, 128), self.latents.float().cpu(), torch.zeros(tail, 128))),
+                     torch.cat((torch.zeros(head, dtype=torch.bool), self.rows.cpu(),
+                                torch.zeros(tail, dtype=torch.bool))), self.weight, self.span)
+
+
 def denoise_keep(model, silence, music_tokens, prompt, lyric, *, reference, keep, seed, sampler, forwards, shift,
-                 full_context, blend, on_forward=None, noise=None, silent=None, strength=1.0):
+                 full_context, blend, on_forward=None, noise=None, silent=None, strength=1.0, guide=None):
     """One DiT pass whose ``keep`` rows follow ``reference`` along the flow, with linear blends at the edges.
 
     Generalises the release's prefix lock (rows ``[:locked]``) to any row mask; the regenerated rows
     start ``blend`` frames inside each boundary from the reference and ramp to the new sample. Boundaries next to
     ``silent`` rows get no blend: the model's own sample meets the fixed silence. With ``strength`` below 1 the
     flow starts at time ``strength`` from the reference noised to that time (SDEdit) and takes only the schedule's
-    later nodes.
+    later nodes. A ``guide`` pulls its regenerated rows' clean-sample prediction toward its latents early in the flow
+    (velocity ``v + weight / t * (x0 - guide)``, so ``x_t - t v`` is the blended prediction).
     """
     device = silence.device
     frames = len(music_tokens)
@@ -40,11 +60,22 @@ def denoise_keep(model, silence, music_tokens, prompt, lyric, *, reference, keep
     initial = torch.cat((noise, source[frames:]))
     mask = torch.arange(padded, device=device) < frames
     window = model.prepare_window(source, mask.long(), codes, prompt, lyric)
+    if guide is not None:
+        guided = torch.as_tensor(guide.rows, device=device, dtype=torch.bool) & ~keep
+        target = torch.as_tensor(guide.latents, device=device, dtype=torch.float32)
+        if guided.shape != (frames,) or target.shape != (frames, 128):
+            raise ValueError("ACE Music guide must cover every frame")
+        if not guided.any():
+            guide = None
 
     def velocity(x0, eps, raw_t):
         state = (1 - raw_t) * x0 + raw_t * eps
         state[:frames][keep] = (1 - raw_t) * reference[keep] + raw_t * noise[keep]
         result = model(torch.where(mask[:, None], state, source), torch.tensor([raw_t], device=device), window).float()
+        if guide is not None and float(raw_t) > 1 - guide.span:
+            t = float(raw_t)
+            predicted = state[:frames][guided] - t * result[:frames][guided]
+            result[:frames][guided] += guide.weight / t * (predicted - target[guided])
         if on_forward is not None:
             on_forward()
         return result
@@ -123,7 +154,7 @@ def silence_rows(silence, count: int) -> torch.Tensor:
 
 
 def denoise_padded(model, silence, music_tokens, prompt, lyric, *, reference, keep, seed, sampler, forwards, shift,
-                   full_context, blend, head=0, tail=0, on_forward=None, strength=1.0):
+                   full_context, blend, head=0, tail=0, on_forward=None, strength=1.0, guide=None):
     """``denoise_keep`` with ``head`` rows of silence before the music and ``tail`` after, held fixed like kept rows.
 
     The silent rows carry the first / last music token (as the release pads a whole-song pass) and their own noise;
@@ -132,7 +163,7 @@ def denoise_padded(model, silence, music_tokens, prompt, lyric, *, reference, ke
     if not head and not tail:
         return denoise_keep(model, silence, music_tokens, prompt, lyric, reference=reference, keep=keep, seed=seed,
                             sampler=sampler, forwards=forwards, shift=shift, full_context=full_context, blend=blend,
-                            on_forward=on_forward, strength=strength)
+                            on_forward=on_forward, strength=strength, guide=guide)
     device = silence.device
     frames = len(music_tokens)
     tokens = list(music_tokens)
@@ -151,17 +182,18 @@ def denoise_padded(model, silence, music_tokens, prompt, lyric, *, reference, ke
     result = denoise_keep(model, silence, tokens, prompt, lyric, reference=reference, keep=keep, seed=seed,
                           sampler=sampler, forwards=forwards, shift=shift,
                           full_context=full_context or len(tokens) > WINDOW_FRAMES, blend=blend,
-                          on_forward=on_forward, noise=noise, silent=flags, strength=strength)
+                          on_forward=on_forward, noise=noise, silent=flags, strength=strength,
+                          guide=None if guide is None else guide.padded(head, tail))
     return result[head:head + frames]
 
 
 def denoise_window(model, silence, music_tokens, prompt, lyric, *, seed, reference, redo, sampler, forwards, shift,
-                   full_context, head=0, tail=0, on_forward=None):
+                   full_context, head=0, tail=0, on_forward=None, guide=None):
     """The release window pass (``reference`` locked but its last ``redo`` rows, which blend in) with edge silence.
 
-    Without edges it is the release ``denoise`` itself.
+    Without edges or a guide it is the release ``denoise`` itself.
     """
-    if not head and not tail:
+    if not head and not tail and guide is None:
         return denoise(model, silence, music_tokens, prompt, lyric, seed=seed, reference=reference, redo=redo,
                        sampler=sampler, forwards=forwards, shift=shift, full_context=full_context,
                        on_forward=on_forward)
@@ -173,7 +205,7 @@ def denoise_window(model, silence, music_tokens, prompt, lyric, *, seed, referen
     rows = torch.cat((reference, torch.zeros(frames - overlap, 128)))
     return denoise_padded(model, silence, music_tokens, prompt, lyric, reference=rows, keep=keep, seed=seed,
                           sampler=sampler, forwards=forwards, shift=shift, full_context=full_context, blend=redo,
-                          head=head, tail=tail, on_forward=on_forward)
+                          head=head, tail=tail, on_forward=on_forward, guide=guide)
 
 
 def decode_with_edges(decode, latent: torch.Tensor, silence, head: int, tail: int, samples_per_frame: int):

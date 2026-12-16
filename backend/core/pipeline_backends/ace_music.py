@@ -223,6 +223,20 @@ class AceMusicMixin:
                                       "ace_music_language_model")
         return result
 
+    @staticmethod
+    def _ace_music_guide(params, artifacts):
+        """The edit's DiT guide from the request (None at strength 0): the edited song's latents, or those of the
+        gallery song the route resolved into ``_ace_music_guide_path``."""
+        from core.models.ace_music import edit
+        from core.models.ace_music.artifacts import load_ace_music_sidecar
+        path = params.get("_ace_music_guide_path")
+        latents = None
+        if params.get("ace_music_guide_strength"):
+            latents = load_ace_music_sidecar(path).latents if path else artifacts.latents
+        return edit.guide_spec(latents, params.get("ace_music_guide_start_sec"),
+                               params.get("ace_music_guide_strength"), params.get("ace_music_guide_span"),
+                               other_song=bool(path), seconds=params.get("ace_music_guide_seconds"))
+
     def _generate_aud2aud_ace_music(self, params, reference_audio, progress_callback=None):
         from api.error_handlers import ValidationError
         from core.models.ace_music import edit
@@ -247,7 +261,8 @@ class AceMusicMixin:
                     detail="A re-render keeps the music tokens; ace_music_rerender_strength sets how much of it is "
                            "redrawn.")
             run = lambda c, a, audio, seed, device, cancelled, progress: edit.rerender_range(
-                c, a, audio, start, end, seed, device, cancelled, progress, strength=strength)
+                c, a, audio, start, end, seed, device, cancelled, progress, strength=strength,
+                guide=self._ace_music_guide(params, a))
         else:
             if strength != 1.0:
                 raise ValidationError("ace_music_rerender_strength applies to rerender",
@@ -256,12 +271,14 @@ class AceMusicMixin:
             if mode == "rearrange":
                 run = lambda c, a, audio, seed, device, cancelled, progress: edit.rearrange(
                     c, a, audio, start, end, seed, device, cancelled, progress, score=score,
-                    reference_strength=reference, reference_start=reference_start)
+                    reference_strength=reference, reference_start=reference_start,
+                    guide=self._ace_music_guide(params, a))
             else:
                 run = lambda c, a, audio, seed, device, cancelled, progress: edit.retake(
                     c, a, audio, start, seed, device, cancelled, progress,
                     end_allowance=params["ace_music_end_allowance_sec"], end_fade=params["ace_music_end_fade_sec"],
-                    score=score, reference_strength=reference, reference_start=reference_start)
+                    score=score, reference_strength=reference, reference_start=reference_start,
+                    guide=self._ace_music_guide(params, a))
         return self._ace_music_edit(params, reference_audio, progress_callback, run)
 
     def _generate_audoutpaint_ace_music(self, params, reference_audio, progress_callback=None):
@@ -279,9 +296,13 @@ class AceMusicMixin:
         reference = float(params.get("ace_music_reference_strength") or 0.0)
         reference_start = params.get("ace_music_reference_start_sec")
         if placement == "extend_backward":
-            if score or reference or reference_start is not None:
+            if (score or reference or reference_start is not None or params.get("ace_music_guide_strength")
+                    or params.get("ace_music_guide_start_sec") is not None
+                    or params.get("ace_music_guide_seconds") is not None
+                    or params.get("ace_music_guide_image_id") is not None):
                 raise ValidationError(
-                    "ace_music_edit_score and the reference fields apply to retake, rearrange and extend forward",
+                    "ace_music_edit_score, the reference and the guide fields apply to retake, rearrange and "
+                    "extend forward",
                     detail="An intro is sampled before the song and scored against its opening.")
             return self._ace_music_edit(
                 params, reference_audio, progress_callback,
@@ -297,7 +318,7 @@ class AceMusicMixin:
                 c, a, audio, seconds, seed, device, cancelled, progress,
                 extend_from=params["ace_music_extend_from_sec"], end_allowance=params["ace_music_end_allowance_sec"],
                 end_fade=params["ace_music_end_fade_sec"], score=score, reference_strength=reference,
-                reference_start=reference_start))
+                reference_start=reference_start, guide=self._ace_music_guide(params, a)))
         info = result.effective_config["edit"]
         if info["join_source"] == "moved_to_ending_start":
             self._ace_music_lora_warn(

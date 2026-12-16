@@ -704,6 +704,21 @@
       "ace_music_rerender_strength": [
         "ace_music"
       ],
+      "ace_music_guide_strength": [
+        "ace_music"
+      ],
+      "ace_music_guide_span": [
+        "ace_music"
+      ],
+      "ace_music_guide_start_sec": [
+        "ace_music"
+      ],
+      "ace_music_guide_seconds": [
+        "ace_music"
+      ],
+      "ace_music_guide_image_id": [
+        "ace_music"
+      ],
       "keep_models_hot": [
         "ace_music"
       ],

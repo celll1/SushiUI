@@ -144,13 +144,17 @@ def _frames(seconds, *, even, ceil=False) -> int:
 
 @torch.inference_mode()
 def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, end_s: float, seed,
-                   device, cancelled, progress, *, strength=1.0):
+                   device, cancelled, progress, *, strength=1.0, guide=None):
     """Re-render ``[start_s, end_s)`` with the DiT, keeping the music tokens; samples outside are unchanged.
 
-    ``strength`` below 1 starts the range from the song's own latents noised to that flow time instead of from noise.
+    ``strength`` below 1 starts the range from the song's own latents noised to that flow time instead of from noise;
+    ``guide`` (a ``GuideSpec``) pulls the range toward a song's latents early in the flow.
     """
     if not 0.0 < float(strength) <= 1.0:
         raise ValueError("The ACE Music re-render strength must be in (0, 1]")
+    if guide is not None and float(strength) <= 1.0 - guide.span:
+        raise ValueError(f"The ACE Music guide acts above flow time {1.0 - guide.span:g} (1 - span); a re-render from "
+                         f"strength {float(strength):g} never reaches it")
     tokens = artifacts.music_tokens.tolist()
     frames = len(tokens)
     fs, fe = max(0, _frames(start_s, even=False)), min(frames, _frames(end_s, even=False, ceil=True))
@@ -158,18 +162,19 @@ def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
         raise ValueError("The ACE Music re-render range must cover at least two 40 ms frames")
     latent, out, edit, timings, windows = _render_range(components, artifacts, audio, tokens, fs, fe,
                                                         _condition(artifacts), seed, device, cancelled, progress,
-                                                        float(strength))
+                                                        float(strength), guide)
     edit.update(mode="rerender", strength=float(strength))
     return _result(artifacts, _song(artifacts), latent, out, seed, windows, edit, timings, components)
 
 
 def _render_range(components, artifacts, audio, tokens, fs, fe, condition, seed, device, cancelled, progress,
-                  strength=1.0):
+                  strength=1.0, guide=None):
     """DiT pass over ``[fs, fe)`` of ``tokens`` between the song's kept latents, decoded and spliced into ``audio``
     with 10 ms crossfades just outside the range: ``(latent, audio, edit, timings, windows)``."""
     settings = _settings(artifacts)
     latent_old = torch.from_numpy(artifacts.latents).float()
     frames = len(tokens)
+    guided = _guide_over(guide, frames, fs, fe)
     lo, hi = max(0, fs - p.CONTEXT_FRAMES), min(frames, fe + p.CONTEXT_FRAMES)
     full_context = hi - lo > WINDOW_FRAMES
     check = _checker(cancelled)
@@ -196,7 +201,8 @@ def _render_range(components, artifacts, audio, tokens, fs, fe, condition, seed,
                                        keep=keep, seed=seed, sampler=settings["sampler"], forwards=total,
                                        shift=settings["shift"], full_context=full_context, blend=settings["redo"],
                                        head=head if lo == 0 else 0, tail=tail if hi == frames else 0,
-                                       on_forward=on_forward, strength=strength)
+                                       on_forward=on_forward, strength=strength,
+                                       guide=None if guided is None else guided.window(lo, hi))
     finally:
         _move(model, "cpu")
         torch.cuda.empty_cache()
@@ -217,6 +223,8 @@ def _render_range(components, artifacts, audio, tokens, fs, fe, condition, seed,
     out[a:b] = segment
     timings = {"dit": {"seconds": dit_seconds, "forwards": done}, "decode": {"seconds": time.perf_counter() - started}}
     edit = {"frames": [fs, fe], "dit_frames": [lo, hi], "full_context": full_context, "seed": seed}
+    if guided is not None:
+        edit["guide"] = guide.record(guided, latent)
     return latent, out, edit, timings, [(lo, hi, hi - lo, 0)]
 
 
@@ -275,7 +283,7 @@ def _sample_music(components, artifacts, device, cancelled, progress, *, prefix_
 
 def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, kept_ids, limit, sampling, seed,
               condition, device, cancelled, progress, edit, min_new, end_allowance, end_fade, reference=None,
-              reference_strength=0.0):
+              reference_strength=0.0, guide=None):
     """LM continues the music stage after ``kept_ids``; the DiT resumes behind a 256-frame lock.
 
     Stop tokens are masked until ``min_new`` new tokens exist; a continuation stopped by ``limit`` ends with a
@@ -292,6 +300,7 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     if len(tokens) <= keep_frames:
         raise ValueError("The ACE Music language model wrote no new music tokens")
     agreement = _reference_agreement(tokens, reference, runner.first) if reference_strength else None
+    guided = _guide_over(guide, len(tokens), keep_frames, len(tokens))
     started = time.perf_counter()
     prompt, lyric = _encode(components, condition, settings["dit_language"], device)
     windows = p.stream_windows(len(tokens), int(settings["redo"]), retake=True, rendered=keep_frames)
@@ -316,7 +325,8 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
                                          full_context=False,
                                          head=settings["edges"][0] if window.start == 0 else 0,
                                          tail=settings["edges"][1] if window.end == len(tokens) else 0,
-                                         on_forward=on_forward)
+                                         on_forward=on_forward,
+                                         guide=None if guided is None else guided.window(window.start, window.end))
             latent = torch.cat((latent[:window.start], rows))
     finally:
         _move(model, "cpu")
@@ -340,6 +350,8 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
                 stop_masked_new_tokens=min_new, end_fade_removed_sec=unfaded / p.SAMPLE_RATE, **end)
     if reference_strength:
         edit.update(reference_strength=float(reference_strength), token_agreement=agreement)
+    if guided is not None:
+        edit["guide"] = guide.record(guided, latent)
     updates = {"music_budget_tokens": limit, "end_allowance_sec": end_allowance, "music_stop_reason": result.reason,
                **end}
     return _result(artifacts, new_song, latent, out, seed,
@@ -415,6 +427,79 @@ def reference_ids(song: SongPlan, first: int, count: int, source_s=None) -> dict
     return {first + i: song.music_ids[source + i] for i in range(min(count, frames - source))}
 
 
+@dataclasses.dataclass(frozen=True)
+class GuideSpec:
+    """A DiT reference guide: ``latents`` of a song (the edited one or another), read from frame ``start`` on (None:
+    the same frames as the edit's) for at most ``length`` frames, pulled toward with ``weight`` while the flow time is
+    above ``1 - span``."""
+    latents: np.ndarray
+    start: int | None
+    weight: float
+    span: float
+    other_song: bool = False
+    length: int | None = None
+
+    def over(self, frames: int, first: int, last: int) -> render.Guide:
+        """The guide over ``[0, frames)`` with rows from ``first`` on (before ``last``) set where the source has
+        latents."""
+        latents, rows = torch.zeros(frames, 128), torch.zeros(frames, dtype=torch.bool)
+        origin = first if self.start is None else self.start
+        count = max(0, min(last - first, len(self.latents) - origin, self.length or frames))
+        if count:
+            latents[first:first + count] = torch.from_numpy(self.latents[origin:origin + count]).float()
+            rows[first:first + count] = True
+        return render.Guide(latents, rows, self.weight, self.span)
+
+    def record(self, guide: render.Guide, latent: torch.Tensor) -> dict:
+        """Settings and the mean cosine similarity of the guided rows to the guide."""
+        rows = guide.rows[:len(latent)]
+        similarity = (torch.nn.functional.cosine_similarity(latent[:len(rows)][rows], guide.latents[:len(rows)][rows],
+                                                            dim=1).mean().item() if rows.any() else None)
+        return {"strength": self.weight, "span": self.span, "other_song": self.other_song,
+                "start_sec": None if self.start is None else self.start / p.FRAME_RATE,
+                "seconds": None if self.length is None else self.length / p.FRAME_RATE, "frames": int(rows.sum()),
+                "similarity": None if similarity is None else round(similarity, 4)}
+
+
+def guide_spec(latents, start_s, weight, span, other_song=False, seconds=None) -> GuideSpec | None:
+    """The guide for an edit, or None at weight 0 (where a source, start or length is refused)."""
+    weight = float(weight or 0.0)
+    if not (math.isfinite(weight) and 0.0 <= weight <= 1.0):
+        raise ValueError("The ACE Music guide strength must be in [0, 1]")
+    if not weight:
+        if start_s is not None or other_song or seconds is not None:
+            raise ValueError("An ACE Music guide source, start or length needs a guide strength above 0")
+        return None
+    length = None
+    if seconds is not None:
+        if not (math.isfinite(float(seconds)) and float(seconds) > 0):
+            raise ValueError("The ACE Music guide length must be positive")
+        length = _frames(seconds, even=False, ceil=True)
+    span = float("nan") if span is None else float(span)
+    if not (math.isfinite(span) and 0.0 < span <= 1.0):
+        raise ValueError("The ACE Music guide span must be in (0, 1]")
+    start = None
+    if start_s is not None:
+        start = _frames(start_s, even=False)
+        if not 0 <= start < len(latents):
+            raise ValueError("The ACE Music guide passage must start inside its song")
+    return GuideSpec(np.asarray(latents), start, weight, span, other_song, length)
+
+
+def _guide_over(spec: GuideSpec | None, frames: int, first: int, last: int) -> render.Guide | None:
+    if spec is None:
+        return None
+    guide = spec.over(frames, first, last)
+    if not guide.rows.any():
+        raise ValueError("The guide song has no latents for these frames; give a guide passage start")
+    return guide
+
+
+def _check_guide(spec: GuideSpec | None, first: int) -> None:
+    """``_guide_over``'s refusal before the language model runs: the guide needs latents for frame ``first``."""
+    _guide_over(spec, first + 1, first, first + 1)
+
+
 def _reference(song: SongPlan, first: int, count: int, source_s, strength: float) -> dict:
     """``reference_ids`` for an edit pulled by ``strength`` (also measured at 0); a passage start needs a strength,
     and a strength needs frames to pull toward."""
@@ -435,7 +520,8 @@ def _reference_agreement(tokens, reference: dict, first_id: int):
 
 @torch.inference_mode()
 def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, seed, device, cancelled,
-           progress, *, end_allowance, end_fade, score=None, reference_strength=0.0, reference_start=None):
+           progress, *, end_allowance, end_fade, score=None, reference_strength=0.0, reference_start=None,
+           guide=None):
     """The release retake: keep everything before an even frame, the LM writes a new continuation (following
     ``score`` when given, pulled toward the song's own tokens by ``reference_strength``: those it replaces, or the
     passage from ``reference_start``)."""
@@ -454,13 +540,14 @@ def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s:
     if score:
         song, prefix_ids, edit["score"] = scored_prefix(components["lm_tokenizer"], song, song.plan, score)
     reference = _reference(song, cut, budget - cut, reference_start, reference_strength)
+    _check_guide(guide, cut)
     if reference_start is not None:
         edit["reference_start_sec"] = float(reference_start)
     return _continue(components, artifacts, audio, keep_frames=cut, song=song, prefix_ids=prefix_ids,
                      kept_ids=song.music_ids[:cut], limit=budget, sampling=_music_sampling(artifacts), seed=seed,
                      condition=song.condition, device=device, cancelled=cancelled, progress=progress,
                      edit=edit, min_new=0, end_allowance=allowance, end_fade=end_fade, reference=reference,
-                     reference_strength=reference_strength)
+                     reference_strength=reference_strength, guide=guide)
 
 
 def retake_budget_base(options: dict, planned: float, allowance: float) -> tuple[float, float]:
@@ -525,7 +612,7 @@ def extend_join(audio: np.ndarray, frames: int, extend_from, stopped: bool) -> t
 @torch.inference_mode()
 def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, seconds: float, seed, device,
                    cancelled, progress, *, extend_from, end_allowance, end_fade, score=None, reference_strength=0.0,
-                   reference_start=None):
+                   reference_start=None, guide=None):
     """Continue the song from a join point: ``[0, join)`` is kept, the plan duration becomes the old length plus
     ``seconds`` and the LM resumes after the kept ids (following ``score`` when given, pulled toward the song's own
     passage from ``reference_start`` by ``reference_strength``), unable to stop before half of the planned new
@@ -558,18 +645,19 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     if score_state:
         edit["score"] = score_state
     reference = _reference(song, join, limit - join, reference_start, reference_strength)
+    _check_guide(guide, join)
     if reference_start is not None:
         edit["reference_start_sec"] = float(reference_start)
     return _continue(components, artifacts, audio, keep_frames=join, song=song, prefix_ids=prefix_ids,
                      kept_ids=song.music_ids[:join], limit=limit, sampling=_music_sampling(artifacts), seed=seed,
                      condition=condition, device=device, cancelled=cancelled, progress=progress, edit=edit,
                      min_new=min_new, end_allowance=float(end_allowance), end_fade=end_fade,
-                     reference=reference, reference_strength=reference_strength)
+                     reference=reference, reference_strength=reference_strength, guide=guide)
 
 
 @torch.inference_mode()
 def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, end_s: float, seed,
-              device, cancelled, progress, *, score=None, reference_strength=0.0, reference_start=None):
+              device, cancelled, progress, *, score=None, reference_strength=0.0, reference_start=None, guide=None):
     """Rewrite the music of ``[start_s, end_s)`` and keep the rest of the song.
 
     The LM writes exactly the range's frames after the music before it (stop masked), following ``score`` when given
@@ -590,6 +678,7 @@ def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start
     if len(prefix_ids) + fe > 24576:
         raise ValueError("The ACE Music rearrange would exceed the 24,576-token language-model context")
     reference = _reference(song, fs, fe - fs, reference_start, reference_strength)
+    _check_guide(guide, fs)
     if reference_start is not None:
         edit["reference_start_sec"] = float(reference_start)
     result, runner, lm_timing = _sample_music(
@@ -601,7 +690,8 @@ def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start
         raise ValueError("The ACE Music language model did not write the whole rearrange range")
     tokens = song.music_tokens[:fs] + written + song.music_tokens[fe:]
     latent, out, info, timings, windows = _render_range(components, artifacts, audio, tokens, fs, fe,
-                                                        song.condition, seed, device, cancelled, progress)
+                                                        song.condition, seed, device, cancelled, progress,
+                                                        guide=guide)
     edit.update(info, token_agreement=_reference_agreement(tokens, reference, runner.first))
     timings["lm"] = lm_timing
     new_song = dataclasses.replace(song, music_ids=song.music_ids[:fs] + result.ids[fs:fe] + song.music_ids[fe:],

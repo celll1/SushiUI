@@ -2,7 +2,9 @@
 
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import torch
 
@@ -106,7 +108,7 @@ def test_rearrange_splices_new_tokens_into_the_range(monkeypatch, start, end, fr
         return StageResult(list(kept_ids) + [5000 + i for i in range(min_new)], "length", min_new, 0.0, 0.0), runner, {}
 
     monkeypatch.setattr(edit, "_sample_music", sample)
-    monkeypatch.setattr(edit, "_render_range", lambda c, a, audio, tokens, fs, fe, *rest: (
+    monkeypatch.setattr(edit, "_render_range", lambda c, a, audio, tokens, fs, fe, *rest, **kwargs: (
         seen.update(tokens=tokens, range=(fs, fe)) or (None, None, {"frames": [fs, fe]}, {}, [])))
     monkeypatch.setattr(edit, "_result", lambda artifacts, new_song, *rest: new_song)
     new = edit.rearrange({"lm_tokenizer": None}, None, None, start, end, 3, "cpu", lambda: False, lambda *a: None,
@@ -123,7 +125,8 @@ def _mixin(monkeypatch):
     from core.pipeline_backends.ace_music import AceMusicMixin
     seen = {}
     mixin = AceMusicMixin()
-    mixin._ace_music_edit = lambda params, ref, cb, run: run("c", "a", "audio", 1, "cpu", None, None)
+    artifacts = SimpleNamespace(latents=np.zeros((500, 128), np.float32))
+    mixin._ace_music_edit = lambda params, ref, cb, run: run("c", artifacts, "audio", 1, "cpu", None, None)
     for name in ("retake", "extend_forward", "rearrange", "rerender_range"):
         monkeypatch.setattr(edit, name, lambda *a, _name=name, **k: seen.update({_name: k}) or
                             type("R", (), {"effective_config": {"edit": {"join_source": "song_end"}}})())
@@ -149,7 +152,21 @@ def test_pipeline_passes_the_edit_fields_and_refuses_the_ones_a_mode_ignores(mon
     for name, strength, start in (("retake", 3.0, 0.5), ("rearrange", 3.0, 0.5), ("extend_forward", 4.0, 1.5)):
         assert (seen[name]["score"], seen[name]["reference_strength"], seen[name]["reference_start"]) == \
             (SCORE, strength, start)
+        assert seen[name]["guide"] is None
     assert seen["rerender_range"]["strength"] == 0.4
+    guided = dict(ace_music_guide_strength=0.4, ace_music_guide_span=0.3, ace_music_guide_start_sec=2.0)
+    mixin._generate_aud2aud_ace_music(dict(rerender, **guided), "song.flac")
+    mixin._generate_audoutpaint_ace_music(dict(extend, **guided), "song.flac")
+    for name in ("rerender_range", "extend_forward"):
+        spec = seen[name]["guide"]
+        assert (spec.weight, spec.span, spec.start, spec.other_song, spec.latents.shape) == (0.4, 0.3, 50, False,
+                                                                                              (500, 128))
+    with pytest.raises(ValueError, match="needs a guide strength above 0"):
+        mixin._generate_aud2aud_ace_music(dict(rerender, ace_music_guide_start_sec=2.0), "song.flac")
+    with pytest.raises(ValidationError, match="apply to retake, rearrange and extend forward"):
+        mixin._generate_audoutpaint_ace_music(dict(extend, placement="extend_backward", ace_music_edit_score="",
+                                                   ace_music_reference_strength=0.0,
+                                                   ace_music_reference_start_sec=None, **guided), "song.flac")
     with pytest.raises(ValidationError, match="retake and rearrange"):
         mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="rerender"), "song.flac")
     with pytest.raises(ValidationError, match="retake and rearrange"):

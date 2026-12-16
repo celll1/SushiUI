@@ -2353,6 +2353,15 @@ AUD2AUD_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "ace_music_reference_start_sec": None,
         # Rerender: flow time the range is redrawn from (1 = from noise; lower keeps more of the song's rendering).
         "ace_music_rerender_strength": 1.0,
+        # Retake, rearrange, rerender and extend forward: DiT reference guide. The new frames' clean-sample
+        # prediction moves this share of the way to a song's latents (0 = none) while the flow time is above
+        # 1 - span; the passage start (None = the same frames), how many seconds of new frames it covers from the
+        # edit's start (None = while the passage lasts) and the gallery song (None = the edited song).
+        "ace_music_guide_strength": 0.0,
+        "ace_music_guide_span": 0.3,
+        "ace_music_guide_start_sec": None,
+        "ace_music_guide_seconds": None,
+        "ace_music_guide_image_id": None,
         # Retake (and, through the outpaint overlay below, extend) endings.
         **ACE_MUSIC_ENDING_DEFAULTS,
     },

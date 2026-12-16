@@ -4586,7 +4586,9 @@ paths:
           is a chord tone gives an inversion (`base_chord`, `inversion`); a bass outside it gives a slash chord
           with its `reading` on the bass, and a slash or inversion whose reading on the bass is a seventh or sixth
           chord with fewer tensions is named on the bass (rootless voicings; the slash form stays in
-          `upper_structure`).
+          `upper_structure`). A chord without a third (power, sus) becomes the triad when its span holds a third
+          at 30 % of its chord-tone level, and a sus chord also when its suspended tone sounds in fewer than 75 %
+          of the chord's beats (a passing melody note).
         - Tensions: non-chord pitch classes of the chord's span at half the level of its strongest chord tone
           or more, named for the chord (#9 over a major third, b5 / #5 without a perfect fifth, 6 / add9 without
           a seventh). The chord scale comes from the local key (its mode on the root, a minor key's raised 7th, a
@@ -4597,10 +4599,10 @@ paths:
 
         **Measured**: a synthetic 16-chord progression over a click (inversions, slash, rootless voicings,
         Blackadder, augmented, diminished 7th, half-diminished, sus4, tensions) was named exactly. Against the
-        chord symbols of the scores 13 generated songs were written from (aligned to the audio; the songs do
-        not follow their scores exactly), the root matched on 71.2 % of beats and root plus major/minor on
-        53.8 % (a solo piano song 82 % / 82 %, rock songs with power chords and a vocal melody 72-80 % / 30-36 %).
-        Melody notes, drums and dense mixes reach the chroma as well.
+        chord symbols of the scores 33 generated songs were written from (aligned to the audio; the songs do
+        not follow their scores exactly), the root matched on 73.8 % of beats, root plus major/minor on 64.0 %
+        and the exact seventh chord on 44.0 %; 5.3 % of beats were read as a chord without a third, against 0.9 %
+        in the scores. Melody notes, drums and dense mixes reach the chroma as well.
 
         Silence gives no beats, a null tempo and tuning and one "N" chord; a clip too short to hold a tempo is
         divided on a 0.5 s grid.

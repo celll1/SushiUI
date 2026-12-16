@@ -35,6 +35,8 @@ SCORE_QUALITY = {"": "maj", "maj7": "maj7", "M7": "maj7", "7": "dom7", "m": "min
 MAJMIN = {"maj": "maj", "maj7": "maj", "dom7": "maj", "maj6": "maj", "aug": "maj", "aug7": "maj", "augmaj7": "maj",
           "min": "min", "min7": "min", "min6": "min", "minmaj7": "min"}
 SEVENTHS = ("maj", "min", "dom7", "maj7", "min7")
+OPEN = ("sus4", "sus2", "dom7sus4", "power")  # chords without a third
+MEASURES = ("root", "majmin", "sevenths", "open_estimated", "open_in_score")
 ACCIDENTALS = {"♯": 1, "♭": -1, "𝄪": 2, "𝄫": -2}
 
 
@@ -73,7 +75,7 @@ def evaluate(path: Path, text: str) -> tuple:
         {"offset_sec": 0.0, "tempo_scale": 1.0}
     truth = [(alignment["offset_sec"] + alignment["tempo_scale"] * c["time"],
               alignment["offset_sec"] + alignment["tempo_scale"] * c["end"], c["symbol"]) for c in parsed["chords"]]
-    counts = {"root": [0, 0], "majmin": [0, 0], "sevenths": [0, 0]}
+    counts = {key: [0, 0] for key in MEASURES}
     for a, b in zip(result["beats"][:-1], result["beats"][1:]):
         middle = (a + b) / 2
         symbol = next((s for start, end, s in truth if start <= middle < end), None)
@@ -86,6 +88,11 @@ def evaluate(path: Path, text: str) -> tuple:
         hit_root = pitch_class(mine["root"]) == root
         counts["root"][0] += hit_root
         counts["root"][1] += 1
+        # Share of beats read as a chord without a third, against the share the score writes as one.
+        counts["open_estimated"][0] += mine["quality"] in OPEN
+        counts["open_estimated"][1] += 1
+        counts["open_in_score"][0] += quality in OPEN
+        counts["open_in_score"][1] += 1
         if quality in MAJMIN:
             counts["majmin"][0] += hit_root and MAJMIN.get(mine["quality"]) == MAJMIN[quality]
             counts["majmin"][1] += 1
@@ -126,7 +133,7 @@ def main() -> None:
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     apply_settings(args.set)
-    totals = {"root": [0, 0], "majmin": [0, 0], "sevenths": [0, 0]}
+    totals = {key: [0, 0] for key in MEASURES}
     for image_id, filename, text in scored_songs(args.db, set(args.ids or ())):
         counts, result, seconds, alignment = evaluate(args.outputs / filename, text)
         if (alignment.get("chord_fit") or 0.0) < args.min_fit:

@@ -23,7 +23,7 @@ import soundfile as sf
 from scipy.optimize import nnls
 from scipy.signal import resample_poly
 
-VERSION = "v1"  # cached results are keyed by it; change it with the output
+VERSION = "v2"  # cached results are keyed by it; change it with the output
 SR = 22050
 N_FFT = 8192
 HOP = 1024
@@ -45,6 +45,9 @@ INVERSION_PENALTY, OUTSIDE_BASS_PENALTY = 0.03, 0.12
 INVERSION_COMPLEXITY = 0.5  # an inversion weighs half a tension when choosing between readings
 TENSION_LEVEL = 0.5
 SILENT_DB = 45.0
+OPEN_THIRD_LEVEL = 0.3  # a third at this share of the chord tones turns a chord without one into a triad
+SUS_PERSISTENCE = 0.75  # share of a sus chord's beats its suspended tone must sound in, else it is a passing note
+PERSIST_LEVEL = 0.5  # a tone "sounds" in a beat at this share of the beat's strongest chord tone
 
 # Albrecht & Shanahan (2013) major and minor pitch-class distributions.
 MAJOR_PROFILE = np.array([0.238, 0.006, 0.111, 0.006, 0.137, 0.094, 0.016, 0.214, 0.009, 0.080, 0.008, 0.081])
@@ -78,7 +81,7 @@ QUALITIES = (
     Quality("min6", (0, 3, 7, 9), (0, 2, 4, 5), "m6", -0.05, "minor"),
     Quality("minmaj7", (0, 3, 7, 11), (0, 2, 4, 6), "m(maj7)", -0.05, "minor"),
     # Root and fifth only (rock guitar); a melody note over it must not turn it into a sus chord.
-    Quality("power", (0, 7), (0, 4), "5", -0.15, "power"),
+    Quality("power", (0, 7), (0, 4), "5", -0.25, "power"),
     Quality("sus4", (0, 5, 7), (0, 3, 4), "sus4", -0.06, "sus4", True),
     Quality("dom7sus4", (0, 5, 7, 10), (0, 3, 4, 6), "7sus4", -0.06, "sus4"),
     Quality("sus2", (0, 2, 7), (0, 1, 4), "sus2", -0.08, "sus2"),
@@ -717,39 +720,70 @@ def _tensions_of(c: Candidate, span: np.ndarray) -> list:
     return sorted(found, key=lambda i: (TENSION_LETTERS[i], i))
 
 
+# A chord without a third and what it becomes with a minor (3) or major (4) third.
+WITH_THIRD = {"power": {3: "min", 4: "maj"}, "sus4": {3: "min", 4: "maj"}, "sus2": {3: "min", 4: "maj"},
+              "dom7sus4": {3: "min7", 4: "dom7"}}
+
+
+def _on_bass(c: Candidate, span: np.ndarray, open_fifth: bool = False) -> Optional[Candidate]:
+    """The chord that the chord's tones and sounding tensions form over its bass note (tertian()), or None."""
+    found = _tensions_of(c, span)
+    pitch_set = {(c.root + i - c.bass) % 12 for i in c.quality.intervals} | {(c.root + t - c.bass) % 12 for t in found}
+    quality = tertian(pitch_set, open_fifth=open_fifth)
+    return None if quality is None else Candidate(c.bass, QUALITY[quality], c.bass, "root")
+
+
+def _with_bass(root: int, quality: Quality, bass: int) -> Candidate:
+    tones = [(root + i) % 12 for i in quality.intervals]
+    return Candidate(root, quality, bass, _role(quality, tones.index(bass)) if bass in tones else "outside")
+
+
+def _open_chord(c: Candidate, span: np.ndarray, rows: Optional[np.ndarray]) -> Candidate:
+    """A chord without a third becomes a triad (seventh) when the span holds a third at OPEN_THIRD_LEVEL of its chord
+    tones, or when its suspended tone sounds in fewer than SUS_PERSISTENCE of its beats (a melody's passing note): a
+    triad with the stronger third, else the power chord."""
+    level = max(span[(c.root + i) % 12] for i in c.quality.intervals)
+    thirds = {i: span[(c.root + i) % 12] for i in (3, 4)}
+    third = max(thirds, key=thirds.get)
+    passing = False
+    if c.quality.name in ("sus4", "sus2", "dom7sus4") and SUS_PERSISTENCE > 0 and rows is not None and len(rows):
+        sus = (c.root + (2 if c.quality.name == "sus2" else 5)) % 12
+        others = [(c.root + i) % 12 for i in c.quality.intervals if (c.root + i) % 12 != sus]
+        sounding = rows[:, sus] >= PERSIST_LEVEL * np.maximum(rows[:, others].max(1), 1e-12)
+        passing = float(sounding.mean()) < SUS_PERSISTENCE
+    if level <= 0 or not (thirds[third] >= OPEN_THIRD_LEVEL * level or passing):
+        return c
+    if thirds[third] > 0:
+        return _with_bass(c.root, QUALITY[WITH_THIRD[c.quality.name][third]], c.bass)
+    return _with_bass(c.root, QUALITY["power"], c.bass) if c.quality.name != "dom7sus4" else c
+
+
 def describe(c: Candidate, span: np.ndarray, key: int, next_root: Optional[int]) -> dict:
-    """Names, tensions, chord scale and function of a chord over a span's mean treble chroma. A chord over a bass
-    outside its tones becomes the chord on the bass when that reading has a third and a seventh or sixth (a rootless
-    voicing); the slash form stays as its upper structure."""
+    """Names, tensions, chord scale and function of a chord over a span: its per-beat treble chroma rows (or their
+    mean). A chord over a bass outside its tones becomes the chord on the bass when that reading has a third and a
+    seventh or sixth (a rootless voicing); the slash form stays as its upper structure."""
+    rows = span if span.ndim == 2 else None
+    span = span.mean(0) if span.ndim == 2 else span
     upper = None
-    if c.quality.name == "power":
-        # A third the span holds after all turns the power chord into a triad.
-        level = max(span[c.root], span[(c.root + 7) % 12])
-        thirds = {q: span[(c.root + i) % 12] for q, i in (("min", 3), ("maj", 4))}
-        best = max(thirds, key=thirds.get)
-        if level > 0 and thirds[best] >= TENSION_LEVEL * level:
-            c = Candidate(c.root, QUALITY[best], c.bass, c.role)
-    open_chord = 3 not in c.quality.intervals and 4 not in c.quality.intervals
-    if (c.role == "outside" and c.quality.name not in ("aug", "aug7")) or (c.role != "root" and open_chord):
-        found = _tensions_of(c, span)
-        pitch_set = {(c.root + i - c.bass) % 12 for i in c.quality.intervals} | {
-            (c.root + t - c.bass) % 12 for t in found}
-        # A chord without a third has no settled root (Dsus4 = Gsus2/D): the bass takes it.
-        quality = tertian(pitch_set, open_fifth=open_chord)
-        if quality is not None:
+    if c.role != "root" and 3 not in c.quality.intervals and 4 not in c.quality.intervals:
+        # A chord without a third has no settled root (Dsus4/G = Gsus2): the bass takes it before its third is read.
+        rooted = _on_bass(c, span, open_fifth=True)
+        if rooted is not None:
             if c.role == "outside":
-                upper = _label(c, found, key, next_root)["label"]
-            c = Candidate(c.bass, QUALITY[quality], c.bass, "root")
+                upper = _label(c, _tensions_of(c, span), key, next_root)["label"]
+            c = rooted
+    if c.quality.name in WITH_THIRD:
+        c = _open_chord(c, span, rows)
+    if c.role == "outside" and c.quality.name not in ("aug", "aug7"):
+        rooted = _on_bass(c, span)
+        if rooted is not None:
+            upper = _label(c, _tensions_of(c, span), key, next_root)["label"]
+            c = rooted
     elif c.role != "root":
         # An inversion that needs more tensions than the chord on its bass (Em(b9,11)/G vs G7(9,13)) is that chord.
-        found = _tensions_of(c, span)
-        pitch_set = {(c.root + i - c.bass) % 12 for i in c.quality.intervals} | {
-            (c.root + t - c.bass) % 12 for t in found}
-        quality = tertian(pitch_set)
-        if quality is not None:
-            rooted = Candidate(c.bass, QUALITY[quality], c.bass, "root")
-            if len(_tensions_of(rooted, span)) < len(found) + INVERSION_COMPLEXITY:
-                c = rooted
+        rooted = _on_bass(c, span)
+        if rooted is not None and len(_tensions_of(rooted, span)) < len(_tensions_of(c, span)) + INVERSION_COMPLEXITY:
+            c = rooted
     found = _tensions_of(c, span)
     scale, scale_name = chord_scale(c.root, c.quality, key, next_root)
     available = available_tensions(c.quality, scale)
@@ -823,7 +857,7 @@ def analyze(mono: np.ndarray) -> dict:
         key = int(np.bincount(keys[first:last]).argmax())
         next_root = next((cands[r[0]].root for r in runs[n + 1:] if r[0] >= 0), None)
         chords.append({"start": round(start, 3), "end": round(end, 3),
-                       **describe(cands[index], beat_treble[first:last].mean(0), key, next_root)})
+                       **describe(cands[index], beat_treble[first:last], key, next_root)})
     for segment in key_segments:
         segment.pop("_key")
     return {"duration": round(duration, 3),

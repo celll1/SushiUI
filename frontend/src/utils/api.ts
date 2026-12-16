@@ -5624,6 +5624,10 @@ export interface AudioHarmony {
   tuning_semitones: number;
   tempo_bpm: number | null;
   beats: number[];
+  /** The most common bar length in beats (2, 3 or 4); null without beats. */
+  beats_per_bar?: number | null;
+  /** Estimated bar lines (seconds), a subset of `beats`. */
+  downbeats?: number[];
   keys: AudioHarmonyKey[];
   chords: AudioHarmonyChord[];
 }

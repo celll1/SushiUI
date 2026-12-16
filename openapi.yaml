@@ -1612,7 +1612,7 @@ paths:
                         ace_music_loop_depth: 2
                         ace_music_end_allowance_sec: 10.0
                         ace_music_end_fade_sec: 2.0
-                        ace_music_head_silence_sec: 0.0
+                        ace_music_head_silence_sec: 0.2
                         ace_music_tail_silence_sec: 0.0
                         temperature: 1.0
                         top_p: 0.95
@@ -27547,7 +27547,7 @@ components:
             context only, the saved audio keeps its length. The silent rows carry the first music token and are locked
             along the flow like an outpaint's kept audio, with no blend into the music. 0 = off. Recorded as
             `effective_config.head_silence_frames`; edits of the song apply it wherever they render or decode its first
-            frame. Omitted resolves to 0.
+            frame. Omitted resolves to 0.2.
           example: 0.2
         ace_music_tail_silence_sec:
           type: number

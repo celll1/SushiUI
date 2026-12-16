@@ -2213,8 +2213,9 @@ AUDIO_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "ace_music_penalty_window": 50,
         **ACE_MUSIC_ENDING_DEFAULTS,
         # Seconds of silence held fixed before / after the music while the DiT renders and the decoder decodes
-        # (context only, not in the output); 0 = off. Edits of the song reuse the song's values.
-        "ace_music_head_silence_sec": 0.0,
+        # (context only, not in the output); 0 = off. Edits of the song reuse the song's values. The head default
+        # follows the owner's listening (2026-12-16): the first note rises from silence instead of starting mid-sound.
+        "ace_music_head_silence_sec": 0.2,
         "ace_music_tail_silence_sec": 0.0,
         # Music-stage sampling; the plan and score stages keep the release recipe.
         "temperature": 1.0,

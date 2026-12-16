@@ -119,7 +119,7 @@ def test_edge_frames_and_validation():
     from api.generation_utils import validate_ace_music_request
     from api.param_defaults import audio_defaults_for_arch
     defaults = audio_defaults_for_arch("ace_music")
-    assert defaults["ace_music_head_silence_sec"] == defaults["ace_music_tail_silence_sec"] == 0.0
+    assert defaults["ace_music_head_silence_sec"] == 0.2 and defaults["ace_music_tail_silence_sec"] == 0.0
     params = dict(defaults, prompt="calm piano", lyrics="", seed=1)
     validate_ace_music_request(dict(params, ace_music_head_silence_sec=0.2, ace_music_tail_silence_sec=2.0),
                                {"ace_music_head_silence_sec": 0.2}, defaults)

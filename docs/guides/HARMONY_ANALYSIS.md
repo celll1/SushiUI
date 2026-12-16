@@ -41,6 +41,17 @@ programme (tightness 100). Silence gives no beats; a clip too short to hold two 
 often picks half the written tempo (a 180 BPM song reads 90.7 BPM); chords are decided per beat, so that halves the
 time resolution rather than breaking anything.
 
+**Bar lines** (`bar_positions`, output `downbeats` and `beats_per_bar`): a Viterbi path over states (beats per bar
+2, 3 or 4, position in the bar). Evidence of a bar line at a beat: the harmonic change there (1 - cosine of the
+2 beats after against the 2 before) in the treble chroma, the same in the bass chroma (weight 1.0), and the
+strongest low-register (A0-G♯2) onset within 50 ms (weight 0.5), each standardised over the song. The bar line state
+scores the evidence at weight 1, the half bar of 4 at 0.4, other beats at -0.3; changing the beats per bar at a bar
+line costs 3, cutting a bar short 4, and 4 beats start with a bias (2: -0.3, 3: -0.1). Measured against the bar
+lines of the bench's scores (within a quarter beat): development half recall 84.1 %, precision 76.2 % (generated
+songs alone 69.7 % / 62.5 %); held-out half 76.7 % / 68.0 %. A 6/8 song tracked at the dotted quarter reads as 2.
+Scaling the chord change penalty by bar position (0.5-0.75 on a bar line, 1.25-2.0 elsewhere) moved root, majmin and
+category by under one point either way on both halves, so the chord path does not use the bar lines.
+
 ### 3. Local keys
 
 Per beat, the treble chroma summed over a 16-beat window is correlated with the 24 Albrecht & Shanahan key profiles.
@@ -175,8 +186,9 @@ Every chord except quartal and Blackadder chords gets, in its local key:
   hashing it, asking `GET /audio/harmony/{digest}`, then uploading. In-memory memo (16 entries) per id/src.
 - `HarmonyLane`: receives `{view, width}` from `WaveformTimeline`'s `renderLanes`, like the spectrogram and loudness
   lanes, and maps time with the shared `timeToX`. Key band (16 px, hue by circle-of-fifths position, minor darker)
-  over chord blocks (28 px at `lg` and up, 40 px below); "N" is a gap; labels hide under 14 px. A tap selects a chord
-  and shows its details in `HarmonyNow`.
+  over chord blocks (28 px at `lg` and up, 40 px below); "N" is a gap; labels hide under 14 px. Bar lines
+  (`downbeats`) are drawn over the chord band while they stay at least 6 px apart. A tap selects a chord and shows its
+  details in `HarmonyNow`.
 - `HarmonyNow`: current key and scale, current chord, its degree and function (`Ⅱ7 = Ⅴ7/Ⅴ`), a badge for a
   chord outside the key (Borrowed, Secondary dominant, Related Ⅱ, ...), a pivot line at key changes, bass/inversion,
   tensions, next chord and the seconds until it, from `transport.currentTime` (the cursor while stopped in the
@@ -280,9 +292,9 @@ Roughly in order of expected gain:
    (a YIN track, `utils/pitch_track.py`, works on one line; on a mix it needs a salience-based melody estimate from
    the NNLS note saliences: the strongest note above the accompaniment register per frame), or weight notes by
    duration (melody notes change faster than the chord).
-2. **Uniform transitions.** Every chord change costs the same. A key-aware transition model (diatonic moves,
-   V -> I, ii -> V, a bar-level change prior) would resolve many ambiguous beats; changes are far likelier on bar
-   lines than mid-bar, and there is no downbeat/bar estimate yet.
+2. **Uniform transitions.** Every chord change costs the same. A bar-level change prior was measured without effect
+   (section 2); a key-aware model (diatonic moves, V -> I, ii -> V, with substitutes and borrowed chords left
+   unpenalised) is the next candidate.
 3. **Template weights and priors are hand-set.** A labelled set at scale is available inside SushiUI: ACE Music
    writes songs that follow an ABC score with chord symbols (a song follows its score's chords closely when its chord
    fit is high). Generating many scored songs across styles and fitting chord templates, priors and the bass weight

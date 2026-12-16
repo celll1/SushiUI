@@ -60,6 +60,9 @@ def test_a_synthetic_progression_names_every_chord(analysed):
     rootless = next(c for c in analysed["chords"] if c["label"] == "G7(9,13)")
     assert [t["degree"] for t in rootless["tensions"]] == ["9", "13"] and all(t["available"] for t in rootless["tensions"])
     assert analysed["keys"][0]["key"] == "C major" and analysed["keys"][0]["scale"][:3] == ["C", "D", "E"]
+    # A chord every 2 s at 120 BPM: bars of 4 beats on the chord changes.
+    assert analysed["beats_per_bar"] == 4
+    assert all(abs(t / 2.0 - round(t / 2.0)) < 0.05 for t in analysed["downbeats"]) and len(analysed["downbeats"]) >= 14
 
 
 def _classified(tonic, mode, tonic_name, chords):

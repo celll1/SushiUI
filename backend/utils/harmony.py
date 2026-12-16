@@ -25,7 +25,7 @@ from scipy.signal import resample_poly
 
 from utils import harmony_function
 
-VERSION = "v4"  # cached results are keyed by it; change it with the output
+VERSION = "v5"  # cached results are keyed by it; change it with the output
 SR = 22050
 N_FFT = 8192
 HOP = 1024
@@ -51,6 +51,11 @@ OPEN_THIRD_LEVEL = 0.3  # a third at this share of the chord tones turns a chord
 SUS_PERSISTENCE = 0.75  # share of a sus chord's beats its suspended tone must sound in, else it is a passing note
 PERSIST_LEVEL = 0.5  # a tone "sounds" in a beat at this share of the beat's strongest chord tone
 KEY_CHORD_WEIGHT = 0.5  # second key pass: weight of the chords' degrees in a key (chord_key_evidence)
+METER_PRIOR = {2: -0.3, 3: -0.1, 4: 0.0}  # beats per bar considered, with a start bias toward 4
+METER_HALF_BAR, METER_OFF_BEAT = 0.4, -0.3  # bar-start evidence weight on the half bar and other beats (bar line: 1)
+METER_SWITCH, METER_RESTART = 3.0, 4.0  # cost of changing beats per bar at a bar line / of a bar cut short
+METER_BASS_WEIGHT, METER_ONSET_WEIGHT = 1.0, 0.5  # bass change and low-register onsets beside the treble change
+METER_CONTEXT = 2  # beats on each side compared for a harmonic change
 # Weight of a diatonic chord per root degree: the tonic, dominant and subdominant say most about the key.
 MAJOR_DEGREE_WEIGHT = {0: 1.0, 5: 0.8, 7: 0.9, 9: 0.6, 2: 0.6, 4: 0.4, 11: 0.3}
 MINOR_DEGREE_WEIGHT = {0: 1.0, 5: 0.8, 7: 0.9, 8: 0.6, 3: 0.5, 10: 0.5, 2: 0.4, 11: 0.3}
@@ -316,6 +321,67 @@ def beat_times(mono: np.ndarray) -> np.ndarray:
         beats.append(t)
         t = back[t]
     return np.array(beats[::-1], dtype=np.float64) / rate
+
+
+# --- bars --------------------------------------------------------------------------------------------------------
+
+def _change(values: np.ndarray, k: int) -> np.ndarray:
+    """Per beat, 1 - cosine between the mean of the k beats from it and of the k beats before it."""
+    n = len(values)
+    out = np.zeros(n)
+    for i in range(1, n):
+        before, after = values[max(0, i - k):i].mean(0), values[i:min(n, i + k)].mean(0)
+        norm = np.linalg.norm(before) * np.linalg.norm(after)
+        out[i] = 1.0 - before @ after / norm if norm > 0 else 0.0
+    return out
+
+
+def _standard(values: np.ndarray) -> np.ndarray:
+    spread = values.std()
+    return (values - values.mean()) / spread if spread > 0 else values * 0.0
+
+
+def low_onsets(notes: np.ndarray, edges: np.ndarray) -> np.ndarray:
+    """Per beat, the strongest rise of the low register's (A0-G♯2) note salience within 50 ms of the beat."""
+    low = notes[:, :24].sum(1)
+    rise = np.maximum(np.diff(low, prepend=low[:1]), 0.0)
+    times = np.arange(len(low)) * FRAME_SEC
+    return np.array([rise[(times >= t - 0.05) & (times < t + 0.05)].max(initial=0.0) for t in edges[:-1]])
+
+
+def bar_positions(beat_treble: np.ndarray, beat_bass: np.ndarray, onsets: np.ndarray) -> list:
+    """``(beats per bar, position in the bar)`` per beat: a Viterbi path over 2, 3 and 4 beats per bar, scoring the
+    harmonic change (treble and bass chroma) and low-register onsets at each beat as evidence of a bar line (half of
+    it on the half bar of 4). Changing the beats per bar costs METER_SWITCH at a bar line; cutting a bar short costs
+    METER_RESTART."""
+    n = len(beat_treble)
+    if not n:
+        return []
+    evidence = (_standard(_change(beat_treble, METER_CONTEXT))
+                + METER_BASS_WEIGHT * _standard(_change(beat_bass, METER_CONTEXT))
+                + METER_ONSET_WEIGHT * _standard(onsets))
+    states = [(m, q) for m in sorted(METER_PRIOR) for q in range(m)]
+    index = {state: s for s, state in enumerate(states)}
+    weight = np.array([1.0 if q == 0 else METER_HALF_BAR if m == 4 and q == 2 else METER_OFF_BEAT for m, q in states])
+    last_beats = [index[(m, m - 1)] for m in sorted(METER_PRIOR)]
+    score = weight * evidence[0] + np.array([METER_PRIOR[m] for m, _ in states])
+    back = np.zeros((n, len(states)), int)
+    for i in range(1, n):
+        best = int(np.argmax(score))
+        new = np.empty(len(states))
+        for s, (m, q) in enumerate(states):
+            options = [(score[index[(m, (q - 1) % m)]], index[(m, (q - 1) % m)])]
+            if q == 0:
+                options += [(score[k] - METER_SWITCH, k) for k in last_beats if states[k][0] != m]
+                options.append((score[best] - METER_RESTART, best))
+            value, back[i, s] = max(options)
+            new[s] = value + weight[s] * evidence[i]
+        score = new
+    path = np.zeros(n, int)
+    path[-1] = int(np.argmax(score))
+    for i in range(n - 1, 0, -1):
+        path[i - 1] = back[i, path[i]]
+    return [states[s] for s in path]
 
 
 # --- keys --------------------------------------------------------------------------------------------------------
@@ -976,6 +1042,7 @@ def analyze(mono: np.ndarray) -> dict:
     level = _pool(spec.level_db[:, None], edges)[:, 0]
     silent = (level < spec.level_db.max() - SILENT_DB) | (beat_treble.sum(1) <= 1e-9)
     keys = key_path(beat_treble)
+    positions = bar_positions(beat_treble, beat_bass, low_onsets(spec.notes, edges))
     cands = candidates()
     path = chord_path(beat_treble, beat_bass, silent, cands)
     if KEY_CHORD_WEIGHT:
@@ -1017,10 +1084,16 @@ def analyze(mono: np.ndarray) -> dict:
     _pivots(chords, read, runs, keys)
     for segment in key_segments:
         segment.pop("_key")
+    meters = [m for m, _ in positions]
+    beat_set = set(beats.tolist())
     return {"duration": round(duration, 3),
             "tuning_semitones": None if spec.tuning is None else round(spec.tuning, 2),
             "tempo_bpm": round(60.0 / float(np.median(np.diff(beats))), 1) if len(beats) > 1 else None,
-            "beats": [round(float(b), 3) for b in beats], "keys": key_segments, "chords": chords}
+            "beats": [round(float(b), 3) for b in beats],
+            "beats_per_bar": max(set(meters), key=meters.count) if len(beats) > 1 else None,
+            "downbeats": [round(float(edges[i]), 3) for i, (_, q) in enumerate(positions)
+                          if q == 0 and len(beats) > 1 and float(edges[i]) in beat_set],
+            "keys": key_segments, "chords": chords}
 
 
 def analyze_file(path: str) -> dict:

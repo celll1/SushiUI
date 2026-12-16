@@ -4576,6 +4576,8 @@ paths:
           explained by non-negative least squares as notes with decaying harmonics (the Chordino approach).
           Treble and bass chroma weigh those notes by register.
         - Beats: dynamic programming over an onset envelope (Ellis 2007), tempo prior centred on 120 BPM.
+        - Bar lines (`downbeats`): a Viterbi path over 2, 3 and 4 beats per bar, taking the harmonic change and
+          low-register onsets at each beat as evidence of a bar line.
         - Keys: Viterbi over the 24 major/minor key profiles (Albrecht & Shanahan) of 16-beat windows, plus a
           second pass that also counts each beat's chord as a degree of every key that holds it.
         - Chords: per beat, every root x quality x bass candidate is scored by the cosine of its chord tones
@@ -35103,6 +35105,18 @@ components:
           items:
             type: number
           example: [0.42, 1.08, 1.74]
+        beats_per_bar:
+          type: integer
+          nullable: true
+          enum: [2, 3, 4, null]
+          description: The most common bar length in beats along the estimated bar lines; null without beats
+          example: 4
+        downbeats:
+          type: array
+          items:
+            type: number
+          description: Estimated bar lines in seconds (a subset of `beats`)
+          example: [0.42, 3.06, 5.70]
         keys:
           type: array
           items:

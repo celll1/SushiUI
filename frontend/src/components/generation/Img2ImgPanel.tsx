@@ -25,6 +25,7 @@ import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
 import { AceMusicEndingControls } from "./AceMusicAudioControls";
 import AceMusicReferencePhrase, { AceMusicReferenceStartInput, aceMusicReferenceStart } from "./AceMusicReferencePhrase";
+import { AceMusicGuideControls, aceMusicGuideOptional } from "./AceMusicGuideControls";
 import AudioWaveformEditor, { type AudioWaveformEditorProps } from "../common/AudioWaveformEditor";
 import Textarea, {
   GENERATION_LYRICS_HEIGHT_KEY,
@@ -147,6 +148,11 @@ interface Img2ImgParams extends ApiImg2ImgParams {
   ace_music_reference_strength?: number;
   ace_music_reference_start_sec?: number | null;
   ace_music_rerender_strength?: number;
+  ace_music_guide_strength?: number;
+  ace_music_guide_span?: number;
+  ace_music_guide_start_sec?: number | null;
+  ace_music_guide_seconds?: number | null;
+  ace_music_guide_image_id?: number | null;
 }
 
 const DEFAULT_PARAMS: Img2ImgParams = {
@@ -298,6 +304,11 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   ace_music_reference_strength: 0.0,
   ace_music_reference_start_sec: null,
   ace_music_rerender_strength: 1.0,
+  ace_music_guide_strength: 0.0,
+  ace_music_guide_span: 0.3,
+  ace_music_guide_start_sec: null,
+  ace_music_guide_seconds: null,
+  ace_music_guide_image_id: null,
   ace_music_end_allowance_sec: 10.0,
   ace_music_end_fade_sec: 2.0,
 };
@@ -1544,12 +1555,13 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         next.ace_music_repaint_mode = overlay.ace_music_repaint_mode as Img2ImgParams["ace_music_repaint_mode"];
       }
       if ("ace_music_edit_score" in overlay) next.ace_music_edit_score = overlay.ace_music_edit_score as string;
-      for (const key of ["ace_music_reference_strength", "ace_music_rerender_strength",
-        "ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
+      for (const key of ["ace_music_reference_strength", "ace_music_rerender_strength", "ace_music_guide_strength",
+        "ace_music_guide_span", "ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
       }
-      if ("ace_music_reference_start_sec" in overlay) {
-        next.ace_music_reference_start_sec = overlay.ace_music_reference_start_sec as number | null;
+      for (const key of ["ace_music_reference_start_sec", "ace_music_guide_start_sec", "ace_music_guide_seconds",
+        "ace_music_guide_image_id"] as const) {
+        if (key in overlay) next[key] = overlay[key] as number | null;
       }
       return next;
     });
@@ -2730,8 +2742,13 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             ? { ace_music_rerender_strength: params.ace_music_rerender_strength }
             : { ace_music_reference_strength: params.ace_music_reference_strength }
           : {}),
+        ...(freshIsAceMusic && params.audio_defaults_arch === "ace_music" ? {
+          ace_music_guide_strength: params.ace_music_guide_strength,
+          ace_music_guide_span: params.ace_music_guide_span,
+        } : {}),
         ...(freshIsAceMusic && aceMusicRepaintMode !== "rerender"
           ? aceMusicReferenceStart(params.ace_music_reference_strength, params.ace_music_reference_start_sec) : {}),
+        ...(freshIsAceMusic ? aceMusicGuideOptional(params) : {}),
         // MiniMax Music 3 repaint only. Omitted entirely, not sent as
         // undefined/null, when this architecture is not loaded, so ACE-Step's
         // request is byte-for-byte what it always was (CLAUDE.md: sending an
@@ -5869,6 +5886,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               </div>
               );
             })()}
+            <AceMusicGuideControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
+              emptyStartMeaning="Same times in this song" />
             {(params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode) !== "rerender" && (
               <AceMusicReferencePhrase mode="replace" targetAudio={referenceAudioFile}
                 defaultAtSec={params.repaint_start ?? 0}

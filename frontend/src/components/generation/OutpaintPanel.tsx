@@ -20,6 +20,7 @@ import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
 import { AceMusicEndingControls } from "./AceMusicAudioControls";
 import AceMusicReferencePhrase, { AceMusicReferenceStartInput, aceMusicReferenceStart } from "./AceMusicReferencePhrase";
+import { AceMusicGuideControls, aceMusicGuideOptional } from "./AceMusicGuideControls";
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import Textarea, {
   GENERATION_LYRICS_HEIGHT_KEY,
@@ -190,6 +191,11 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   ace_music_edit_score?: string;
   ace_music_reference_strength?: number;
   ace_music_reference_start_sec?: number | null;
+  ace_music_guide_strength?: number;
+  ace_music_guide_span?: number;
+  ace_music_guide_start_sec?: number | null;
+  ace_music_guide_seconds?: number | null;
+  ace_music_guide_image_id?: number | null;
   // ACE Music placement (UI state, sent as `placement`) and the extend_backward (intro) search controls.
   ace_music_placement?: "extend_forward" | "extend_backward";
   ace_music_prepend_candidates?: number;
@@ -438,6 +444,11 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   ace_music_edit_score: "",
   ace_music_reference_strength: 0.0,
   ace_music_reference_start_sec: null,
+  ace_music_guide_strength: 0.0,
+  ace_music_guide_span: 0.3,
+  ace_music_guide_start_sec: null,
+  ace_music_guide_seconds: null,
+  ace_music_guide_image_id: null,
   ace_music_placement: "extend_forward",
   // Fallback mirroring OUTPAINT_AUDIO_ARCH_OVERLAYS["ace_music"].
   ace_music_prepend_candidates: 4,
@@ -1345,11 +1356,13 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       const next: OutpaintPanelParams = { ...prev, audio_defaults_arch: _arch };
       if ("extend_duration_sec" in overlay) next.extend_duration_sec = overlay.extend_duration_sec as number;
       for (const key of ["ace_music_end_allowance_sec", "ace_music_end_fade_sec", "ace_music_prepend_candidates",
-        "ace_music_prepend_score_sec", "ace_music_prepend_transition_sec", "ace_music_reference_strength"] as const) {
+        "ace_music_prepend_score_sec", "ace_music_prepend_transition_sec", "ace_music_reference_strength",
+        "ace_music_guide_strength", "ace_music_guide_span"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
       }
-      if ("ace_music_reference_start_sec" in overlay) {
-        next.ace_music_reference_start_sec = overlay.ace_music_reference_start_sec as number | null;
+      for (const key of ["ace_music_reference_start_sec", "ace_music_guide_start_sec", "ace_music_guide_seconds",
+        "ace_music_guide_image_id"] as const) {
+        if (key in overlay) next[key] = overlay[key] as number | null;
       }
       if ("ace_music_prepend_intro_tag" in overlay) {
         next.ace_music_prepend_intro_tag = overlay.ace_music_prepend_intro_tag as boolean;
@@ -2494,8 +2507,11 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
             ace_music_end_fade_sec: params.ace_music_end_fade_sec,
             ace_music_reference_strength: params.ace_music_reference_strength,
+            ace_music_guide_strength: params.ace_music_guide_strength,
+            ace_music_guide_span: params.ace_music_guide_span,
           } : {}),
           ...aceMusicReferenceStart(params.ace_music_reference_strength, params.ace_music_reference_start_sec),
+          ...aceMusicGuideOptional(params),
         } : isMusic3 ? {
           placement: "extend_forward" as const,
           extend_duration_sec: params.extend_duration_sec,
@@ -4209,6 +4225,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                     emptyMeaning="The song's frames after the join (none at its end)"
                     onChange={(v) => setParams({ ...params, ace_music_reference_start_sec: v })} />
                 </div>
+                <AceMusicGuideControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
+                  emptyStartMeaning="Frames after the join"
+                  note="From the song's end an empty start has no frames to guide toward." />
                 <AceMusicReferencePhrase mode="insert" targetAudio={audioFile}
                   defaultAtSec={(params.ace_music_extend_from ?? "auto") === "point"
                     ? params.ace_music_extend_point_sec ?? null : audioDurationSec}

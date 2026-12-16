@@ -111,7 +111,23 @@ test('ACE Music reference fields reach aud2aud and audio outpaint only when set,
     assert.equal(sent.at(-1).body.ace_music_reference_start_sec, '0', method);
     await api[method]({prompt: '', ace_music_reference_start_sec: null}, song);
     assert.equal(Object.hasOwn(sent.at(-1).body, 'ace_music_reference_start_sec'), false, method);
+    const guide = {ace_music_guide_strength: 0.4, ace_music_guide_span: 0.3, ace_music_guide_start_sec: 0,
+      ace_music_guide_seconds: 4, ace_music_guide_image_id: 1235};
+    await api[method]({prompt: '', ...guide}, song);
+    for (const [key, value] of Object.entries(guide)) assert.equal(sent.at(-1).body[key], String(value), `${method} ${key}`);
+    await api[method]({prompt: '', ace_music_guide_strength: 0, ace_music_guide_start_sec: null,
+      ace_music_guide_seconds: null, ace_music_guide_image_id: null}, song);
+    assert.equal(sent.at(-1).body.ace_music_guide_strength, '0', method);
+    for (const key of ['ace_music_guide_span', 'ace_music_guide_start_sec', 'ace_music_guide_seconds', 'ace_music_guide_image_id']) {
+      assert.equal(Object.hasOwn(sent.at(-1).body, key), false, `${method} ${key}`);
+    }
   }
+  const {aceMusicGuideOptional} = load('components/generation/AceMusicGuideControls.tsx', {'react/jsx-runtime': {},
+    '../common/Input': {}, '../common/Slider': {}, '@/utils/api': {}});
+  const optional = {ace_music_guide_start_sec: 0, ace_music_guide_seconds: null, ace_music_guide_image_id: 7};
+  assert.deepEqual(aceMusicGuideOptional({...optional, ace_music_guide_strength: 0}), {});
+  assert.deepEqual(aceMusicGuideOptional({...optional, ace_music_guide_strength: 0.4}),
+    {ace_music_guide_start_sec: 0, ace_music_guide_image_id: 7});
   await api.buildAceMusicReferenceScore({target_audio: song, at_sec: 12.5, mode: 'replace', level: 'skeleton',
     transpose: false, source_image_id: 7, source_start_sec: null, source_end_sec: 20, reference_bpm: undefined});
   const {url, body} = sent.at(-1);

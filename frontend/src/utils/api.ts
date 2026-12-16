@@ -1891,6 +1891,9 @@ export interface Txt2AudParams extends AceMusicParams {
 // `reference_audio` clip (handled by generateAud2Aud()). No audio_duration
 // (derived server-side from the reference clip's length) and no
 // sampler_mode (unlike txt2aud); adds cover_strength.
+export const ACE_MUSIC_GUIDE_KEYS = ["ace_music_guide_strength", "ace_music_guide_span", "ace_music_guide_start_sec",
+  "ace_music_guide_seconds", "ace_music_guide_image_id"] as const;
+
 export interface Aud2AudParams {
   prompt: string;              // caption text (the reference is re-rendered under this)
   lyrics?: string;
@@ -1951,6 +1954,12 @@ export interface Aud2AudParams {
   ace_music_reference_start_sec?: number | null;
   // Rerender only: flow time the range is redrawn from (1 = from noise).
   ace_music_rerender_strength?: number;
+  // Retake/rearrange/rerender DiT guide; start/seconds/image id are refused while the strength is 0.
+  ace_music_guide_strength?: number;
+  ace_music_guide_span?: number;
+  ace_music_guide_start_sec?: number | null;
+  ace_music_guide_seconds?: number | null;
+  ace_music_guide_image_id?: number | null;
   // ACE Music retake ending; `undefined` resolves from the aud2aud overlay.
   ace_music_end_allowance_sec?: number;
   ace_music_end_fade_sec?: number;
@@ -2023,6 +2032,12 @@ export interface OutpaintAudioParams {
   // ACE Music extend_forward: reference pull (0 = none) and its passage start (null = the song's frames from the join).
   ace_music_reference_strength?: number;
   ace_music_reference_start_sec?: number | null;
+  // ACE Music extend_forward DiT guide; start/seconds/image id are refused while the strength is 0.
+  ace_music_guide_strength?: number;
+  ace_music_guide_span?: number;
+  ace_music_guide_start_sec?: number | null;
+  ace_music_guide_seconds?: number | null;
+  ace_music_guide_image_id?: number | null;
   // ACE Music extend_backward (intro); `undefined` resolves from the outpaint overlay.
   ace_music_prepend_candidates?: number;
   ace_music_prepend_score_sec?: number;
@@ -4364,6 +4379,7 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
   appendGenerationScalar(formData, params, "ace_music_reference_strength");
   appendGenerationScalar(formData, params, "ace_music_reference_start_sec");
   appendGenerationScalar(formData, params, "ace_music_rerender_strength");
+  for (const key of ACE_MUSIC_GUIDE_KEYS) appendGenerationScalar(formData, params, key);
   appendGenerationScalar(formData, params, "ace_music_end_allowance_sec");
   appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
   // Weight-only quantization (both axes). Appended only when set, so an unset
@@ -5216,6 +5232,7 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
   }
   appendGenerationScalar(formData, params, "ace_music_reference_strength");
   appendGenerationScalar(formData, params, "ace_music_reference_start_sec");
+  for (const key of ACE_MUSIC_GUIDE_KEYS) appendGenerationScalar(formData, params, key);
   appendGenerationScalar(formData, params, "ace_music_prepend_candidates");
   appendGenerationScalar(formData, params, "ace_music_prepend_score_sec");
   appendGenerationScalar(formData, params, "ace_music_prepend_transition_sec");

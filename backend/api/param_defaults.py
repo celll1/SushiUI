@@ -2204,7 +2204,9 @@ AUDIO_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "ace_music_sampler": "midpoint",
         # None = the sampler's release default (16 intervals; ab3 15, euler50 50).
         "ace_music_steps": None,
-        "ace_music_render_mode": "windowed",
+        # "whole" draws every frame in one DiT pass; "windowed" is the release streaming recipe, whose 20.48 s
+        # windows see only the 10.24 s before them (sound field drifts across a long song; design doc A.23).
+        "ace_music_render_mode": "whole",
         "ace_music_redo": 16,
         "ace_music_loop_depth": 2,
         "ace_music_decoder_half": False,
@@ -2364,6 +2366,10 @@ AUD2AUD_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "ace_music_guide_start_sec": None,
         "ace_music_guide_seconds": None,
         "ace_music_guide_image_id": None,
+        # Retake, rearrange, rerender and extend forward: "whole" draws the new frames in one DiT pass with every
+        # other frame of the song locked as context; "windowed" uses the release's 256-frame lock (and +-256 frames
+        # around a re-rendered range).
+        "ace_music_render_mode": "whole",
         # Retake (and, through the outpaint overlay below, extend) endings.
         **ACE_MUSIC_ENDING_DEFAULTS,
     },

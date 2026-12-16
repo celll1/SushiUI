@@ -144,7 +144,7 @@ def _frames(seconds, *, even, ceil=False) -> int:
 
 @torch.inference_mode()
 def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, end_s: float, seed,
-                   device, cancelled, progress, *, strength=1.0, guide=None):
+                   device, cancelled, progress, *, strength=1.0, guide=None, render_mode=None):
     """Re-render ``[start_s, end_s)`` with the DiT, keeping the music tokens; samples outside are unchanged.
 
     ``strength`` below 1 starts the range from the song's own latents noised to that flow time instead of from noise;
@@ -162,20 +162,29 @@ def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
         raise ValueError("The ACE Music re-render range must cover at least two 40 ms frames")
     latent, out, edit, timings, windows = _render_range(components, artifacts, audio, tokens, fs, fe,
                                                         _condition(artifacts), seed, device, cancelled, progress,
-                                                        float(strength), guide)
+                                                        float(strength), guide, render_mode)
     edit.update(mode="rerender", strength=float(strength))
     return _result(artifacts, _song(artifacts), latent, out, seed, windows, edit, timings, components)
 
 
+def _render_mode(requested, settings) -> str:
+    mode = requested or settings["render_mode"]
+    if mode not in ("windowed", "whole"):
+        raise ValueError("The ACE Music render mode must be 'windowed' or 'whole'")
+    return mode
+
+
 def _render_range(components, artifacts, audio, tokens, fs, fe, condition, seed, device, cancelled, progress,
-                  strength=1.0, guide=None):
-    """DiT pass over ``[fs, fe)`` of ``tokens`` between the song's kept latents, decoded and spliced into ``audio``
-    with 10 ms crossfades just outside the range: ``(latent, audio, edit, timings, windows)``."""
+                  strength=1.0, guide=None, render_mode=None):
+    """DiT pass over ``[fs, fe)`` of ``tokens`` between the song's kept latents (all of them with ``render_mode``
+    whole, else 256 frames on each side; None: the song's mode), decoded and spliced into ``audio`` with 10 ms
+    crossfades just outside the range: ``(latent, audio, edit, timings, windows)``."""
     settings = _settings(artifacts)
+    mode = _render_mode(render_mode, settings)
     latent_old = torch.from_numpy(artifacts.latents).float()
     frames = len(tokens)
     guided = _guide_over(guide, frames, fs, fe)
-    lo, hi = max(0, fs - p.CONTEXT_FRAMES), min(frames, fe + p.CONTEXT_FRAMES)
+    lo, hi = (0, frames) if mode == "whole" else (max(0, fs - p.CONTEXT_FRAMES), min(frames, fe + p.CONTEXT_FRAMES))
     full_context = hi - lo > WINDOW_FRAMES
     check = _checker(cancelled)
     started = time.perf_counter()
@@ -222,7 +231,8 @@ def _render_range(components, artifacts, audio, tokens, fs, fe, condition, seed,
         segment[-tail:] = _crossfade(new[-tail:], audio[fe * SPF:b], tail)
     out[a:b] = segment
     timings = {"dit": {"seconds": dit_seconds, "forwards": done}, "decode": {"seconds": time.perf_counter() - started}}
-    edit = {"frames": [fs, fe], "dit_frames": [lo, hi], "full_context": full_context, "seed": seed}
+    edit = {"frames": [fs, fe], "dit_frames": [lo, hi], "full_context": full_context, "seed": seed,
+            "render_mode": mode}
     if guided is not None:
         edit["guide"] = guide.record(guided, latent)
     return latent, out, edit, timings, [(lo, hi, hi - lo, 0)]
@@ -283,14 +293,16 @@ def _sample_music(components, artifacts, device, cancelled, progress, *, prefix_
 
 def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, kept_ids, limit, sampling, seed,
               condition, device, cancelled, progress, edit, min_new, end_allowance, end_fade, reference=None,
-              reference_strength=0.0, guide=None):
-    """LM continues the music stage after ``kept_ids``; the DiT resumes behind a 256-frame lock.
+              reference_strength=0.0, guide=None, render_mode=None):
+    """LM continues the music stage after ``kept_ids``; the DiT draws the new frames in one pass with every kept
+    frame locked (``render_mode`` whole) or resumes windowed behind a 256-frame lock (None: the song's mode).
 
     Stop tokens are masked until ``min_new`` new tokens exist; a continuation stopped by ``limit`` ends with a
     fade of ``end_fade`` seconds inside the new audio. The last 0.1 s before the cut, where both decode the same
     locked latents, is crossfaded; the old audio after the cut is another continuation and is never mixed in.
     """
     settings = _settings(artifacts)
+    mode = _render_mode(render_mode, settings)
     check = _checker(cancelled)
     timings = {}
     result, runner, timings["lm"] = _sample_music(
@@ -303,7 +315,10 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     guided = _guide_over(guide, len(tokens), keep_frames, len(tokens))
     started = time.perf_counter()
     prompt, lyric = _encode(components, condition, settings["dit_language"], device)
-    windows = p.stream_windows(len(tokens), int(settings["redo"]), retake=True, rendered=keep_frames)
+    if mode == "whole":
+        windows = [p.Window(0, len(tokens), keep_frames, 0)]
+    else:
+        windows = p.stream_windows(len(tokens), int(settings["redo"]), retake=True, rendered=keep_frames)
     total, done = settings["forwards_per_window"] * len(windows), 0
 
     def on_forward():
@@ -317,17 +332,28 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     try:
         _move(model, device)
         silence = components["dit"].silence_latents[0].to(device)
-        for window in windows:
-            overlap = latent[window.start:window.start + window.overlap]
-            rows = render.denoise_window(model, silence, tokens[window.start:window.end], prompt, lyric, seed=seed,
-                                         reference=overlap, redo=window.redo, sampler=settings["sampler"],
-                                         forwards=settings["forwards_per_window"], shift=settings["shift"],
-                                         full_context=False,
-                                         head=settings["edges"][0] if window.start == 0 else 0,
-                                         tail=settings["edges"][1] if window.end == len(tokens) else 0,
-                                         on_forward=on_forward,
-                                         guide=None if guided is None else guided.window(window.start, window.end))
-            latent = torch.cat((latent[:window.start], rows))
+        if mode == "whole":
+            kept = torch.zeros(len(tokens), dtype=torch.bool)
+            kept[:keep_frames] = True
+            rows = torch.cat((latent.cpu(), torch.zeros(len(tokens) - keep_frames, 128)))
+            latent = render.denoise_padded(model, silence, tokens, prompt, lyric, reference=rows, keep=kept, seed=seed,
+                                           sampler=settings["sampler"], forwards=settings["forwards_per_window"],
+                                           shift=settings["shift"], full_context=True, blend=0,
+                                           head=settings["edges"][0], tail=settings["edges"][1],
+                                           on_forward=on_forward, guide=guided)
+        else:
+            for window in windows:
+                overlap = latent[window.start:window.start + window.overlap]
+                rows = render.denoise_window(model, silence, tokens[window.start:window.end], prompt, lyric,
+                                             seed=seed, reference=overlap, redo=window.redo,
+                                             sampler=settings["sampler"], forwards=settings["forwards_per_window"],
+                                             shift=settings["shift"], full_context=False,
+                                             head=settings["edges"][0] if window.start == 0 else 0,
+                                             tail=settings["edges"][1] if window.end == len(tokens) else 0,
+                                             on_forward=on_forward,
+                                             guide=None if guided is None else guided.window(window.start,
+                                                                                             window.end))
+                latent = torch.cat((latent[:window.start], rows))
     finally:
         _move(model, "cpu")
         torch.cuda.empty_cache()
@@ -347,7 +373,7 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     timings["decode"] = {"seconds": time.perf_counter() - started}
     new_song = dataclasses.replace(song, music_ids=result.ids, music_tokens=tokens, condition=condition)
     edit = dict(edit, seed=seed, frames=[keep_frames, len(tokens)], lm_reason=result.reason, crossfade_samples=fade,
-                stop_masked_new_tokens=min_new, end_fade_removed_sec=unfaded / p.SAMPLE_RATE, **end)
+                stop_masked_new_tokens=min_new, end_fade_removed_sec=unfaded / p.SAMPLE_RATE, render_mode=mode, **end)
     if reference_strength:
         edit.update(reference_strength=float(reference_strength), token_agreement=agreement)
     if guided is not None:
@@ -525,7 +551,7 @@ def _reference_agreement(tokens, reference: dict, first_id: int):
 @torch.inference_mode()
 def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, seed, device, cancelled,
            progress, *, end_allowance, end_fade, score=None, reference_strength=0.0, reference_start=None,
-           reference_seconds=None, guide=None):
+           reference_seconds=None, guide=None, render_mode=None):
     """The release retake: keep everything before an even frame, the LM writes a new continuation (following
     ``score`` when given, pulled toward the song's own tokens by ``reference_strength``: those it replaces, or the
     passage from ``reference_start``)."""
@@ -553,7 +579,7 @@ def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s:
                      kept_ids=song.music_ids[:cut], limit=budget, sampling=_music_sampling(artifacts), seed=seed,
                      condition=song.condition, device=device, cancelled=cancelled, progress=progress,
                      edit=edit, min_new=0, end_allowance=allowance, end_fade=end_fade, reference=reference,
-                     reference_strength=reference_strength, guide=guide)
+                     reference_strength=reference_strength, guide=guide, render_mode=render_mode)
 
 
 def retake_budget_base(options: dict, planned: float, allowance: float) -> tuple[float, float]:
@@ -618,7 +644,7 @@ def extend_join(audio: np.ndarray, frames: int, extend_from, stopped: bool) -> t
 @torch.inference_mode()
 def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, seconds: float, seed, device,
                    cancelled, progress, *, extend_from, end_allowance, end_fade, score=None, reference_strength=0.0,
-                   reference_start=None, reference_seconds=None, guide=None):
+                   reference_start=None, reference_seconds=None, guide=None, render_mode=None):
     """Continue the song from a join point: ``[0, join)`` is kept, the plan duration becomes the old length plus
     ``seconds`` and the LM resumes after the kept ids (following ``score`` when given, pulled toward the song's own
     passage from ``reference_start`` by ``reference_strength``), unable to stop before half of the planned new
@@ -660,13 +686,14 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
                      kept_ids=song.music_ids[:join], limit=limit, sampling=_music_sampling(artifacts), seed=seed,
                      condition=condition, device=device, cancelled=cancelled, progress=progress, edit=edit,
                      min_new=min_new, end_allowance=float(end_allowance), end_fade=end_fade,
-                     reference=reference, reference_strength=reference_strength, guide=guide)
+                     reference=reference, reference_strength=reference_strength, guide=guide,
+                     render_mode=render_mode)
 
 
 @torch.inference_mode()
 def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, end_s: float, seed,
               device, cancelled, progress, *, score=None, reference_strength=0.0, reference_start=None,
-              reference_seconds=None, guide=None):
+              reference_seconds=None, guide=None, render_mode=None):
     """Rewrite the music of ``[start_s, end_s)`` and keep the rest of the song.
 
     The LM writes exactly the range's frames after the music before it (stop masked), following ``score`` when given
@@ -702,7 +729,7 @@ def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start
     tokens = song.music_tokens[:fs] + written + song.music_tokens[fe:]
     latent, out, info, timings, windows = _render_range(components, artifacts, audio, tokens, fs, fe,
                                                         song.condition, seed, device, cancelled, progress,
-                                                        guide=guide)
+                                                        guide=guide, render_mode=render_mode)
     edit.update(info, token_agreement=_reference_agreement(tokens, reference, runner.first))
     timings["lm"] = lm_timing
     new_song = dataclasses.replace(song, music_ids=song.music_ids[:fs] + result.ids[fs:fe] + song.music_ids[fe:],

@@ -263,7 +263,7 @@ class AceMusicMixin:
                            "redrawn.")
             run = lambda c, a, audio, seed, device, cancelled, progress: edit.rerender_range(
                 c, a, audio, start, end, seed, device, cancelled, progress, strength=strength,
-                guide=self._ace_music_guide(params, a))
+                guide=self._ace_music_guide(params, a), render_mode=params.get("ace_music_render_mode"))
         else:
             if strength != 1.0:
                 raise ValidationError("ace_music_rerender_strength applies to rerender",
@@ -273,13 +273,15 @@ class AceMusicMixin:
                 run = lambda c, a, audio, seed, device, cancelled, progress: edit.rearrange(
                     c, a, audio, start, end, seed, device, cancelled, progress, score=score,
                     reference_strength=reference, reference_start=reference_start,
-                    reference_seconds=reference_seconds, guide=self._ace_music_guide(params, a))
+                    reference_seconds=reference_seconds, guide=self._ace_music_guide(params, a),
+                    render_mode=params.get("ace_music_render_mode"))
             else:
                 run = lambda c, a, audio, seed, device, cancelled, progress: edit.retake(
                     c, a, audio, start, seed, device, cancelled, progress,
                     end_allowance=params["ace_music_end_allowance_sec"], end_fade=params["ace_music_end_fade_sec"],
                     score=score, reference_strength=reference, reference_start=reference_start,
-                    reference_seconds=reference_seconds, guide=self._ace_music_guide(params, a))
+                    reference_seconds=reference_seconds, guide=self._ace_music_guide(params, a),
+                    render_mode=params.get("ace_music_render_mode"))
         return self._ace_music_edit(params, reference_audio, progress_callback, run)
 
     def _generate_audoutpaint_ace_music(self, params, reference_audio, progress_callback=None):
@@ -322,7 +324,7 @@ class AceMusicMixin:
                 extend_from=params["ace_music_extend_from_sec"], end_allowance=params["ace_music_end_allowance_sec"],
                 end_fade=params["ace_music_end_fade_sec"], score=score, reference_strength=reference,
                 reference_start=reference_start, reference_seconds=reference_seconds,
-                guide=self._ace_music_guide(params, a)))
+                guide=self._ace_music_guide(params, a), render_mode=params.get("ace_music_render_mode")))
         info = result.effective_config["edit"]
         if info["join_source"] == "moved_to_ending_start":
             self._ace_music_lora_warn(

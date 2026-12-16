@@ -281,7 +281,7 @@ def _aud2aud(env, **overrides):
                    ace_music_end_allowance_sec=None, ace_music_end_fade_sec=None, ace_music_edit_score=None,
                    ace_music_reference_strength=None, ace_music_reference_start_sec=None, ace_music_reference_seconds=None,
                    ace_music_rerender_strength=None, ace_music_guide_strength=None, ace_music_guide_span=None,
-                   ace_music_guide_start_sec=None, ace_music_guide_seconds=None, ace_music_guide_image_id=None,
+                   ace_music_guide_start_sec=None, ace_music_guide_seconds=None, ace_music_guide_image_id=None, ace_music_render_mode=None,
                    reference_audio=UploadFile(file=io.BytesIO(env.content), filename="song.flac"), db=env.session)
     return env.routes.generate_aud2aud(**(kwargs | overrides))
 
@@ -297,7 +297,7 @@ def _outpaint(env, **overrides):
                    flow_guidance_scale=None, ace_music_extend_from_sec=None, ace_music_end_allowance_sec=None,
                    ace_music_end_fade_sec=None, ace_music_edit_score=None, ace_music_reference_strength=None,
                    ace_music_reference_start_sec=None, ace_music_reference_seconds=None, ace_music_guide_strength=None, ace_music_guide_span=None,
-                   ace_music_guide_start_sec=None, ace_music_guide_seconds=None, ace_music_guide_image_id=None,
+                   ace_music_guide_start_sec=None, ace_music_guide_seconds=None, ace_music_guide_image_id=None, ace_music_render_mode=None,
                    ace_music_prepend_candidates=None,
                    ace_music_prepend_score_sec=None,
                    ace_music_prepend_transition_sec=None, ace_music_prepend_intro_tag=None, loras="[]",
@@ -383,7 +383,7 @@ def test_extend_math_on_a_stopped_song(monkeypatch):
 
 
 def _run_continue(monkeypatch, *, join, reason, audio=None, recorded_fade=0.0, frames=100, new_frames=160,
-                  reference=None, reference_strength=0.0):
+                  reference=None, reference_strength=0.0, render_mode="windowed", passes=None):
     from core.models.ace_music.vendor.stages import StageResult
 
     class Runner:
@@ -400,6 +400,9 @@ def _run_continue(monkeypatch, *, join, reason, audio=None, recorded_fade=0.0, f
     monkeypatch.setattr(edit, "GuidedRunner", Runner)
     monkeypatch.setattr(edit, "_encode", lambda *a: (None, None))
     monkeypatch.setattr(edit.render, "denoise", lambda model, silence, tokens, *a, **k: torch.zeros(len(tokens), 128))
+    if passes is not None:
+        monkeypatch.setattr(edit.render, "denoise_padded", lambda model, silence, tokens, prompt, lyric, **k: (
+            passes.append(dict(k, frames=len(tokens))) or torch.zeros(len(tokens), 128)))
     decodes = []
 
     def decode(components, latent, start, end, half, device, check, edges=(0, 0)):
@@ -423,7 +426,7 @@ def _run_continue(monkeypatch, *, join, reason, audio=None, recorded_fade=0.0, f
                             kept_ids=[5] * join, limit=999, sampling={}, seed=1, condition=None, device="cpu",
                             cancelled=lambda: False, progress=lambda *a: None, edit={"mode": "extend_forward"},
                             min_new=7, end_allowance=10.0, end_fade=0.5, reference=reference,
-                            reference_strength=reference_strength)
+                            reference_strength=reference_strength, render_mode=render_mode)
     return result, result.waveform.T.numpy(), decodes
 
 
@@ -453,6 +456,19 @@ def test_continue_keeps_the_prefix_and_fades_only_new_audio(monkeypatch, join, r
     assert effective["edit"]["stop_masked_new_tokens"] == 7 and effective["fade_in_sec"] == 0.005
     assert effective["edit"]["crossfade_samples"] == edit.EXTEND_CROSSFADE
     assert effective["edit"]["end_fade_removed_sec"] == 0.0
+
+
+def test_a_whole_continuation_draws_the_new_frames_in_one_pass_with_every_kept_frame_locked(monkeypatch):
+    passes = []
+    audio = np.full((100 * SPF, 2), 0.5, dtype=np.float32)
+    result, out, _ = _run_continue(monkeypatch, join=50, reason="stop", audio=audio, render_mode="whole",
+                                   passes=passes)
+    (only,) = passes
+    assert only["frames"] == 160 and only["full_context"] is True and only["blend"] == 0
+    assert only["keep"].tolist() == [True] * 50 + [False] * 110 and only["reference"].shape == (160, 128)
+    assert result.windows == [(0, 160, 50, 0)] and result.effective_config["edit"]["render_mode"] == "whole"
+    keep_until = 50 * SPF - edit.EXTEND_CROSSFADE
+    assert np.array_equal(out[:keep_until], audio[:keep_until])
 
 
 @pytest.mark.parametrize("join", [100, 96, 60, 40])

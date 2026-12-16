@@ -1607,7 +1607,7 @@ paths:
                         audio_duration: 60.0
                         ace_music_abc: false
                         ace_music_sampler: midpoint
-                        ace_music_render_mode: windowed
+                        ace_music_render_mode: whole
                         ace_music_redo: 16
                         ace_music_loop_depth: 2
                         ace_music_end_allowance_sec: 10.0
@@ -1642,6 +1642,7 @@ paths:
                         ace_music_guide_start_sec: null
                         ace_music_guide_seconds: null
                         ace_music_guide_image_id: null
+                        ace_music_render_mode: whole
                         ace_music_end_allowance_sec: 10.0
                         ace_music_end_fade_sec: 2.0
                   outpaint_audio_arch_overlays:
@@ -27837,8 +27838,10 @@ components:
           - windowed
           - whole
           description: ACE Music only. windowed renders 256 then 768-frame windows with 256 frames of overlap (the release
-            streaming recipe); whole renders every frame in one DiT pass. Omitted resolves to windowed.
-          example: windowed
+            streaming recipe; each window sees only the 10.24 s before it); whole renders every frame in one DiT pass.
+            Measured on a 375 s song with the music tokens held equal, the per-window mean side/mid ratio ranged -8.7
+            to +0.2 dB windowed and -5.5 to -1.8 dB whole, with DiT time 44 s against 28 s. Omitted resolves to whole.
+          example: whole
         ace_music_redo:
           type: integer
           nullable: true
@@ -28612,6 +28615,18 @@ components:
             ACE Music song generated here whose latents guide the edit (null = the edited song). 404 for an unknown
             id; 400 for a song without ACE Music latents.'
           example: 1235
+        ace_music_render_mode:
+          type: string
+          nullable: true
+          default: null
+          enum:
+          - windowed
+          - whole
+          description: 'ACE Music retake, rearrange and rerender: whole draws the new frames in one DiT pass with every other frame of the
+            song locked as context; windowed draws them in the release''s windows behind a 256-frame lock (a
+            re-rendered or rearranged range then sees 256 frames on each side). edit.render_mode records it. null
+            resolves to whole.'
+          example: whole
         ace_music_end_allowance_sec:
           type: number
           nullable: true
@@ -29108,6 +29123,18 @@ components:
           description: 'ACE Music guide (strength above 0): gallery id of the ACE Music song whose latents guide the
             extension (null = the edited song).'
           example: 1235
+        ace_music_render_mode:
+          type: string
+          nullable: true
+          default: null
+          enum:
+          - windowed
+          - whole
+          description: 'ACE Music extend_forward (not extend_backward): whole draws the new frames in one DiT pass with every other frame of the
+            song locked as context; windowed draws them in the release''s windows behind a 256-frame lock (a
+            re-rendered or rearranged range then sees 256 frames on each side). edit.render_mode records it. null
+            resolves to whole.'
+          example: whole
         ace_music_end_allowance_sec:
           type: number
           nullable: true

@@ -1728,6 +1728,9 @@ def validate_ace_music_ending(params: Dict[str, Any]) -> None:
     value = params.get("ace_music_guide_image_id")
     if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
         raise ValidationError(f"ace_music_guide_image_id must be null or a gallery id, got {value!r}")
+    value = params.get("ace_music_render_mode")
+    if value is not None and value not in ("windowed", "whole"):
+        raise ValidationError(f"ace_music_render_mode must be 'windowed' or 'whole', got {value!r}")
     for name in ("ace_music_guide_seconds", "ace_music_reference_seconds"):
         value = params.get(name)
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))

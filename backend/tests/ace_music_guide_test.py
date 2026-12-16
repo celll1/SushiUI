@@ -87,6 +87,30 @@ def test_a_guide_spec_reads_the_same_frames_or_a_passage():
         edit.rerender_range(None, None, None, 0.0, 1.0, 0, "cpu", None, None, strength=0.7, guide=own)
 
 
+@pytest.mark.parametrize("mode, rows", [("whole", (0, 2000)), ("windowed", (744, 1556))])
+def test_a_range_render_sees_the_whole_song_or_256_frames_around_it(monkeypatch, mode, rows):
+    from types import SimpleNamespace
+    seen = {}
+
+    def denoise_padded(model, silence, tokens, prompt, lyric, *, reference, keep, **kwargs):
+        seen.update(frames=len(tokens), keep=keep.clone())
+        return reference.clone()
+
+    monkeypatch.setattr(edit, "_encode", lambda *a: (None, None))
+    monkeypatch.setattr(edit.render, "denoise_padded", denoise_padded)
+    monkeypatch.setattr(edit, "_decode", lambda components, latent, start, end, *a, **k: (
+        np.zeros(((min(len(latent), end + 64) - max(0, start - 64)) * edit.SPF, 2), np.float32), max(0, start - 64)))
+    config = {"sampler": "midpoint", "steps": 16, "forwards_per_window": 32, "shift": 1.0, "render_mode": "windowed",
+              "redo": 16, "loop_depth": 2, "decoder_half": False}
+    artifacts = SimpleNamespace(metadata={"effective_config": config}, latents=np.zeros((2000, 128), np.float32))
+    components = {"dit": SimpleNamespace(model=torch.nn.Module(), silence_latents=torch.zeros(1, 10, 128))}
+    _, _, info, _, windows = edit._render_range(components, artifacts, np.zeros((2000 * edit.SPF, 2), np.float32),
+                                                list(range(2000)), 1000, 1300, None, 1, "cpu", lambda: False,
+                                                lambda *a: None, render_mode=mode)
+    assert info["dit_frames"] == list(rows) and seen["frames"] == rows[1] - rows[0] and info["render_mode"] == mode
+    assert (~seen["keep"]).nonzero().flatten().tolist() == list(range(1000 - rows[0], 1300 - rows[0]))
+
+
 def test_the_route_resolves_a_guide_song_and_keeps_its_path_out_of_the_record(ace_route):  # noqa: F811
     from api.error_handlers import GenerationError, NotFoundError, ValidationError
     from database.models import GeneratedImage

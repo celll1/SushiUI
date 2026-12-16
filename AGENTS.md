@@ -149,6 +149,13 @@ RGBA image layers, not video; the training registry has 19 handlers.
   audit JSON stays private; reviewed source-derived contracts belong in
   `docs/reference/validation/`. Run `tools/doc_publication.py` with the repo venv
   on the working tree and with `--staged`; review prose and figure sources too.
+- **Use synthetic fixtures in tracked tests and benchmarks.** Preserve the
+  formats, shapes, encodings and edge cases the test needs with invented
+  values. For checks that require real data, keep the fixtures, reference
+  manifests, paths, IDs and exact text under ignored `local/` and use
+  synthetic case labels in tracked code. Review tests, benchmarks and their
+  fixtures in staged blobs and in every commit being pushed, including
+  examples later replaced or deleted.
 - **Agent inspection of real dataset images is rating:general only.** Verify
   current DB/API metadata and the exact source path before opening an image for
   an agent-operated acceptance probe or visual inspection. Reject absent or

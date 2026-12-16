@@ -30,6 +30,30 @@ export function harmonyNextIndex(spans: ReadonlyArray<{ start: number; end: numb
   return lo < spans.length ? lo : -1;
 }
 
+/** Bar lines are drawn only while neighbouring ones stay at least this far apart (CSS px). */
+export const BAR_LINE_MIN_GAP_PX = 6;
+const BAR_NUMBER_MIN_GAP_PX = 22;
+
+/**
+ * Bar lines (downbeat times) in view as `{x, number}` (number = 1-based bar), with `labelEvery` = 1, 4 or 0 (no
+ * numbers) by how far apart the bars are; empty while they would sit closer than BAR_LINE_MIN_GAP_PX.
+ */
+export function visibleBarLines(
+  downbeats: ReadonlyArray<number> | null | undefined,
+  view: { start: number; span: number },
+  width: number,
+): { lines: Array<{ x: number; number: number }>; labelEvery: number } {
+  if (!downbeats || downbeats.length < 2 || !(view.span > 0) || width <= 0) return { lines: [], labelEvery: 0 };
+  const gap = ((downbeats[downbeats.length - 1] - downbeats[0]) / (downbeats.length - 1) / view.span) * width;
+  if (gap < BAR_LINE_MIN_GAP_PX) return { lines: [], labelEvery: 0 };
+  const labelEvery = gap >= BAR_NUMBER_MIN_GAP_PX ? 1 : gap * 4 >= BAR_NUMBER_MIN_GAP_PX ? 4 : 0;
+  const lines: Array<{ x: number; number: number }> = [];
+  downbeats.forEach((t, i) => {
+    if (t >= view.start && t <= view.start + view.span) lines.push({ x: ((t - view.start) / view.span) * width, number: i + 1 });
+  });
+  return { lines, labelEvery };
+}
+
 /** Spans overlapping [start, start + span). */
 export function visibleSpanRange(spans: ReadonlyArray<{ start: number; end: number }>, start: number, span: number): [number, number] {
   const end = start + span;

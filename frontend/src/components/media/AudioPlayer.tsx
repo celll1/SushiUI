@@ -20,8 +20,9 @@ import {
   audioEditSelection,
 } from "@/utils/audioEditHistory";
 import type { AudioEditRegion } from "@/utils/api";
-import { AUDIO_LANE_DEFAULT_PX, allocateAudioLaneHeights, audioInfoPlacement } from "@/utils/mediaPlayerLayout";
+import { AUDIO_LANE_DEFAULT_PX, TIMELINE_BODY_GAP_PX, allocateAudioLaneHeights, audioInfoPlacement } from "@/utils/mediaPlayerLayout";
 import AnalysisSummary from "./AnalysisSummary";
+import BarLineLanes from "./BarLineLanes";
 import EditHistoryLane from "./EditHistoryLane";
 import HarmonyLane, { HARMONY_LANE_PX } from "./HarmonyLane";
 import HarmonyNow from "./HarmonyNow";
@@ -508,8 +509,15 @@ export default function AudioPlayer({
           keyHandlers={{ toggleLoop }}
           regions={editTint}
           overlays={editOverlays}
+          barLines={showHarmony ? harmony.harmony?.downbeats : undefined}
+          beatTicks={showHarmony ? harmony.harmony?.beats : undefined}
           renderLanes={lanesAvailable && imageId != null && defaults && limits ? ({ view, width, duration: laneDuration }) => (
-            <>
+            <BarLineLanes
+              downbeats={showHarmony ? harmony.harmony?.downbeats : undefined}
+              view={view}
+              width={width}
+              gap={TIMELINE_BODY_GAP_PX}
+            >
               {showEdits && editHistory && (
                 <EditHistoryLane
                   history={editHistory}
@@ -547,7 +555,7 @@ export default function AudioPlayer({
                   className="shrink-0"
                 />
               )}
-            </>
+            </BarLineLanes>
           ) : undefined}
         />
       ) : (

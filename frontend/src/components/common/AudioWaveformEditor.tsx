@@ -5,6 +5,7 @@ import { Music, Pause, Play, Repeat, Square } from "lucide-react";
 import Button from "./Button";
 import { type AudioTimeRange, isValidRange } from "@/utils/audioWaveform";
 import WaveformTimeline, { type PeaksSourceState, type WaveformRegion, type WaveformSelectionMode } from "@/components/media/WaveformTimeline";
+import BarLineLanes from "@/components/media/BarLineLanes";
 import HarmonyLane from "@/components/media/HarmonyLane";
 import HarmonyNow from "@/components/media/HarmonyNow";
 import { type PeaksSource, clientPeaksSource } from "@/components/media/peaksSource";
@@ -241,16 +242,20 @@ export default function AudioWaveformEditor({
       keyHandlers={{ togglePlay, toggleLoop: selectionMode === "range" ? () => setLoopSelection((v) => !v) : null }}
       toolbarStart={toolbar}
       className={className}
+      barLines={showHarmony ? harmony.harmony?.downbeats : undefined}
+      beatTicks={showHarmony ? harmony.harmony?.beats : undefined}
       renderLanes={showHarmony ? ({ view, width }) => (
-        <HarmonyLane
-          harmony={harmony.harmony}
-          loading={harmony.loading}
-          error={harmony.error}
-          view={view}
-          width={width}
-          selected={harmonyPick}
-          onSelect={setHarmonyPick}
-        />
+        <BarLineLanes downbeats={harmony.harmony?.downbeats} view={view} width={width}>
+          <HarmonyLane
+            harmony={harmony.harmony}
+            loading={harmony.loading}
+            error={harmony.error}
+            view={view}
+            width={width}
+            selected={harmonyPick}
+            onSelect={setHarmonyPick}
+          />
+        </BarLineLanes>
       ) : undefined}
       belowScrollbar={
         <>

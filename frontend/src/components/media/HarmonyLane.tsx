@@ -19,8 +19,6 @@ export const HARMONY_CHORD_BAND_PX = 28;
 export const HARMONY_LANE_PX = HARMONY_KEY_BAND_PX + HARMONY_CHORD_BAND_PX + 2;
 
 const LABEL_MIN_PX = 14;
-/** Bar lines are drawn only while neighbouring ones stay at least this far apart. */
-const BAR_LINE_MIN_GAP_PX = 6;
 
 export interface HarmonyLaneProps {
   harmony: AudioHarmony | null;
@@ -57,15 +55,6 @@ function blocks(spans: ReadonlyArray<{ start: number; end: number }>, view: Audi
 function HarmonyLane({ harmony, loading, error, view, width, selected, onSelect, className }: HarmonyLaneProps) {
   const keyBlocks = useMemo(() => (harmony ? blocks(harmony.keys, view, width) : []), [harmony, view, width]);
   const chordBlocks = useMemo(() => (harmony ? blocks(harmony.chords, view, width) : []), [harmony, view, width]);
-  const barLines = useMemo(() => {
-    const downbeats = harmony?.downbeats ?? [];
-    if (!(view.span > 0) || width <= 0 || downbeats.length < 2) return [];
-    const gap = ((downbeats[downbeats.length - 1] - downbeats[0]) / (downbeats.length - 1) / view.span) * width;
-    if (gap < BAR_LINE_MIN_GAP_PX) return [];
-    return downbeats
-      .filter((t) => t >= view.start && t <= view.start + view.span)
-      .map((t) => timeToX(t, view, width));
-  }, [harmony, view, width]);
   const status = error
     ? `Keys and chords unavailable: ${error}`
     : loading ? "Analysing keys and chords…" : harmony && !harmony.chords.length ? "No chords found" : null;
@@ -74,7 +63,7 @@ function HarmonyLane({ harmony, loading, error, view, width, selected, onSelect,
     <div
       role="group"
       aria-label="Keys and chords"
-      title="Keys (top) and chords (bottom) with estimated bar lines. Estimated from the audio."
+      title="Keys (top) and chords (bottom). Estimated from the audio."
       className={cn("relative flex flex-col overflow-hidden rounded border border-gray-700 bg-gray-900", className)}
     >
       <div className="relative shrink-0 border-b border-gray-800" style={{ height: HARMONY_KEY_BAND_PX }}>
@@ -117,14 +106,6 @@ function HarmonyLane({ harmony, loading, error, view, width, selected, onSelect,
             </button>
           );
         })}
-        {barLines.map((x) => (
-          <div
-            key={x}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 w-px bg-white/25"
-            style={{ left: x }}
-          />
-        ))}
       </div>
       {status && (
         <div className={cn("absolute inset-0 flex items-center truncate px-2 text-[11px]", error ? "text-red-300" : "text-gray-500")}>

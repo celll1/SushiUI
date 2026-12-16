@@ -41,6 +41,7 @@ import {
   videoMarkTime,
 } from "@/utils/mediaTransport";
 import { formatTimecode } from "@/utils/timecode";
+import { visibleBarLines } from "@/utils/audioHarmonyDisplay";
 import { TIMELINE_BODY_GAP_PX, TIMELINE_RULER_PX, TIMELINE_SCROLLBAR_PX } from "@/utils/mediaPlayerLayout";
 import { type MediaKeyHandler, dispatchMediaPlayerKey, useMediaKeyHandler } from "./MediaPlayerScope";
 import type { PeakBlock, PeaksMeta, PeaksSource } from "./peaksSource";
@@ -109,6 +110,13 @@ export interface WaveformTimelineProps {
   disabled?: boolean;
   regions?: WaveformRegion[];
   overlays?: WaveformOverlay[];
+  /**
+   * Bar lines in seconds, drawn across the waveform and numbered from 1 while they stay far enough apart; the ruler
+   * then labels bar lines with their time and ticks `beatTicks` instead of fixed time steps.
+   */
+  barLines?: ReadonlyArray<number> | null;
+  /** Beat times in seconds for the ruler's ticks while `barLines` are drawn. */
+  beatTicks?: ReadonlyArray<number> | null;
   channelMode?: "split" | "merged";
   /** Dashed cursor line; omitted = no cursor line. */
   cursor?: number | null;
@@ -154,6 +162,8 @@ export interface WaveformTimelineProps {
 
 const DEFAULT_RULER = TIMELINE_RULER_PX;
 const RULER_LABEL_MIN_HEIGHT = 12;
+/** Beat ticks are left out while beats sit closer than this (CSS px). */
+const BEAT_TICK_MIN_GAP_PX = 3;
 const DRAG_THRESHOLD_PX = 3;
 const MIN_LABEL_SPACING_PX = 84;
 const FALLBACK_NUDGE_SECONDS = 0.01;
@@ -254,12 +264,14 @@ interface DrawInput {
   cursor: number | null;
   regions: WaveformRegion[];
   overlays: WaveformOverlay[];
+  barLines: ReadonlyArray<number>;
+  beatTicks: ReadonlyArray<number>;
   selectionLabel?: string;
   formatLabel: (seconds: number) => string;
 }
 
 function drawTimeline(input: DrawInput): void {
-  const { ctx, width, deviceWidth, dpr, ruler, lanesHeight, band, totalHeight, view, blocks, range, point, cursor, regions, overlays, selectionLabel, formatLabel } = input;
+  const { ctx, width, deviceWidth, dpr, ruler, lanesHeight, band, totalHeight, view, blocks, range, point, cursor, regions, overlays, barLines, beatTicks, selectionLabel, formatLabel } = input;
   const peaksTop = ruler + band;
   const peaksHeight = lanesHeight - band;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -287,33 +299,54 @@ function drawTimeline(input: DrawInput): void {
     ctx.fillRect(x0, ruler, Math.min(width, xOf(region.end)) - x0, lanesHeight);
   }
   drawOverlays(ctx, overlays, "under", xOf, width, ruler, lanesHeight);
+  const bars = visibleBarLines(barLines, view, width);
+  ctx.fillStyle = "rgba(196,181,253,0.3)";
+  for (const { x } of bars.lines) ctx.fillRect(Math.round(x), ruler, 1, lanesHeight);
 
-  const { major, minor } = chooseTickSpacing(pxPerSec, MIN_LABEL_SPACING_PX);
-  const firstTick = Math.ceil(view.start / minor);
-  const lastTick = Math.floor(viewEnd / minor);
+  const labelled = ruler >= RULER_LABEL_MIN_HEIGHT;
   let labelRight = -Infinity;
-  for (let k = firstTick; k <= lastTick; k++) {
-    const t = k * minor;
-    const x = Math.round(xOf(t)) + 0.5;
-    const isMajor = Math.abs(t / major - Math.round(t / major)) < 1e-6;
-    const labelled = ruler >= RULER_LABEL_MIN_HEIGHT;
-    if (labelled) {
-      ctx.fillStyle = isMajor ? "#9ca3af" : "#4b5563";
-      ctx.fillRect(x - 0.5, isMajor ? ruler - 8 : ruler - 4, 1, isMajor ? 8 : 4);
+  const drawLabel = (x: number, t: number) => {
+    // A label that would run off the right edge goes left of its tick; one that would overlap is dropped.
+    const label = formatLabel(t);
+    const labelWidth = ctx.measureText(label).width;
+    const lx = x + 3 + labelWidth <= width ? x + 3 : x - 3 - labelWidth;
+    if (lx >= 0 && lx >= labelRight + 6) {
+      ctx.fillStyle = "#9ca3af";
+      ctx.fillText(label, lx, 11);
+      labelRight = lx + labelWidth;
     }
-    if (isMajor) {
-      ctx.fillStyle = "rgba(255,255,255,0.05)";
-      ctx.fillRect(x - 0.5, ruler, 1, lanesHeight);
+  };
+  if (bars.lines.length) {
+    // Musical ruler: a short tick per beat, a long one with its time per bar line.
+    if (labelled) {
+      const beatGap = beatTicks.length > 1
+        ? ((beatTicks[beatTicks.length - 1] - beatTicks[0]) / (beatTicks.length - 1)) * pxPerSec : 0;
+      if (beatGap >= BEAT_TICK_MIN_GAP_PX) {
+        ctx.fillStyle = "#4b5563";
+        for (const t of beatTicks) if (t >= view.start && t <= viewEnd) ctx.fillRect(Math.round(xOf(t)), ruler - 4, 1, 4);
+      }
+      for (const { x, number } of bars.lines) {
+        ctx.fillStyle = "#9ca3af";
+        ctx.fillRect(Math.round(x), ruler - 8, 1, 8);
+        drawLabel(Math.round(x) + 0.5, barLines[number - 1]);
+      }
+    }
+  } else {
+    const { major, minor } = chooseTickSpacing(pxPerSec, MIN_LABEL_SPACING_PX);
+    const firstTick = Math.ceil(view.start / minor);
+    const lastTick = Math.floor(viewEnd / minor);
+    for (let k = firstTick; k <= lastTick; k++) {
+      const t = k * minor;
+      const x = Math.round(xOf(t)) + 0.5;
+      const isMajor = Math.abs(t / major - Math.round(t / major)) < 1e-6;
       if (labelled) {
-        // A label that would run off the right edge goes left of its tick; one that would overlap is dropped.
-        const label = formatLabel(t);
-        const labelWidth = ctx.measureText(label).width;
-        const lx = x + 3 + labelWidth <= width ? x + 3 : x - 3 - labelWidth;
-        if (lx >= 0 && lx >= labelRight + 6) {
-          ctx.fillStyle = "#9ca3af";
-          ctx.fillText(label, lx, 11);
-          labelRight = lx + labelWidth;
-        }
+        ctx.fillStyle = isMajor ? "#9ca3af" : "#4b5563";
+        ctx.fillRect(x - 0.5, isMajor ? ruler - 8 : ruler - 4, 1, isMajor ? 8 : 4);
+      }
+      if (isMajor) {
+        ctx.fillStyle = "rgba(255,255,255,0.05)";
+        ctx.fillRect(x - 0.5, ruler, 1, lanesHeight);
+        if (labelled) drawLabel(x, t);
       }
     }
   }
@@ -401,6 +434,14 @@ function drawTimeline(input: DrawInput): void {
     ctx.fillText(region.label, Math.max(0, xOf(region.start)) + 4, totalHeight - 5);
   }
   drawOverlays(ctx, overlays, "over", xOf, width, ruler, lanesHeight);
+  if (bars.labelEvery > 0) {
+    ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillStyle = "rgba(221,214,254,0.85)";
+    for (const { x, number } of bars.lines) {
+      if ((number - 1) % bars.labelEvery === 0) ctx.fillText(String(number), Math.round(x) + 2, ruler + band + 9);
+    }
+    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+  }
   if (point != null) {
     const x = xOf(point);
     if (x >= -1 && x <= width + 1) {
@@ -475,6 +516,8 @@ export default function WaveformTimeline({
   disabled = false,
   regions,
   overlays,
+  barLines,
+  beatTicks,
   channelMode = "split",
   cursor: cursorProp,
   onCursorChange,
@@ -607,6 +650,7 @@ export default function WaveformTimeline({
   // Content key so callers may pass a fresh regions array each render.
   const regionsKey = JSON.stringify(regions ?? []);
   const overlaysKey = JSON.stringify(overlays ?? []);
+  const barLinesKey = [barLines, beatTicks].map((times) => (times ? `${times.length}:${times[0]}:${times[times.length - 1]}` : "")).join("|");
   const lanesHeight = height;
   const band = underlay ? clamp(underlayHeight, 0, height) : 0;
   const totalHeight = height + ruler;
@@ -648,9 +692,10 @@ export default function WaveformTimeline({
 
     drawTimeline({
       ctx, width, deviceWidth, dpr, ruler, lanesHeight, band, totalHeight, view, blocks,
-      range: shownRange, point: shownPoint, cursor, regions: regions ?? [], overlays: overlays ?? [], selectionLabel, formatLabel: formatTime,
+      range: shownRange, point: shownPoint, cursor, regions: regions ?? [], overlays: overlays ?? [], barLines: barLines ?? [],
+      beatTicks: beatTicks ?? [], selectionLabel, formatLabel: formatTime,
     });
-  }, [source, ready, blockVersion, view, width, ruler, lanesHeight, band, totalHeight, regionsKey, overlaysKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel, formatTime]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [source, ready, blockVersion, view, width, ruler, lanesHeight, band, totalHeight, regionsKey, overlaysKey, barLinesKey, shownRange?.start, shownRange?.end, shownPoint, cursor, channelMode, selectionLabel, formatTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- playhead -----------------------------------------------------------
   const dragRef = useRef<WaveformDrag | null>(null);

@@ -141,8 +141,10 @@ interface Img2ImgParams extends ApiImg2ImgParams {
   // ACE-Step's own aud2aud, which has no such sub-mode concept. Mapped onto
   // Aud2AudParams' own `music3_repaint_mode` field 1:1 at enqueue time.
   music3_repaint_mode?: "regenerate" | "rerender";
-  ace_music_repaint_mode?: "rerender" | "retake";
+  ace_music_repaint_mode?: "rerender" | "retake" | "rearrange";
   ace_music_edit_score?: string;
+  ace_music_reference_strength?: number;
+  ace_music_rerender_strength?: number;
 }
 
 const DEFAULT_PARAMS: Img2ImgParams = {
@@ -291,6 +293,8 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   // Fallback mirroring AUD2AUD_GEN_ARCH_OVERLAYS["ace_music"].
   ace_music_repaint_mode: "rerender",
   ace_music_edit_score: "",
+  ace_music_reference_strength: 0.0,
+  ace_music_rerender_strength: 1.0,
   ace_music_end_allowance_sec: 10.0,
   ace_music_end_fade_sec: 2.0,
 };
@@ -1534,10 +1538,11 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       if ("num_inference_steps" in overlay) next.music3_num_inference_steps = overlay.num_inference_steps as number;
       if ("flow_guidance_scale" in overlay) next.flow_guidance_scale = overlay.flow_guidance_scale as number;
       if ("ace_music_repaint_mode" in overlay) {
-        next.ace_music_repaint_mode = overlay.ace_music_repaint_mode as "rerender" | "retake";
+        next.ace_music_repaint_mode = overlay.ace_music_repaint_mode as Img2ImgParams["ace_music_repaint_mode"];
       }
       if ("ace_music_edit_score" in overlay) next.ace_music_edit_score = overlay.ace_music_edit_score as string;
-      for (const key of ["ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
+      for (const key of ["ace_music_reference_strength", "ace_music_rerender_strength",
+        "ace_music_end_allowance_sec", "ace_music_end_fade_sec"] as const) {
         if (key in overlay) next[key] = overlay[key] as number;
       }
       return next;
@@ -1832,7 +1837,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     const start = params.repaint_start ?? 0;
     const end = params.repaint_end ?? 0;
     if (isAceMusic) {
-      if ((params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode) === "retake") {
+      const aceMode = params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode;
+      if (aceMode === "retake") {
         return {
           selectionMode: "point",
           point: start,
@@ -1845,16 +1851,17 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           ],
         };
       }
+      const grid = aceMode === "rearrange" ? AUDIO_SEND_GRID.aceMusicRearrange : AUDIO_SEND_GRID.aceMusicRerender;
       return {
         selectionMode: "range",
         selection: { start, end },
-        snapSeconds: AUDIO_SEND_GRID.aceMusicRerender.snap,
-        minLength: AUDIO_SEND_GRID.aceMusicRerender.minLength,
-        selectionLabel: "Re-render range",
+        snapSeconds: grid.snap,
+        minLength: grid.minLength,
+        selectionLabel: aceMode === "rearrange" ? "Rearrange range" : "Re-render range",
         onSelectionChange: (range) => setParams((prev) => ({
           ...prev,
           repaint_start: range.start,
-          repaint_end: range.end <= range.start ? range.start + AUDIO_SEND_GRID.aceMusicRerender.minLength : range.end,
+          repaint_end: range.end <= range.start ? range.start + grid.minLength : range.end,
         })),
       };
     }
@@ -2508,9 +2515,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             : "Please select a reference audio clip");
         return;
       }
-      if (freshIsAceMusic && aceMusicRepaintMode === "rerender"
+      if (freshIsAceMusic && aceMusicRepaintMode !== "retake"
           && (params.repaint_end ?? 0) <= (params.repaint_start ?? 0)) {
-        alert("Re-render: the end must be greater than the start. Set the range before generating.");
+        alert(`${aceMusicRepaintMode === "rearrange" ? "Rearrange" : "Re-render"}: the end must be greater than the start. Set the range before generating.`);
         return;
       }
       if (freshIsAceMusic && aceMusicRepaintMode === "retake") {
@@ -2706,12 +2713,17 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         repaint_end: freshIsAceMusic && aceMusicRepaintMode === "retake"
           ? (referenceAudioSeconds ?? params.repaint_end) : params.repaint_end,
         ...(freshIsAceMusic ? { ace_music_repaint_mode: aceMusicRepaintMode } : {}),
-        ...(freshIsAceMusic && aceMusicRepaintMode === "retake" ? { ace_music_edit_score: params.ace_music_edit_score } : {}),
+        ...(freshIsAceMusic && aceMusicRepaintMode !== "rerender" ? { ace_music_edit_score: params.ace_music_edit_score } : {}),
         // Not yet resolved for this arch: omitted, so the server overlay applies.
         ...(freshIsAceMusic && aceMusicRepaintMode === "retake" && params.audio_defaults_arch === "ace_music" ? {
           ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
           ace_music_end_fade_sec: params.ace_music_end_fade_sec,
         } : {}),
+        ...(freshIsAceMusic && params.audio_defaults_arch === "ace_music"
+          ? aceMusicRepaintMode === "rerender"
+            ? { ace_music_rerender_strength: params.ace_music_rerender_strength }
+            : { ace_music_reference_strength: params.ace_music_reference_strength }
+          : {}),
         // MiniMax Music 3 repaint only. Omitted entirely, not sent as
         // undefined/null, when this architecture is not loaded, so ACE-Step's
         // request is byte-for-byte what it always was (CLAUDE.md: sending an
@@ -5713,11 +5725,12 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               value={params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode}
               onChange={(e) => {
                 setHeldAudioMode((held) => dropHeldModeKey(held, "ace_music_repaint_mode"));
-                setParams({ ...params, ace_music_repaint_mode: e.target.value as "rerender" | "retake" });
+                setParams({ ...params, ace_music_repaint_mode: e.target.value as Img2ImgParams["ace_music_repaint_mode"] });
               }}
               options={[
                 { value: "rerender", label: "Re-render range" },
                 { value: "retake", label: "Retake from start" },
+                { value: "rearrange", label: "Rearrange range (new notes inside, song kept around it)" },
               ]}
             />
             {(params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode) === "retake" ? (
@@ -5747,21 +5760,42 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                     Empty keeps the song&apos;s score. Bars before the retake point should be the song&apos;s own bars.
                   </p>
                 </div>
+                <Slider
+                  label="Reference strength (pull toward the song's own notes, 0 = none)"
+                  min={0}
+                  max={20}
+                  step={0.5}
+                  value={params.ace_music_reference_strength ?? DEFAULT_PARAMS.ace_music_reference_strength ?? 0}
+                  onChange={(e) => setParams({ ...params, ace_music_reference_strength: parseFloat(e.target.value) })}
+                />
                 <AceMusicEndingControls params={params} defaults={DEFAULT_PARAMS} onChange={setParams}
                   allowanceLabel="End allowance (seconds past the planned duration or the song length if longer, 0 = release budget)" />
               </div>
-            ) : (
+            ) : (() => {
+              const rearrange = (params.ace_music_repaint_mode ?? DEFAULT_PARAMS.ace_music_repaint_mode) === "rearrange";
+              const rangeName = rearrange ? "Rearrange" : "Re-render";
+              return (
               <div className="mt-2">
-                <p className="text-xs text-gray-400 mb-2">
-                  Redraws [start, end) with the DiT from the song&apos;s own music tokens. The new range is spliced in
-                  with 10 ms crossfades just outside each edge; audio more than 10 ms outside the range is unchanged
-                  sample for sample. The range is aligned to 40 ms frames and must cover at least two.
-                </p>
+                {rearrange ? (
+                  <p className="text-xs text-gray-400 mb-2">
+                    The language model writes new music tokens for [start, end) after the music before it; the
+                    song&apos;s tokens after the range are kept, so the song length does not change. The DiT renders the
+                    range between the kept audio and splices it in as a re-render does; audio more than 10 ms outside
+                    the range is unchanged sample for sample. The start moves down and the end up to the 80 ms grid
+                    (or the song end); the range must cover at least two 40 ms frames.
+                  </p>
+                ) : (
+                  <p className="text-xs text-gray-400 mb-2">
+                    Redraws [start, end) with the DiT from the song&apos;s own music tokens. The new range is spliced in
+                    with 10 ms crossfades just outside each edge; audio more than 10 ms outside the range is unchanged
+                    sample for sample. The range is aligned to 40 ms frames and must cover at least two.
+                  </p>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-1">Re-render start (s)</label>
+                    <label className="block text-sm font-medium text-gray-300 mb-1">{rangeName} start (s)</label>
                     <NumberInput
-                      label="Re-render start (s)"
+                      label={`${rangeName} start (s)`}
                       value={params.repaint_start ?? 0}
                       onCommit={(v) => setParams({ ...params, repaint_start: v })}
                       min={0}
@@ -5771,9 +5805,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-300 mb-1">Re-render end (s)</label>
+                    <label className="block text-sm font-medium text-gray-300 mb-1">{rangeName} end (s)</label>
                     <NumberInput
-                      label="Re-render end (s)"
+                      label={`${rangeName} end (s)`}
                       value={params.repaint_end ?? 0}
                       onCommit={(v) => {
                         const start = params.repaint_start ?? 0;
@@ -5786,8 +5820,41 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                     />
                   </div>
                 </div>
+                {rearrange ? (
+                  <>
+                    <div className="mt-3">
+                      <Textarea label="Score for the range (ABC, optional)" rows={4}
+                        value={params.ace_music_edit_score ?? ""}
+                        onChange={(e) => setParams({ ...params, ace_music_edit_score: e.target.value })}
+                        placeholder={"X:1\nM:4/4\nL:1/8\nK:C\nCDEF GABc|"} />
+                      <p className="mt-1 mb-3 text-xs text-gray-500">
+                        Empty keeps the song&apos;s score. Bars before the range should be the song&apos;s own bars.
+                      </p>
+                    </div>
+                    <Slider
+                      label="Reference strength (pull toward the song's own notes, 0 = none)"
+                      min={0}
+                      max={20}
+                      step={0.5}
+                      value={params.ace_music_reference_strength ?? DEFAULT_PARAMS.ace_music_reference_strength ?? 0}
+                      onChange={(e) => setParams({ ...params, ace_music_reference_strength: parseFloat(e.target.value) })}
+                    />
+                  </>
+                ) : (
+                  <div className="mt-3">
+                    <Slider
+                      label="Re-render strength (1 = redraw from noise, lower keeps more of the original rendering)"
+                      min={0.05}
+                      max={1}
+                      step={0.05}
+                      value={params.ace_music_rerender_strength ?? DEFAULT_PARAMS.ace_music_rerender_strength ?? 1}
+                      onChange={(e) => setParams({ ...params, ace_music_rerender_strength: parseFloat(e.target.value) })}
+                    />
+                  </div>
+                )}
               </div>
-            )}
+              );
+            })()}
 
             <div className="mt-2">
               <label className="block text-xs text-gray-400 mb-1">Seed</label>

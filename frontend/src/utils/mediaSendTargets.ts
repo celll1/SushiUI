@@ -65,6 +65,7 @@ export type AudioSendTargetId =
   | "music3_regenerate"
   | "ace_music_rerender"
   | "ace_music_retake"
+  | "ace_music_rearrange"
   | "outpaint_whole"
   | "outpaint_range"
   | "music3_extend"
@@ -82,6 +83,7 @@ export const AUDIO_SEND_GRID = {
   music3RegenerateTail: 0.1,
   aceMusicRerender: { snap: 0.04, minLength: 0.08 },
   aceMusicRetake: { snap: 0.08, minPoint: 0.08 },
+  aceMusicRearrange: { snap: 0.08, minLength: 0.08 },
   aceMusicExtendPoint: { snap: 0.08, minPoint: 0.08 },
   outpaintKept: { snap: 1 / 25, minLength: 1 / 25 },
 } as const;
@@ -104,6 +106,7 @@ const TARGETS: readonly TargetDefinition[] = [
   { id: "music3_regenerate", panel: "img2img", scope: "point", label: "Regenerate from point", requiredArch: "minimax_music3", sourceArch: "minimax_music3" },
   { id: "ace_music_rerender", panel: "img2img", scope: "range", label: "Re-render selection", requiredArch: "ace_music", sourceArch: "ace_music" },
   { id: "ace_music_retake", panel: "img2img", scope: "point", label: "Retake from point", requiredArch: "ace_music", sourceArch: "ace_music" },
+  { id: "ace_music_rearrange", panel: "img2img", scope: "range", label: "Rearrange selection", requiredArch: "ace_music", sourceArch: "ace_music" },
   { id: "outpaint_whole", panel: "outpaint", scope: "whole", label: "Extend (whole song as input)", requiredArch: "acestep", sourceArch: null },
   { id: "outpaint_range", panel: "outpaint", scope: "range", label: "Extend (selection as input)", requiredArch: "acestep", sourceArch: null },
   { id: "music3_extend", panel: "outpaint", scope: "whole", label: "Extend forward", requiredArch: "minimax_music3", sourceArch: "minimax_music3" },
@@ -276,6 +279,11 @@ export function buildAudioSend(
     case "ace_music_retake": {
       const p = fitRetakePoint(rawPoint!, duration);
       return p == null ? tooShort : plan(null, p, { ...prompt, ace_music_repaint_mode: "retake", repaint_start: p });
+    }
+    case "ace_music_rearrange": {
+      const { snap, minLength } = AUDIO_SEND_GRID.aceMusicRearrange;
+      const r = fitSendRange(rawRange!, duration, snap, minLength);
+      return r ? plan(r, null, { ...prompt, ace_music_repaint_mode: "rearrange", repaint_start: r.start, repaint_end: r.end }) : tooShort;
     }
     case "outpaint_whole":
     case "music3_extend":

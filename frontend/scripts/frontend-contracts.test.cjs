@@ -2950,7 +2950,7 @@ test('audio send targets offer sidecar edits only for their own songs and name a
     ['aud2aud_cover', 'aud2aud_repaint', 'music3_rerender', 'music3_regenerate', 'outpaint_whole', 'outpaint_range', 'music3_extend',
       'txt2img', 'studio_whole', 'studio_range']);
   assert.deepEqual(ids({ace_music_plan: 'p'}, 'ace_music'),
-    ['aud2aud_cover', 'aud2aud_repaint', 'ace_music_rerender', 'ace_music_retake', 'outpaint_whole', 'outpaint_range', 'ace_music_extend',
+    ['aud2aud_cover', 'aud2aud_repaint', 'ace_music_rerender', 'ace_music_retake', 'ace_music_rearrange', 'outpaint_whole', 'outpaint_range', 'ace_music_extend',
       'ace_music_extend_point', 'ace_music_prepend', 'txt2img', 'studio_whole', 'studio_range']);
 
   const targets = s.audioSendTargets({parameters: {music3_repaint_mode: 'regenerate'}}, {type: 'acestep'});
@@ -2982,7 +2982,7 @@ test('every audio send keeps the full gallery file and snaps to the receiving pa
   const onGrid = (v, step) => Math.abs(v / step - Math.round(v / step)) < 1e-6;
 
   const ids = ['aud2aud_cover', 'aud2aud_repaint', 'music3_rerender', 'music3_regenerate', 'ace_music_rerender', 'ace_music_retake',
-    'outpaint_whole', 'outpaint_range', 'music3_extend', 'ace_music_extend', 'ace_music_extend_point', 'ace_music_prepend',
+    'ace_music_rearrange', 'outpaint_whole', 'outpaint_range', 'music3_extend', 'ace_music_extend', 'ace_music_extend_point', 'ace_music_prepend',
     'txt2img', 'studio_whole',
     'studio_range'];
   for (const id of ids) {
@@ -3009,6 +3009,8 @@ test('every audio send keeps the full gallery file and snaps to the receiving pa
 
   p = plan('ace_music_rerender', range(1.013, 1.05));
   assert.deepEqual(p.params, {prompt: 'city pop', ace_music_repaint_mode: 'rerender', repaint_start: 1, repaint_end: 1.08});
+  p = plan('ace_music_rearrange', range(1.013, 2.031));
+  assert.deepEqual(p.params, {prompt: 'city pop', ace_music_repaint_mode: 'rearrange', repaint_start: 1.04, repaint_end: 2});
   for (const [raw, snapped] of [[0.01, 0.08], [5.05, 5.04], [29.99, 29.92], [12.345, 12.32]]) {
     assert.deepEqual(plan('ace_music_retake', point(raw)).params, {prompt: 'city pop', ace_music_repaint_mode: 'retake', repaint_start: snapped});
   }
@@ -3039,7 +3041,8 @@ test('every audio send keeps the full gallery file and snaps to the receiving pa
   assert.deepEqual(plan('studio_range', range(-1, 4.5)).range, {start: 0, end: 4.5});
   assert.equal(plan('studio_whole', range(1, 2)).range, null);
 
-  const rules = {aud2aud_repaint: [0.04, 0.04], music3_rerender: [0, 0.1], ace_music_rerender: [0.04, 0.08]};
+  const rules = {aud2aud_repaint: [0.04, 0.04], music3_rerender: [0, 0.1], ace_music_rerender: [0.04, 0.08],
+    ace_music_rearrange: [0.08, 0.08]};
   for (const [id, [snap, min]] of Object.entries(rules)) {
     for (const [a, b] of [[0, 0.001], [7.777, 7.79], [0.3, 25.123], [29.99, 30]]) {
       const r = plan(id, range(a, b)).range;

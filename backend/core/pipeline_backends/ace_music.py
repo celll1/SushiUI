@@ -236,17 +236,31 @@ class AceMusicMixin:
             raise ValidationError(f"ace_music_repaint_mode must be one of {list(edit.REPAINT_MODES)}")
         start, end = float(params["repaint_start"]), float(params["repaint_end"])
         score = str(params.get("ace_music_edit_score") or "").strip()
+        reference = float(params.get("ace_music_reference_strength") or 0.0)
+        strength = params.get("ace_music_rerender_strength")
+        strength = 1.0 if strength is None else float(strength)
         if mode == "rerender":
-            if score:
-                raise ValidationError("ace_music_edit_score applies to retake and extend forward",
-                                      detail="A re-render keeps the music tokens, so it cannot follow a new score.")
+            if score or reference:
+                raise ValidationError(
+                    "ace_music_edit_score and ace_music_reference_strength apply to retake and rearrange",
+                    detail="A re-render keeps the music tokens; ace_music_rerender_strength sets how much of it is "
+                           "redrawn.")
             run = lambda c, a, audio, seed, device, cancelled, progress: edit.rerender_range(
-                c, a, audio, start, end, seed, device, cancelled, progress)
+                c, a, audio, start, end, seed, device, cancelled, progress, strength=strength)
         else:
-            run = lambda c, a, audio, seed, device, cancelled, progress: edit.retake(
-                c, a, audio, start, seed, device, cancelled, progress,
-                end_allowance=params["ace_music_end_allowance_sec"], end_fade=params["ace_music_end_fade_sec"],
-                score=score)
+            if strength != 1.0:
+                raise ValidationError("ace_music_rerender_strength applies to rerender",
+                                      detail="Retake and rearrange write new music tokens, which the DiT draws from "
+                                             "noise.")
+            if mode == "rearrange":
+                run = lambda c, a, audio, seed, device, cancelled, progress: edit.rearrange(
+                    c, a, audio, start, end, seed, device, cancelled, progress, score=score,
+                    reference_strength=reference)
+            else:
+                run = lambda c, a, audio, seed, device, cancelled, progress: edit.retake(
+                    c, a, audio, start, seed, device, cancelled, progress,
+                    end_allowance=params["ace_music_end_allowance_sec"], end_fade=params["ace_music_end_fade_sec"],
+                    score=score, reference_strength=reference)
         return self._ace_music_edit(params, reference_audio, progress_callback, run)
 
     def _generate_audoutpaint_ace_music(self, params, reference_audio, progress_callback=None):
@@ -263,7 +277,7 @@ class AceMusicMixin:
         score = str(params.get("ace_music_edit_score") or "").strip()
         if placement == "extend_backward":
             if score:
-                raise ValidationError("ace_music_edit_score applies to retake and extend forward",
+                raise ValidationError("ace_music_edit_score applies to retake, rearrange and extend forward",
                                       detail="An intro is sampled before the song and scored against its opening.")
             return self._ace_music_edit(
                 params, reference_audio, progress_callback,

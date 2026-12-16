@@ -7,18 +7,20 @@ import numpy as np
 import torch
 
 from .vendor.dit import WINDOW_FRAMES, denoise
-from .vendor.sampling import flow_sample, native_sampler, seeded_noise
+from .vendor.sampling import ab3_sample, euler_sample, euler_times, flow_sample, native_sampler, seeded_noise
 
 EDGE_NOISE_SEED_OFFSET = 1
 
 
 def denoise_keep(model, silence, music_tokens, prompt, lyric, *, reference, keep, seed, sampler, forwards, shift,
-                 full_context, blend, on_forward=None, noise=None, silent=None):
+                 full_context, blend, on_forward=None, noise=None, silent=None, strength=1.0):
     """One DiT pass whose ``keep`` rows follow ``reference`` along the flow, with linear blends at the edges.
 
     Generalises the release's prefix lock (rows ``[:locked]``) to any row mask; the regenerated rows
     start ``blend`` frames inside each boundary from the reference and ramp to the new sample. Boundaries next to
-    ``silent`` rows get no blend: the model's own sample meets the fixed silence.
+    ``silent`` rows get no blend: the model's own sample meets the fixed silence. With ``strength`` below 1 the
+    flow starts at time ``strength`` from the reference noised to that time (SDEdit) and takes only the schedule's
+    later nodes.
     """
     device = silence.device
     frames = len(music_tokens)
@@ -47,7 +49,11 @@ def denoise_keep(model, silence, music_tokens, prompt, lyric, *, reference, keep
             on_forward()
         return result
 
-    result = flow_sample(native_sampler(sampler), velocity, initial, forwards, shift)[:frames]
+    if strength < 1.0:
+        initial[:frames] = (1 - strength) * reference + strength * noise
+        result = flow_from(native_sampler(sampler), velocity, initial, forwards, shift, strength)[:frames]
+    else:
+        result = flow_sample(native_sampler(sampler), velocity, initial, forwards, shift)[:frames]
     result[keep] = reference[keep]
     weight = torch.ones(frames, device=device)
     regenerated = (~keep).nonzero().flatten().tolist()
@@ -61,6 +67,44 @@ def denoise_keep(model, silence, music_tokens, prompt, lyric, *, reference, keep
             weight[end - span:end] = torch.minimum(weight[end - span:end], torch.linspace(1, 0, span, device=device))
     weight[keep] = 0
     return torch.lerp(reference, result, weight[:, None])
+
+
+def flow_from(sampler, predict, state, forwards, shift, start):
+    """``flow_sample`` integrated from flow time ``start`` (< 1) on the release schedule's later nodes; ``state`` is
+    the state at ``start``. The samplers only read ``(1 - t) * x0 + t * eps``, so ``x0 = 0, eps = state / start``
+    starts them there."""
+    eps = state / start
+    times = flow_nodes(sampler, forwards, shift, start)
+    if sampler == "midpoint":
+        times = times.tolist()
+        x0 = torch.zeros_like(eps)
+        for begin, end in zip(times, times[1:]):
+            current = (1 - begin) * x0 + begin * eps
+            first = predict(x0, eps, begin).float()
+            middle = predict(current - begin * first, current + (1 - begin) * first, (begin + end) / 2).float()
+            x0, eps = current - begin * middle, current + (1 - begin) * middle
+        return x0
+    if sampler == "euler":
+        return euler_sample(predict, eps, times)
+    return ab3_sample(predict, eps, times)
+
+
+# A schedule node this close below ``start`` makes a near-empty first step; AB3's Lagrange weights then blow up.
+NODE_GAP = 1e-3
+
+
+def flow_nodes(sampler, forwards, shift, start) -> torch.Tensor:
+    """``start`` and the release schedule's nodes more than NODE_GAP below it, for ``flow_from``."""
+    steps = {"midpoint": forwards // 2, "euler": forwards, "ab3": forwards - 1}[sampler]
+    return torch.tensor([start] + [float(t) for t in euler_times(steps, shift) if t < start - NODE_GAP])
+
+
+def flow_calls(sampler, forwards, shift, start=1.0) -> int:
+    """Network calls of ``flow_from`` (``forwards`` when ``start`` is 1)."""
+    if start >= 1.0:
+        return forwards
+    steps = len(flow_nodes(sampler, forwards, shift, start)) - 1
+    return {"midpoint": 2 * steps, "euler": steps, "ab3": steps + 1}[sampler]
 
 
 def _runs(indices):
@@ -79,7 +123,7 @@ def silence_rows(silence, count: int) -> torch.Tensor:
 
 
 def denoise_padded(model, silence, music_tokens, prompt, lyric, *, reference, keep, seed, sampler, forwards, shift,
-                   full_context, blend, head=0, tail=0, on_forward=None):
+                   full_context, blend, head=0, tail=0, on_forward=None, strength=1.0):
     """``denoise_keep`` with ``head`` rows of silence before the music and ``tail`` after, held fixed like kept rows.
 
     The silent rows carry the first / last music token (as the release pads a whole-song pass) and their own noise;
@@ -88,7 +132,7 @@ def denoise_padded(model, silence, music_tokens, prompt, lyric, *, reference, ke
     if not head and not tail:
         return denoise_keep(model, silence, music_tokens, prompt, lyric, reference=reference, keep=keep, seed=seed,
                             sampler=sampler, forwards=forwards, shift=shift, full_context=full_context, blend=blend,
-                            on_forward=on_forward)
+                            on_forward=on_forward, strength=strength)
     device = silence.device
     frames = len(music_tokens)
     tokens = list(music_tokens)
@@ -107,7 +151,7 @@ def denoise_padded(model, silence, music_tokens, prompt, lyric, *, reference, ke
     result = denoise_keep(model, silence, tokens, prompt, lyric, reference=reference, keep=keep, seed=seed,
                           sampler=sampler, forwards=forwards, shift=shift,
                           full_context=full_context or len(tokens) > WINDOW_FRAMES, blend=blend,
-                          on_forward=on_forward, noise=noise, silent=flags)
+                          on_forward=on_forward, noise=noise, silent=flags, strength=strength)
     return result[head:head + frames]
 
 

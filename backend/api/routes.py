@@ -4013,12 +4013,14 @@ async def generate_aud2aud(
     music3_repaint_mode: Optional[str] = Form(None),
     num_inference_steps: Optional[int] = Form(None, ge=1),
     flow_guidance_scale: Optional[float] = Form(None, gt=0),
-    # ACE Music V1 Flash repaint of a song generated here: "rerender" or "retake".
+    # ACE Music V1 Flash repaint of a song generated here: "rerender", "retake" or "rearrange".
     ace_music_repaint_mode: Optional[str] = Form(None),
     # ACE Music retake ending; None resolves from the aud2aud overlay.
     ace_music_end_allowance_sec: Optional[float] = Form(None),
     ace_music_end_fade_sec: Optional[float] = Form(None),
     ace_music_edit_score: Optional[str] = Form(None),
+    ace_music_reference_strength: Optional[float] = Form(None),
+    ace_music_rerender_strength: Optional[float] = Form(None),
     reference_audio: UploadFile = File(...),
     db: Session = Depends(get_gallery_db)
 ):
@@ -4143,7 +4145,9 @@ async def generate_aud2aud(
     if _is_ace_music:
         params.update(_ace_music_edit_fields(_resolved_aud2aud, ace_music_end_allowance_sec=ace_music_end_allowance_sec,
                                              ace_music_end_fade_sec=ace_music_end_fade_sec,
-                                             ace_music_edit_score=ace_music_edit_score))
+                                             ace_music_edit_score=ace_music_edit_score,
+                                             ace_music_reference_strength=ace_music_reference_strength,
+                                             ace_music_rerender_strength=ace_music_rerender_strength))
 
     try:
         reference_audio_bytes = await reference_audio.read()

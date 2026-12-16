@@ -1940,10 +1940,15 @@ export interface Aud2AudParams {
   flow_guidance_scale?: number;
   // ACE Music V1 Flash repaint (mode "repaint" only). "rerender" redraws
   // [repaint_start, repaint_end); "retake" keeps audio before repaint_start
-  // and ignores repaint_end. `undefined` resolves server-side ("rerender").
-  ace_music_repaint_mode?: "rerender" | "retake";
-  // ACE Music retake: ABC score followed from repaint_start on; empty keeps the song's score.
+  // and ignores repaint_end; "rearrange" rewrites only the range and keeps the
+  // song on both sides. `undefined` resolves server-side ("rerender").
+  ace_music_repaint_mode?: "rerender" | "retake" | "rearrange";
+  // ACE Music retake/rearrange: ABC score followed from repaint_start on; empty keeps the song's score.
   ace_music_edit_score?: string;
+  // Retake/rearrange only: logit pull toward the song's own tokens (0 = none).
+  ace_music_reference_strength?: number;
+  // Rerender only: flow time the range is redrawn from (1 = from noise).
+  ace_music_rerender_strength?: number;
   // ACE Music retake ending; `undefined` resolves from the aud2aud overlay.
   ace_music_end_allowance_sec?: number;
   ace_music_end_fade_sec?: number;
@@ -4351,6 +4356,8 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
   if (params.ace_music_edit_score) {
     appendGenerationScalar(formData, params, "ace_music_edit_score");
   }
+  appendGenerationScalar(formData, params, "ace_music_reference_strength");
+  appendGenerationScalar(formData, params, "ace_music_rerender_strength");
   appendGenerationScalar(formData, params, "ace_music_end_allowance_sec");
   appendGenerationScalar(formData, params, "ace_music_end_fade_sec");
   // Weight-only quantization (both axes). Appended only when set, so an unset

@@ -113,6 +113,40 @@ def test_edits_decode_with_edges_only_at_the_song_edges(monkeypatch):
     assert seen == [(74, 5, 0), (228, 0, 0), (164, 0, 4), (400, 5, 4)]
 
 
+@pytest.mark.parametrize("sampler, forwards", [("midpoint", 16), ("euler", 16), ("ab3", 16)])
+def test_flow_from_starts_at_the_noised_reference(sampler, forwards):
+    """With the straight-path velocity of the reference, a flow started at ``start`` lands on the reference, and it
+    calls the network only on the schedule's nodes after ``start``."""
+    reference, noise = torch.randn(6, 4), torch.randn(6, 4)
+    calls = []
+
+    def predict(x0, eps, t):
+        calls.append(t)
+        return noise - reference
+
+    start = 0.4
+    out = render.flow_from(sampler, predict, (1 - start) * reference + start * noise, forwards, 3.0, start)
+    assert torch.allclose(out, reference, atol=1e-5)
+    assert max(calls) == pytest.approx(start) and len(calls) == render.flow_calls(sampler, forwards, 3.0, start)
+    assert len(calls) < forwards
+
+
+@pytest.mark.parametrize("sampler", ["midpoint", "euler", "ab3"])
+@pytest.mark.parametrize("start", [0.6, 0.8, 0.3])
+def test_flow_from_stays_stable_when_start_sits_on_a_schedule_node(sampler, start):
+    """At shift 1 the release schedule has float32 nodes a hair below 0.6 and 0.8; a near-empty first step made the
+    AB3 weights explode a 1e-3 prediction error into the hundreds."""
+    generator = torch.Generator().manual_seed(0)
+    reference, noise = torch.randn(6, 4, generator=generator), torch.randn(6, 4, generator=generator)
+
+    def predict(x0, eps, t):
+        return noise - reference + 1e-3 * torch.randn(6, 4, generator=generator)
+
+    forwards = {"midpoint": 32, "euler": 50, "ab3": 16}[sampler]
+    out = render.flow_from(sampler, predict, (1 - start) * reference + start * noise, forwards, 1.0, start)
+    assert float((out - reference).abs().max()) < 0.01
+
+
 def test_edge_frames_and_validation():
     assert [render.edge_frames(s) for s in (0, None, 0.01, 0.04, 0.2, 2.0)] == [0, 0, 1, 1, 5, 50]
     from api.error_handlers import ValidationError

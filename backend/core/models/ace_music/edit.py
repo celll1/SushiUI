@@ -21,13 +21,16 @@ from .vendor.decoder import AudioDecoder
 from . import render
 from .vendor.dit import LYRIC_TOKENS, PROMPT_TOKENS, WINDOW_FRAMES
 from .vendor.qwen35 import KVCache
+from .vendor.sampling import native_sampler
 from .vendor.stages import SongPlan, StageRunner
 
 SPF = p.SAMPLES_PER_FRAME
 DECODE_MARGIN = 64
 SPLICE_CROSSFADE = int(0.01 * p.SAMPLE_RATE)
 EXTEND_CROSSFADE = int(0.1 * p.SAMPLE_RATE)
-REPAINT_MODES = ("rerender", "retake")
+REPAINT_MODES = ("rerender", "retake", "rearrange")
+# Logit added to the song's own token at each frame; 20 makes it all but certain whenever the recipe keeps it.
+REFERENCE_STRENGTH_MAX = 20.0
 ENDING_WINDOW_FRAMES = 3 * p.FRAME_RATE
 ENDING_LEVEL_DB = 12.0
 ENDING_MAX_FRAMES = 20 * p.FRAME_RATE
@@ -141,21 +144,40 @@ def _frames(seconds, *, even, ceil=False) -> int:
 
 @torch.inference_mode()
 def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, end_s: float, seed,
-                   device, cancelled, progress):
-    """Re-render ``[start_s, end_s)`` with the DiT, keeping the music tokens; samples outside are unchanged."""
-    settings = _settings(artifacts)
-    latent_old = torch.from_numpy(artifacts.latents).float()
+                   device, cancelled, progress, *, strength=1.0):
+    """Re-render ``[start_s, end_s)`` with the DiT, keeping the music tokens; samples outside are unchanged.
+
+    ``strength`` below 1 starts the range from the song's own latents noised to that flow time instead of from noise.
+    """
+    if not 0.0 < float(strength) <= 1.0:
+        raise ValueError("The ACE Music re-render strength must be in (0, 1]")
     tokens = artifacts.music_tokens.tolist()
     frames = len(tokens)
     fs, fe = max(0, _frames(start_s, even=False)), min(frames, _frames(end_s, even=False, ceil=True))
     if fe - fs < 2:
         raise ValueError("The ACE Music re-render range must cover at least two 40 ms frames")
+    latent, out, edit, timings, windows = _render_range(components, artifacts, audio, tokens, fs, fe,
+                                                        _condition(artifacts), seed, device, cancelled, progress,
+                                                        float(strength))
+    edit.update(mode="rerender", strength=float(strength))
+    return _result(artifacts, _song(artifacts), latent, out, seed, windows, edit, timings, components)
+
+
+def _render_range(components, artifacts, audio, tokens, fs, fe, condition, seed, device, cancelled, progress,
+                  strength=1.0):
+    """DiT pass over ``[fs, fe)`` of ``tokens`` between the song's kept latents, decoded and spliced into ``audio``
+    with 10 ms crossfades just outside the range: ``(latent, audio, edit, timings, windows)``."""
+    settings = _settings(artifacts)
+    latent_old = torch.from_numpy(artifacts.latents).float()
+    frames = len(tokens)
     lo, hi = max(0, fs - p.CONTEXT_FRAMES), min(frames, fe + p.CONTEXT_FRAMES)
     full_context = hi - lo > WINDOW_FRAMES
     check = _checker(cancelled)
     started = time.perf_counter()
-    prompt, lyric = _encode(components, _condition(artifacts), settings["dit_language"], device)
-    total, done = settings["forwards_per_window"], 0
+    prompt, lyric = _encode(components, condition, settings["dit_language"], device)
+    total = render.flow_calls(native_sampler(settings["sampler"]), settings["forwards_per_window"], settings["shift"],
+                              strength)
+    done = 0
 
     def on_forward():
         nonlocal done
@@ -174,7 +196,7 @@ def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
                                        keep=keep, seed=seed, sampler=settings["sampler"], forwards=total,
                                        shift=settings["shift"], full_context=full_context, blend=settings["redo"],
                                        head=head if lo == 0 else 0, tail=tail if hi == frames else 0,
-                                       on_forward=on_forward)
+                                       on_forward=on_forward, strength=strength)
     finally:
         _move(model, "cpu")
         torch.cuda.empty_cache()
@@ -193,9 +215,9 @@ def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     if tail > 0:
         segment[-tail:] = _crossfade(new[-tail:], audio[fe * SPF:b], tail)
     out[a:b] = segment
-    timings = {"dit": {"seconds": dit_seconds, "forwards": total}, "decode": {"seconds": time.perf_counter() - started}}
-    edit = {"mode": "rerender", "frames": [fs, fe], "dit_frames": [lo, hi], "full_context": full_context, "seed": seed}
-    return _result(artifacts, _song(artifacts), latent, out, seed, [(lo, hi, hi - lo, 0)], edit, timings, components)
+    timings = {"dit": {"seconds": dit_seconds, "forwards": done}, "decode": {"seconds": time.perf_counter() - started}}
+    edit = {"frames": [fs, fe], "dit_frames": [lo, hi], "full_context": full_context, "seed": seed}
+    return latent, out, edit, timings, [(lo, hi, hi - lo, 0)]
 
 
 def _checker(cancelled):
@@ -205,26 +227,39 @@ def _checker(cancelled):
     return check
 
 
-def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, kept_ids, limit, sampling, seed,
-              condition, device, cancelled, progress, edit, min_new, end_allowance, end_fade):
-    """LM continues the music stage after ``kept_ids``; the DiT resumes behind a 256-frame lock.
+class GuidedRunner(StageRunner):
+    """The music stage pulled toward reference ids: ``strength`` is added to the logit of ``reference[frame]`` before
+    the sampling recipe (frames count from the first music id, which ``history`` starts at)."""
 
-    Stop tokens are masked until ``min_new`` new tokens exist; a continuation stopped by ``limit`` ends with a
-    fade of ``end_fade`` seconds inside the new audio. The last 0.1 s before the cut, where both decode the same
-    locked latents, is crossfaded; the old audio after the cut is another continuation and is never mixed in.
-    """
+    def __init__(self, *args, reference=None, strength=0.0, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.reference, self.strength = reference or {}, float(strength)
+
+    def pick(self, logits, stage, recipe, history, generator, allow_stop=True):
+        target = self.reference.get(len(history)) if stage == "music" and self.strength else None
+        if target is not None:
+            logits = logits.clone()
+            logits[target] += self.strength
+        return super().pick(logits, stage, recipe, history, generator, allow_stop)
+
+
+def _sample_music(components, artifacts, device, cancelled, progress, *, prefix_ids, kept_ids, limit, sampling, seed,
+                  min_new, reference=None, reference_strength=0.0):
+    """``(StageResult, runner, timing)`` of the music stage after ``kept_ids``."""
     settings = _settings(artifacts)
-    check = _checker(cancelled)
     lm = components["lm"]
     overlay = components.get("lm_overlay")
-    timings = {}
     started = time.perf_counter()
     try:
         lm.set_depth(int(settings["loop_depth"]))
         _move(lm, device)
         if overlay is not None:
             overlay.stage("music")
-        runner = StageRunner(lm, components["lm_tokenizer"], device=device)
+        if reference_strength:
+            runner = GuidedRunner(lm, components["lm_tokenizer"], device=device, reference=reference,
+                                  strength=reference_strength)
+        else:
+            runner = StageRunner(lm, components["lm_tokenizer"], device=device)
         result = runner.sample("music", prefix_ids, kept_ids, seed=seed + 1, limit=limit, recipe=sampling,
                                cancelled=cancelled, min_new=min_new,
                                on_token=lambda stage, n: progress("music", n, limit - len(kept_ids)))
@@ -235,7 +270,24 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
         finally:
             _move(lm, "cpu")
             torch.cuda.empty_cache()
-    timings["lm"] = {"seconds": time.perf_counter() - started, "tokens": result.tokens, "reason": result.reason}
+    return result, runner, {"seconds": time.perf_counter() - started, "tokens": result.tokens, "reason": result.reason}
+
+
+def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, kept_ids, limit, sampling, seed,
+              condition, device, cancelled, progress, edit, min_new, end_allowance, end_fade, reference=None,
+              reference_strength=0.0):
+    """LM continues the music stage after ``kept_ids``; the DiT resumes behind a 256-frame lock.
+
+    Stop tokens are masked until ``min_new`` new tokens exist; a continuation stopped by ``limit`` ends with a
+    fade of ``end_fade`` seconds inside the new audio. The last 0.1 s before the cut, where both decode the same
+    locked latents, is crossfaded; the old audio after the cut is another continuation and is never mixed in.
+    """
+    settings = _settings(artifacts)
+    check = _checker(cancelled)
+    timings = {}
+    result, runner, timings["lm"] = _sample_music(
+        components, artifacts, device, cancelled, progress, prefix_ids=prefix_ids, kept_ids=kept_ids, limit=limit,
+        sampling=sampling, seed=seed, min_new=min_new, reference=reference, reference_strength=reference_strength)
     tokens = p.raw_music_tokens(result.ids, runner.first, runner.last)
     if len(tokens) <= keep_frames:
         raise ValueError("The ACE Music language model wrote no new music tokens")
@@ -285,6 +337,9 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     new_song = dataclasses.replace(song, music_ids=result.ids, music_tokens=tokens, condition=condition)
     edit = dict(edit, seed=seed, frames=[keep_frames, len(tokens)], lm_reason=result.reason, crossfade_samples=fade,
                 stop_masked_new_tokens=min_new, end_fade_removed_sec=unfaded / p.SAMPLE_RATE, **end)
+    if reference_strength:
+        edit.update(reference_strength=float(reference_strength),
+                    token_agreement=_agreement(tokens, song.music_tokens, keep_frames))
     updates = {"music_budget_tokens": limit, "end_allowance_sec": end_allowance, "music_stop_reason": result.reason,
                **end}
     return _result(artifacts, new_song, latent, out, seed,
@@ -341,11 +396,27 @@ def scored_prefix(tokenizer, song: SongPlan, plan: str, score: str) -> tuple[Son
     return song, prefix_ids, state
 
 
+def _agreement(new_tokens, old_tokens, start, end=None) -> float:
+    """Share of frames in ``[start, end)`` (both songs' common length by default) whose music token is unchanged."""
+    end = min(len(new_tokens), len(old_tokens)) if end is None else end
+    if end <= start:
+        return 0.0
+    return round(float(np.mean(np.asarray(new_tokens[start:end]) == np.asarray(old_tokens[start:end]))), 4)
+
+
+def _check_reference(strength) -> float:
+    strength = float(strength or 0.0)
+    if not (math.isfinite(strength) and 0.0 <= strength <= REFERENCE_STRENGTH_MAX):
+        raise ValueError(f"The ACE Music reference strength must be in [0, {REFERENCE_STRENGTH_MAX:g}]")
+    return strength
+
+
 @torch.inference_mode()
 def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, seed, device, cancelled,
-           progress, *, end_allowance, end_fade, score=None):
+           progress, *, end_allowance, end_fade, score=None, reference_strength=0.0):
     """The release retake: keep everything before an even frame, the LM writes a new continuation (following
-    ``score`` when given)."""
+    ``score`` when given, pulled toward the song's own tokens by ``reference_strength``)."""
+    reference_strength = _check_reference(reference_strength)
     song = _song(artifacts)
     frames = len(song.music_tokens)
     cut = min(_frames(start_s, even=True), frames - frames % 2)
@@ -359,10 +430,12 @@ def retake(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s:
     prefix_ids, edit = song.music_prefix_ids, {"mode": "retake"}
     if score:
         song, prefix_ids, edit["score"] = scored_prefix(components["lm_tokenizer"], song, song.plan, score)
+    reference = {frame: song.music_ids[frame] for frame in range(cut, frames)}
     return _continue(components, artifacts, audio, keep_frames=cut, song=song, prefix_ids=prefix_ids,
                      kept_ids=song.music_ids[:cut], limit=budget, sampling=_music_sampling(artifacts), seed=seed,
                      condition=song.condition, device=device, cancelled=cancelled, progress=progress,
-                     edit=edit, min_new=0, end_allowance=allowance, end_fade=end_fade)
+                     edit=edit, min_new=0, end_allowance=allowance, end_fade=end_fade, reference=reference,
+                     reference_strength=reference_strength)
 
 
 def retake_budget_base(options: dict, planned: float, allowance: float) -> tuple[float, float]:
@@ -460,6 +533,44 @@ def extend_forward(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
                      kept_ids=song.music_ids[:join], limit=limit, sampling=_music_sampling(artifacts), seed=seed,
                      condition=condition, device=device, cancelled=cancelled, progress=progress, edit=edit,
                      min_new=min_new, end_allowance=float(end_allowance), end_fade=end_fade)
+
+
+@torch.inference_mode()
+def rearrange(components, artifacts: AceMusicArtifacts, audio: np.ndarray, start_s: float, end_s: float, seed,
+              device, cancelled, progress, *, score=None, reference_strength=0.0):
+    """Rewrite the music of ``[start_s, end_s)`` and keep the rest of the song.
+
+    The LM writes exactly the range's frames after the music before it (stop masked), following ``score`` when given
+    (only for this range: the song keeps its own score) and pulled toward the song's own tokens by
+    ``reference_strength``; the music after the range is the song's own. The DiT renders the range between the kept
+    latents on both sides and the audio outside it is unchanged.
+    """
+    reference_strength = _check_reference(reference_strength)
+    song = _song(artifacts)
+    frames = len(song.music_tokens)
+    fs, fe = _frames(start_s, even=True), min(frames, _frames(end_s, even=True, ceil=True))
+    if not 0 <= fs < fe <= frames or fe - fs < 2:
+        raise ValueError("The ACE Music rearrange range must lie inside the song and cover at least two frames")
+    prefix_ids, edit = song.music_prefix_ids, {"mode": "rearrange", "reference_strength": reference_strength}
+    if score:
+        _, prefix_ids, edit["score"] = scored_prefix(components["lm_tokenizer"], song, song.plan, score)
+    if len(prefix_ids) + fe > 24576:
+        raise ValueError("The ACE Music rearrange would exceed the 24,576-token language-model context")
+    result, runner, lm_timing = _sample_music(
+        components, artifacts, device, cancelled, progress, prefix_ids=prefix_ids, kept_ids=song.music_ids[:fs],
+        limit=fe, sampling=_music_sampling(artifacts), seed=seed, min_new=fe - fs,
+        reference={frame: song.music_ids[frame] for frame in range(fs, fe)}, reference_strength=reference_strength)
+    written = p.raw_music_tokens(result.ids[fs:], runner.first, runner.last)
+    if len(written) != fe - fs:
+        raise ValueError("The ACE Music language model did not write the whole rearrange range")
+    tokens = song.music_tokens[:fs] + written + song.music_tokens[fe:]
+    latent, out, info, timings, windows = _render_range(components, artifacts, audio, tokens, fs, fe,
+                                                        song.condition, seed, device, cancelled, progress)
+    edit.update(info, token_agreement=_agreement(tokens, song.music_tokens, fs, fe))
+    timings["lm"] = lm_timing
+    new_song = dataclasses.replace(song, music_ids=song.music_ids[:fs] + result.ids[fs:fe] + song.music_ids[fe:],
+                                   music_tokens=tokens)
+    return _result(artifacts, new_song, latent, out, seed, windows, edit, timings, components, ("music",))
 
 
 def _grown_prefix(tokenizer, song: SongPlan, new_duration: float, chat: str | None = None) -> tuple[str, list[int]]:

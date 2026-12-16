@@ -2342,10 +2342,15 @@ AUD2AUD_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
     "ace_music": {
         # "rerender" redraws [start, end) with the DiT and keeps the music
         # tokens; "retake" keeps everything before start and lets the
-        # language model write a new continuation.
+        # language model write a new continuation; "rearrange" has it rewrite
+        # only [start, end) and keeps the song on both sides.
         "ace_music_repaint_mode": "rerender",
-        # Retake and extend forward: an ABC score followed from the edit on; "" keeps the song's score.
+        # Retake, rearrange and extend forward: an ABC score followed from the edit on; "" keeps the song's score.
         "ace_music_edit_score": "",
+        # Retake and rearrange: logit added to the song's own token at each frame (0 = none).
+        "ace_music_reference_strength": 0.0,
+        # Rerender: flow time the range is redrawn from (1 = from noise; lower keeps more of the song's rendering).
+        "ace_music_rerender_strength": 1.0,
         # Retake (and, through the outpaint overlay below, extend) endings.
         **ACE_MUSIC_ENDING_DEFAULTS,
     },

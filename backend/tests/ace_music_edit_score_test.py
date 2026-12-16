@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
+import torch
 
 from ace_music_ending_test import _aud2aud, _outpaint, ace_route  # noqa: F401  (fixture)
 from core.models.ace_music import edit
@@ -59,30 +60,82 @@ def test_scored_prefix_refusals():
         edit.scored_prefix(tok, unknown, PLAN, SCORE)
 
 
+def test_guided_runner_pulls_toward_the_reference_of_the_next_frame(monkeypatch):
+    from core.models.ace_music.vendor.stages import StageRunner
+    monkeypatch.setattr(StageRunner, "pick", lambda self, logits, *a, **k: int(torch.argmax(logits)))
+    runner = edit.GuidedRunner.__new__(edit.GuidedRunner)
+    runner.reference, runner.strength = {3: 7}, 2.5
+    logits = torch.zeros(10)
+    logits[1] = 2.0
+    assert runner.pick(logits, "music", {}, [0, 0, 0], None) == 7
+    assert runner.pick(logits, "music", {}, [0, 0], None) == 1 and logits[7] == 0
+    runner.strength = 1.5
+    assert runner.pick(logits, "music", {}, [0, 0, 0], None) == 1
+
+
+@pytest.mark.parametrize("start, end, frames", [(2.0, 4.0, 200), (6.0, 8.04, 201), (0.0, 1.0, 200)])
+def test_rearrange_splices_new_tokens_into_the_range(monkeypatch, start, end, frames):
+    from core.models.ace_music.vendor.stages import StageResult
+    stop, seen = 99_999, {}
+    song = SongPlan(chat="c", plan="p", metadata={}, condition="cond", abc=None, abc_prompt_ids=[], abc_ids=[],
+                    music_prefix_ids=[1], music_ids=[1000 + i for i in range(frames)] + [stop],
+                    music_tokens=list(range(frames)), attempts=1)
+    monkeypatch.setattr(edit, "_song", lambda artifacts: song)
+    monkeypatch.setattr(edit, "_music_sampling", lambda artifacts: {})
+
+    def sample(*args, kept_ids, limit, min_new, reference, **kwargs):
+        seen.update(kept=len(kept_ids), limit=limit, min_new=min_new, reference=sorted(reference))
+        runner = type("Runner", (), {"first": 5000, "last": 9000})()
+        return StageResult(list(kept_ids) + [5000 + i for i in range(min_new)], "length", min_new, 0.0, 0.0), runner, {}
+
+    monkeypatch.setattr(edit, "_sample_music", sample)
+    monkeypatch.setattr(edit, "_render_range", lambda c, a, audio, tokens, fs, fe, *rest: (
+        seen.update(tokens=tokens, range=(fs, fe)) or (None, None, {"frames": [fs, fe]}, {}, [])))
+    monkeypatch.setattr(edit, "_result", lambda artifacts, new_song, *rest: new_song)
+    new = edit.rearrange({"lm_tokenizer": None}, None, None, start, end, 3, "cpu", lambda: False, lambda *a: None,
+                         reference_strength=2.0)
+    fs, fe = seen["range"]
+    assert fs % 2 == 0 and fs <= start * 25 and fe >= min(frames, end * 25) and (fe % 2 == 0 or fe == frames)
+    assert (seen["kept"], seen["limit"], seen["min_new"], seen["reference"]) == (fs, fe, fe - fs, list(range(fs, fe)))
+    assert new.music_tokens == list(range(fs)) + list(range(fe - fs)) + list(range(fe, frames)) == seen["tokens"]
+    assert new.music_ids == song.music_ids[:fs] + [5000 + i for i in range(fe - fs)] + song.music_ids[fe:]
+    assert new.music_ids[-1] == stop and len(new.music_ids) == frames + 1 and new.music_prefix_ids == [1]
+
+
 def _mixin(monkeypatch):
     from core.pipeline_backends.ace_music import AceMusicMixin
     seen = {}
     mixin = AceMusicMixin()
     mixin._ace_music_edit = lambda params, ref, cb, run: run("c", "a", "audio", 1, "cpu", None, None)
-    for name in ("retake", "extend_forward"):
-        monkeypatch.setattr(edit, name, lambda *a, _name=name, **k: seen.update({_name: k["score"]}) or
+    for name in ("retake", "extend_forward", "rearrange", "rerender_range"):
+        monkeypatch.setattr(edit, name, lambda *a, _name=name, **k: seen.update({_name: k}) or
                             type("R", (), {"effective_config": {"edit": {"join_source": "song_end"}}})())
     return mixin, seen
 
 
-def test_pipeline_passes_the_score_and_refuses_rerender_and_intro(monkeypatch):
+def test_pipeline_passes_the_edit_fields_and_refuses_the_ones_a_mode_ignores(monkeypatch):
     from api.error_handlers import ValidationError
     mixin, seen = _mixin(monkeypatch)
     repaint = dict(mode="repaint", repaint_start=1.0, repaint_end=2.0, ace_music_end_allowance_sec=10.0,
-                   ace_music_end_fade_sec=2.0, ace_music_edit_score=f" {SCORE} ")
+                   ace_music_end_fade_sec=2.0, ace_music_edit_score=f" {SCORE} ",
+                   ace_music_reference_strength=3.0, ace_music_rerender_strength=1.0)
     mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="retake"), "song.flac")
+    mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="rearrange"), "song.flac")
+    rerender = dict(repaint, ace_music_repaint_mode="rerender", ace_music_edit_score="",
+                    ace_music_reference_strength=0.0, ace_music_rerender_strength=0.4)
+    mixin._generate_aud2aud_ace_music(rerender, "song.flac")
     extend = dict(placement="extend_forward", extend_duration_sec=5.0, ace_music_extend_from_sec=None,
                   ace_music_end_allowance_sec=10.0, ace_music_end_fade_sec=2.0, ace_music_edit_score=SCORE)
     mixin._generate_audoutpaint_ace_music(extend, "song.flac")
-    assert seen == {"retake": SCORE, "extend_forward": SCORE}
-    with pytest.raises(ValidationError, match="retake and extend forward"):
+    for name in ("retake", "rearrange"):
+        assert (seen[name]["score"], seen[name]["reference_strength"]) == (SCORE, 3.0)
+    assert seen["rerender_range"]["strength"] == 0.4 and seen["extend_forward"]["score"] == SCORE
+    with pytest.raises(ValidationError, match="retake and rearrange"):
         mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="rerender"), "song.flac")
-    with pytest.raises(ValidationError, match="retake and extend forward"):
+    with pytest.raises(ValidationError, match="applies to rerender"):
+        mixin._generate_aud2aud_ace_music(dict(repaint, ace_music_repaint_mode="retake",
+                                               ace_music_rerender_strength=0.5), "song.flac")
+    with pytest.raises(ValidationError, match="applies to retake, rearrange and extend forward"):
         mixin._generate_audoutpaint_ace_music(dict(extend, placement="extend_backward"), "song.flac")
 
 

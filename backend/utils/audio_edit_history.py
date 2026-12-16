@@ -32,17 +32,20 @@ class EditStep:
 def _ace_music_step(effective: dict, duration: float) -> EditStep:
     edit, rate = effective["edit"], ACE_MUSIC_FRAME_RATE
     mode, redo = edit["mode"], int(effective.get("redo") or 0)
-    if mode == "rerender":
+    if mode in ("rerender", "rearrange"):
         start, end = edit["frames"]
         low, high = edit.get("dit_frames") or (max(0, start - ACE_MUSIC_CONTEXT_FRAMES),
                                                min(round(duration * rate), end + ACE_MUSIC_CONTEXT_FRAMES))
         span = min(redo, end - start)
         inputs = [(low / rate, start / rate, "held", None), (end / rate, high / rate, "held", None)]
+        if mode == "rearrange":
+            inputs.append((0.0, start / rate, "read", None))
         if start > 0:
             inputs.append((start / rate, (start + span) / rate, "blend", "to_new"))
         if end < high:
             inputs.append(((end - span) / rate, end / rate, "blend", "to_old"))
-        return EditStep("rerender", ((start / rate, end / rate, "rerendered"),), ((0.0, duration, 0.0),), True,
+        role = "rerendered" if mode == "rerender" else "regenerated"
+        return EditStep(mode, ((start / rate, end / rate, role),), ((0.0, duration, 0.0),), True,
                         tuple(item for item in inputs if item[1] > item[0]))
     if mode in ("retake", "extend_forward"):
         frames = edit["frames"][0]

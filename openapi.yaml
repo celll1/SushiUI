@@ -4669,6 +4669,88 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /images/{image_id}/audio/edit-history:
+    get:
+      tags:
+      - images
+      summary: Where repaint and outpaint edits changed a gallery audio item, including its ancestors' edits
+      description: |
+        Follows the item's lineage through `source_image_hash` (the file hash of the audio each edit started
+        from; the parent is the latest earlier gallery item with that hash) until a non-edit item (txt2aud,
+        an upload) or a source that is not in the gallery, at most 64 edits deep. Edits are `aud2aud`,
+        `repaint` and `outpaint_aud` items.
+
+        Every edit lists the spans it wrote, placed on THIS item's timeline: an ancestor's spans pass through
+        the audio each later edit kept (shifted by an intro, cut by a retake or a forward extend) and drop out
+        where a later edit replaced them. Roles: `regenerated` (new music: retake, extend, intro, ACE-Step
+        repaint or cover, MiniMax Music 3 regenerate) and `rerendered` (the same notes rendered again: ACE Music
+        rerender and an intro's re-rendered join, MiniMax Music 3 rerender).
+
+        Ranges per architecture: ACE Music from the frames its edit recorded; ACE-Step from the effective ranges
+        it records (`repaint_effective_start_sec`/`repaint_effective_end_sec`; outpaint
+        `outpaint_effective_offset_sec`/`outpaint_effective_duration_sec`, the input kept from
+        `input_trim_start_sec` on), and for items saved before those were recorded from the request
+        (`repaint_start`/`repaint_end` clipped to the song; `input_offset_sec` and the input length minus both
+        trims) with `exact: false`; MiniMax Music 3 from the request, with `exact: false` because it snaps the
+        boundaries to its chunk grid without recording them. An edit whose range or kept audio is not recorded
+        has no regions and `recorded: false`; `placed: false` marks an edit whose spans cannot be placed because
+        a later edit did not record what it kept.
+      operationId: getAudioEditHistory
+      parameters:
+      - name: image_id
+        in: path
+        required: true
+        schema:
+          type: integer
+        example: 12917
+      responses:
+        '200':
+          description: Edit history, newest edit first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AudioEditHistoryResponse'
+              example:
+                image_id: 910013
+                duration: 15.6
+                edits:
+                - image_id: 910013
+                  depth: 0
+                  generation_type: outpaint_aud
+                  operation: extend_backward
+                  created_at: '2026-12-16T00:03:14'
+                  exact: true
+                  recorded: true
+                  placed: true
+                  regions:
+                  - start: 0.0
+                    end: 3.6
+                    role: regenerated
+                  - start: 3.6
+                    end: 13.6
+                    role: rerendered
+                origin:
+                  image_id: 910010
+                  generation_type: txt2aud
+                complete: true
+        '400':
+          description: The item is not audio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Unknown gallery id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: '`image_id` is not an integer'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /temp-images/upload:
     post:
       tags:
@@ -33693,6 +33775,103 @@ components:
           $ref: '#/components/schemas/AudioShortTermLoudness'
         tempo_estimate:
           $ref: '#/components/schemas/AudioTempoEstimate'
+    AudioEditRegion:
+      type: object
+      required: [start, end, role]
+      properties:
+        start:
+          type: number
+          description: Seconds on the requested item's timeline
+          example: 0.0
+        end:
+          type: number
+          description: Seconds on the requested item's timeline (exclusive)
+          example: 3.6
+        role:
+          type: string
+          enum: [regenerated, rerendered]
+          description: regenerated = new music; rerendered = the same notes rendered again
+          example: regenerated
+    AudioEditHistoryEntry:
+      type: object
+      required: [image_id, depth, generation_type, operation, created_at, exact, recorded, placed, regions]
+      properties:
+        image_id:
+          type: integer
+          description: Gallery id of the edit
+          example: 12917
+        depth:
+          type: integer
+          description: 0 = the requested item, 1 = its parent, and so on
+          example: 0
+        generation_type:
+          type: string
+          enum: [aud2aud, repaint, outpaint_aud]
+          example: outpaint_aud
+        operation:
+          type: string
+          description: rerender, retake, extend_forward, extend_backward (ACE Music); repaint, cover, outpaint
+            (ACE-Step); regenerate, rerender, extend_forward (MiniMax Music 3); otherwise the request mode or the
+            generation type when the edit is not recognised
+          example: extend_backward
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-12-16T00:03:14'
+        exact:
+          type: boolean
+          description: false when the regions are the requested range and the model moved the boundaries by an
+            amount it did not record, or when no range is recorded
+          example: true
+        recorded:
+          type: boolean
+          description: true when the edit's own spans are known (whether or not any survive in the requested item)
+          example: true
+        placed:
+          type: boolean
+          description: false when a later edit did not record which audio it kept, so these spans cannot be placed
+          example: true
+        regions:
+          type: array
+          description: Spans this edit wrote that survive in the requested item, on its timeline; empty when later
+            edits replaced them all or nothing is recorded
+          items:
+            $ref: '#/components/schemas/AudioEditRegion'
+    AudioEditHistoryResponse:
+      type: object
+      required: [image_id, duration, edits, origin, complete]
+      properties:
+        image_id:
+          type: integer
+          example: 12917
+        duration:
+          type: number
+          nullable: true
+          description: Seconds, from the item's generation parameters
+          example: 15.6
+        edits:
+          type: array
+          description: Newest first; empty for an item that is not an edit
+          items:
+            $ref: '#/components/schemas/AudioEditHistoryEntry'
+        origin:
+          type: object
+          nullable: true
+          description: The first non-edit item of the lineage; null when the lineage is incomplete or the item
+            itself is not an edit
+          properties:
+            image_id:
+              type: integer
+              example: 12908
+            generation_type:
+              type: string
+              example: txt2aud
+        complete:
+          type: boolean
+          description: false when the lineage stops at a source that is not in the gallery, a cycle or the depth
+            limit of 64 edits
+          example: true
     ErrorResponse:
       type: object
       required:

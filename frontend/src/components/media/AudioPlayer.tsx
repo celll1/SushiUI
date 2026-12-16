@@ -1,23 +1,35 @@
 "use client";
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, AudioWaveform, BarChart3 } from "lucide-react";
+import { Activity, AudioWaveform, BarChart3, History } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import { useStartup } from "@/contexts/StartupContext";
 import { type AudioTimeRange, isValidRange } from "@/utils/audioWaveform";
 import { declaredAudioFields } from "@/utils/audioAnalysisDisplay";
+import {
+  type AudioEditScope,
+  audioEditCurrentRegions,
+  audioEditHasAncestors,
+  audioEditHasSpans,
+  audioEditLaneHeight,
+  audioEditRows,
+  audioEditSelection,
+} from "@/utils/audioEditHistory";
+import type { AudioEditRegion } from "@/utils/api";
 import { AUDIO_LANE_DEFAULT_PX, allocateAudioLaneHeights, audioInfoPlacement } from "@/utils/mediaPlayerLayout";
 import AnalysisSummary from "./AnalysisSummary";
+import EditHistoryLane from "./EditHistoryLane";
 import LoudnessLane from "./LoudnessLane";
 import MediaPlayerScope from "./MediaPlayerScope";
 import SpectrogramLane from "./SpectrogramLane";
 import TransportBar, { MediaDownloadLink } from "./TransportBar";
-import WaveformTimeline, { type PeaksSourceState } from "./WaveformTimeline";
+import WaveformTimeline, { type PeaksSourceState, type WaveformRegion } from "./WaveformTimeline";
 import { type PeaksSource, clientPeaksSource, durationOnlySource, peaksSourcePlan, serverPeaksSource } from "./peaksSource";
 import { type SendContextStore, createSendContextStore, useSendContext } from "./sendContextStore";
 import { useAudioAnalysis } from "./useAudioAnalysis";
+import { useAudioEditHistory } from "./useAudioEditHistory";
 import { useMediaTransport } from "./useMediaTransport";
 
 export type AudioPlayerSelectionMode = "range" | "point";
@@ -76,9 +88,13 @@ interface LaneVisibility {
   spectrogram: boolean;
   loudness: boolean;
   analysis: boolean;
+  edits: boolean;
+  editScope: AudioEditScope;
 }
 
-const DEFAULT_LANES: LaneVisibility = { spectrogram: true, loudness: true, analysis: true };
+type LaneToggle = "spectrogram" | "loudness" | "analysis" | "edits";
+
+const DEFAULT_LANES: LaneVisibility = { spectrogram: true, loudness: true, analysis: true, edits: true, editScope: "all" };
 
 type InfoTab = "lanes" | "analysis" | "declared";
 
@@ -91,6 +107,8 @@ function readLanes(key: string): LaneVisibility {
       spectrogram: typeof parsed.spectrogram === "boolean" ? parsed.spectrogram : DEFAULT_LANES.spectrogram,
       loudness: typeof parsed.loudness === "boolean" ? parsed.loudness : DEFAULT_LANES.loudness,
       analysis: typeof parsed.analysis === "boolean" ? parsed.analysis : DEFAULT_LANES.analysis,
+      edits: typeof parsed.edits === "boolean" ? parsed.edits : DEFAULT_LANES.edits,
+      editScope: parsed.editScope === "current" || parsed.editScope === "all" ? parsed.editScope : DEFAULT_LANES.editScope,
     };
   } catch {
     return DEFAULT_LANES;
@@ -134,6 +152,7 @@ export default function AudioPlayer({
   const storageKey = `media_player_lanes:${laneStorageKey}`;
   const [lanes, setLanes] = useState<LaneVisibility>(DEFAULT_LANES);
   const { analysis, loading: analysisLoading, error: analysisError } = useAudioAnalysis(full ? imageId : null);
+  const editHistory = useAudioEditHistory(full ? imageId : null);
 
   useEffect(() => setLanes(readLanes(storageKey)), [storageKey]);
 
@@ -210,13 +229,14 @@ export default function AudioPlayer({
     if (loop) setLoopRange(range);
   }, [loop, range?.start, range?.end, setLoopRange]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggleLane = (lane: keyof LaneVisibility) => {
+  const updateLanes = (patch: (prev: LaneVisibility) => Partial<LaneVisibility>) => {
     setLanes((prev) => {
-      const next = { ...prev, [lane]: !prev[lane] };
+      const next = { ...prev, ...patch(prev) };
       writeLanes(storageKey, next);
       return next;
     });
   };
+  const toggleLane = (lane: LaneToggle) => updateLanes((prev) => ({ [lane]: !prev[lane] }));
 
   const setMode = (mode: AudioPlayerSelectionMode) => setSelection((prev) => ({ ...prev, mode }));
   const toggleLoop = useCallback(() => {
@@ -229,7 +249,7 @@ export default function AudioPlayer({
   const limits = mediaAnalysisDefaults?.limits;
   const nativeControls = full ? sourceState.status === "error" || !source : false;
 
-  const laneToggle = (lane: keyof LaneVisibility, label: string, icon: ReactNode) => (
+  const laneToggle = (lane: LaneToggle, label: string, icon: ReactNode) => (
     <Button
       size="xs"
       variant={lanes[lane] ? "primary" : "secondary"}
@@ -245,8 +265,25 @@ export default function AudioPlayer({
   const lanesAvailable = full && imageId != null && !!defaults && !!limits;
   const showSpectrogram = lanesAvailable && lanes.spectrogram && sampleRate > 0;
   const showLoudness = lanesAvailable && lanes.loudness;
+  const editsAvailable = full && audioEditHasSpans(editHistory);
+  const showEdits = lanesAvailable && editsAvailable && lanes.edits;
+  const editRowCount = useMemo(
+    () => (editHistory ? audioEditRows(editHistory.edits, lanes.editScope).length : 0),
+    [editHistory, lanes.editScope],
+  );
+  const editsLaneHeight = showEdits ? audioEditLaneHeight(editRowCount) : 0;
+  const editTint = useMemo<WaveformRegion[] | undefined>(
+    () => (showEdits && editHistory
+      ? audioEditCurrentRegions(editHistory.edits).map((region) => ({ start: region.start, end: region.end, kind: region.role }))
+      : undefined),
+    [showEdits, editHistory],
+  );
+  const selectEditSpan = useCallback((span: AudioEditRegion) => {
+    const next = audioEditSelection(span, duration);
+    if (next) setSelection((prev) => ({ ...prev, mode: "range", range: next }));
+  }, [duration]);
   const laneHeights = fill && bodyHeight > 0
-    ? allocateAudioLaneHeights(bodyHeight, { spectrogram: showSpectrogram, loudness: showLoudness })
+    ? allocateAudioLaneHeights(bodyHeight, { spectrogram: showSpectrogram, loudness: showLoudness, edits: editsLaneHeight })
     : AUDIO_LANE_DEFAULT_PX;
 
   const hasDeclared = declared.fields.length > 0 || !!declared.lyrics;
@@ -370,6 +407,26 @@ export default function AudioPlayer({
               <TransportBar transport={transport} selection={range} compact className="min-w-0 flex-1" />
               {laneToggle("spectrogram", "Spectrogram", <AudioWaveform className="h-3 w-3" />)}
               {laneToggle("loudness", "Loudness", <Activity className="h-3 w-3" />)}
+              {editsAvailable && laneToggle("edits", "Edits", <History className="h-3 w-3" />)}
+              {editsAvailable && lanes.edits && audioEditHasAncestors(editHistory) && (
+                <div className="inline-flex overflow-hidden rounded-md border border-gray-700" role="group" aria-label="Edits shown">
+                  {(["current", "all"] as const).map((scope) => (
+                    <button
+                      key={scope}
+                      type="button"
+                      onClick={() => updateLanes(() => ({ editScope: scope }))}
+                      aria-pressed={lanes.editScope === scope}
+                      className={cn(
+                        "px-2 py-1 text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-violet-400",
+                        lanes.editScope === scope ? "bg-violet-600 text-white" : "bg-gray-800 text-gray-300 hover:bg-gray-700",
+                      )}
+                      title={scope === "current" ? "Spans written by this item's edit" : "Spans written by this item and the edits it was made from"}
+                    >
+                      {scope === "current" ? "This edit" : "All edits"}
+                    </button>
+                  ))}
+                </div>
+              )}
               {laneToggle("analysis", "Analysis", <BarChart3 className="h-3 w-3" />)}
             </>
           )}
@@ -403,8 +460,19 @@ export default function AudioPlayer({
           fallbackDuration={sourceState.status === "error" ? elementDuration : 0}
           onSourceStateChange={onTimelineState}
           keyHandlers={{ toggleLoop }}
+          regions={editTint}
           renderLanes={lanesAvailable && imageId != null && defaults && limits ? ({ view, width, duration: laneDuration }) => (
             <>
+              {showEdits && editHistory && (
+                <EditHistoryLane
+                  history={editHistory}
+                  scope={lanes.editScope}
+                  view={view}
+                  width={width}
+                  onSelectSpan={selectEditSpan}
+                  className="shrink-0"
+                />
+              )}
               {showSpectrogram && (
                 <SpectrogramLane
                   imageId={imageId}

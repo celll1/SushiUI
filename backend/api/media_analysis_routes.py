@@ -1,4 +1,4 @@
-"""Gallery audio analysis: waveform peaks, loudness/tempo analysis and spectrogram PNGs.
+"""Gallery audio analysis: waveform peaks, loudness/tempo analysis, spectrogram PNGs and edit history.
 
 Keyed by gallery id; the client never sends a path. Contract and cache policy:
 docs/plans/MEDIA_PLAYER_DESIGN_2026-12.md §2. On disk, per file SHA-256
@@ -32,7 +32,7 @@ from api.param_defaults import MEDIA_ANALYSIS_CACHE, MEDIA_ANALYSIS_DEFAULTS, ME
 from config.settings import settings
 from database import get_gallery_db
 from database.models import GeneratedImage
-from utils import audio_analysis
+from utils import audio_analysis, audio_edit_history
 from utils.image_utils import calculate_file_hash
 
 router = APIRouter()
@@ -494,6 +494,22 @@ async def get_audio_spectrogram(
                 if wrote:
                     await _account(item.digest)
     return _png_response(data)
+
+
+@router.get("/images/{image_id}/audio/edit-history")
+async def get_audio_edit_history(image_id: int, db: Session = Depends(get_gallery_db)):
+    image = db.query(GeneratedImage).filter(GeneratedImage.id == image_id).first()
+    if image is None:
+        raise NotFoundError("Image not found", detail=f"image_id: {image_id}")
+    if _media_kind(image) != "audio":
+        raise ValidationError("Edit history is for audio items", detail=f"image_id: {image_id}")
+
+    def find_parent(digest: str, before_id: int) -> Optional[GeneratedImage]:
+        return (db.query(GeneratedImage)
+                .filter(GeneratedImage.image_hash == digest, GeneratedImage.id < before_id)
+                .order_by(GeneratedImage.id.desc()).first())
+
+    return audio_edit_history.edit_history(image, find_parent)
 
 
 def media_cache_digest(image: GeneratedImage) -> Optional[str]:

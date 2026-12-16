@@ -5365,6 +5365,42 @@ export const getAudioPeaks = async (imageId: number, query: AudioPeaksQuery = {}
 export const getAudioAnalysis = async (imageId: number, signal?: AbortSignal): Promise<AudioAnalysisResponse> =>
   (await api.get(`/images/${imageId}/audio/analysis`, { signal })).data;
 
+export type AudioEditRole = "regenerated" | "rerendered";
+
+export interface AudioEditRegion {
+  /** Seconds on the requested item's timeline. */
+  start: number;
+  /** Exclusive. */
+  end: number;
+  role: AudioEditRole;
+}
+
+export interface AudioEditHistoryEntry {
+  image_id: number;
+  /** 0 = the requested item, 1 = its parent, and so on. */
+  depth: number;
+  generation_type: "aud2aud" | "repaint" | "outpaint_aud";
+  operation: string;
+  created_at: string | null;
+  exact: boolean;
+  /** The edit's own spans are known, whether or not any survive in this item. */
+  recorded: boolean;
+  placed: boolean;
+  regions: AudioEditRegion[];
+}
+
+export interface AudioEditHistoryResponse {
+  image_id: number;
+  duration: number | null;
+  /** Newest first. */
+  edits: AudioEditHistoryEntry[];
+  origin: { image_id?: number; generation_type?: string } | null;
+  complete: boolean;
+}
+
+export const getAudioEditHistory = async (imageId: number, signal?: AbortSignal): Promise<AudioEditHistoryResponse> =>
+  (await api.get(`/images/${imageId}/audio/edit-history`, { signal })).data;
+
 /** PNG of the STFT magnitude; the frequency axis is the caller's `min_freq`..`max_freq` on `scale`. */
 export const getAudioSpectrogram = async (imageId: number, query: AudioSpectrogramQuery, signal?: AbortSignal): Promise<Blob> =>
   (await api.get(`/images/${imageId}/audio/spectrogram.png`, { params: definedParams(query), signal, responseType: "blob" })).data;

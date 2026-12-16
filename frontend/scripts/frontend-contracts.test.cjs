@@ -4050,8 +4050,64 @@ test('fitted audio player splits the measured lanes body by the shown lanes and 
   assert(timeline.includes('style={{ height: TIMELINE_SCROLLBAR_PX }}') && timeline.includes('const DEFAULT_RULER = TIMELINE_RULER_PX;'),
     'the timeline draws with the sizes the allocation subtracts');
   const player = fs.readFileSync(path.join(sourceRoot, 'components/media/AudioPlayer.tsx'), 'utf8');
-  assert(player.includes('allocateAudioLaneHeights(bodyHeight, { spectrogram: showSpectrogram, loudness: showLoudness })'));
+  assert(player.includes('allocateAudioLaneHeights(bodyHeight, { spectrogram: showSpectrogram, loudness: showLoudness, edits: editsLaneHeight })'));
   assert(player.includes('height={laneHeights.spectrogram}') && player.includes('height={laneHeights.loudness}'));
+
+  const withEdits = l.allocateAudioLaneHeights(524, {spectrogram: true, loudness: true, edits: 44});
+  assert.equal(sum(withEdits) + 44, 524 - chrome(5), 'the fixed edits lane and its gap come off before the weighted split');
+  assert.deepEqual(l.allocateAudioLaneHeights(524, {spectrogram: true, loudness: true, edits: 0}), all, 'edits 0 = no lane');
+  assert.deepEqual(l.allocateAudioLaneHeights(120, {spectrogram: true, loudness: true, edits: 44}), l.AUDIO_LANE_MIN_PX);
+});
+
+test('audio edit history: rows newest first, capped with an aggregate row, no guessed spans', () => {
+  const h = load('utils/audioEditHistory.ts');
+  const entry = (image_id, depth, regions, extra = {}) => ({image_id, depth, generation_type: 'aud2aud', operation: `op${image_id}`,
+    created_at: null, exact: true, recorded: true, placed: true, regions, ...extra});
+  const r = (start, end, role = 'regenerated') => ({start, end, role});
+  const edits = [
+    entry(910009, 0, [r(20, 131.24)]),
+    entry(910008, 1, [r(0, 8), r(8, 10, 'rerendered')]),
+    entry(910007, 2, [], {exact: false, recorded: false}),
+    entry(910006, 3, [r(1, 2)], {placed: false}),
+    entry(910005, 4, [r(2, 3)]),
+    entry(910004, 5, [r(3, 4)], {exact: false}),
+    entry(910003, 6, [r(4, 5)]),
+  ];
+  const history = {image_id: 910009, duration: 131.2, edits: [...edits].reverse(), origin: {image_id: 910001, generation_type: 'txt2aud'}, complete: true};
+  assert.equal(h.audioEditHasSpans(history), true);
+  assert.equal(h.audioEditHasSpans({...history, edits: [edits[2], edits[3]]}), false, 'unplaced or empty edits draw nothing');
+  assert.equal(h.audioEditHasSpans(null), false);
+
+  const rows = h.audioEditRows(history.edits, 'all');
+  assert.equal(rows.length, h.AUDIO_EDIT_MAX_ROWS);
+  assert.deepEqual(rows.map((row) => row.depth), [0, 1, 4, 5]);
+  assert.equal(rows[3].aggregated, 2);
+  assert.deepEqual(rows[3].spans.map((span) => span.entry.image_id), [910003, 910004], 'older spans first so newer draw on top');
+  assert.equal(h.formatAudioEditRow(rows[3]).split('\n')[0], '2 earlier edits:');
+  assert.equal(h.audioEditRows(history.edits.slice(0, 3), 'all').every((row) => row.aggregated === 0), true);
+  assert.deepEqual(h.audioEditRows(history.edits, 'current').map((row) => row.entries[0].image_id), [910009]);
+
+  assert.equal(h.formatAudioEditSpan(rows[0].spans[0]), '#910009 op910009 20.00–131.24 s regenerated');
+  assert.equal(h.formatAudioEditSpan(rows[3].spans[1]), '#910004 op910004 3.00–4.00 s regenerated (approximate)');
+  assert.deepEqual(h.audioEditNotes(history.edits, 'all'), [
+    '#910007 op910007: range not recorded',
+    '#910006 op910006: range not placed (a later edit did not record the audio it kept)',
+  ]);
+  assert.deepEqual(h.audioEditNotes(history.edits, 'current'), []);
+  assert.deepEqual(h.audioEditNotes([entry(910002, 1, [], {exact: false})], 'all'),
+    ['#910002 op910002: no spans remain in this item'], 'a recorded range replaced by later edits is not "not recorded"');
+  const legend = h.audioEditLegend({...history, complete: false}, 'all');
+  assert(legend.includes('Origin: #910001 txt2aud') && legend.includes('Lineage incomplete') && legend.includes('#910007 op910007: range not recorded'));
+
+  assert.deepEqual(h.audioEditCurrentRegions(history.edits), [r(20, 131.24)]);
+  assert.deepEqual(h.audioEditSelection(r(20, 131.24), 131.2), {start: 20, end: 131.2}, 'a click selects the span within the item');
+  assert.equal(h.audioEditSelection(r(140, 150), 131.2), null);
+  assert.equal(h.audioEditLaneHeight(0), h.audioEditLaneHeight(1));
+  assert(h.audioEditLaneHeight(4) <= 48, 'the lane stays small at the row cap');
+
+  const player = fs.readFileSync(path.join(sourceRoot, 'components/media/AudioPlayer.tsx'), 'utf8');
+  assert(player.includes('useAudioEditHistory(full ? imageId : null)'), 'only the gallery detail (a gallery id) fetches the history');
+  assert(player.includes('regions={editTint}'), 'the current edit is tinted on the waveform');
 });
 
 test('gallery detail fits the desktop viewport with one send surface per layout', () => {

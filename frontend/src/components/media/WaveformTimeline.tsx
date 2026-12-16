@@ -51,7 +51,8 @@ export type WaveformSelectionMode = "range" | "point" | "none";
 export interface WaveformRegion {
   start: number;
   end: number;
-  kind: "keep" | "regenerate" | "neutral";
+  /** "regenerated" / "rerendered": spans written by a repaint or outpaint edit (EditHistoryLane colours). */
+  kind: "keep" | "regenerate" | "neutral" | "regenerated" | "rerendered";
   label?: string;
 }
 
@@ -147,6 +148,8 @@ const REGION_STYLE: Record<WaveformRegion["kind"], { fill: string; text: string 
   keep: { fill: "rgba(34,197,94,0.12)", text: "#86efac" },
   regenerate: { fill: "rgba(245,158,11,0.14)", text: "#fcd34d" },
   neutral: { fill: "rgba(156,163,175,0.12)", text: "#d1d5db" },
+  regenerated: { fill: "rgba(245,158,11,0.10)", text: "#fcd34d" },
+  rerendered: { fill: "rgba(34,211,238,0.10)", text: "#67e8f9" },
 };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);

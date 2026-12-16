@@ -1581,6 +1581,9 @@ class AceStepMixin:
         if is_repaint:
             s, e = self._acestep_repaint_frame_range(repaint_start, repaint_end, latent_frames, latent_rate=conditioning_rate)
             repaint_frame_range = (s, e)
+            # Saved with the gallery parameters (as outpaint_effective_*), for the edit history.
+            params["repaint_effective_start_sec"] = s / conditioning_rate
+            params["repaint_effective_end_sec"] = e / conditioning_rate
 
             silence_slice = self._acestep_silence_slice(silence_latent, latent_frames).to(model_dtype)
 

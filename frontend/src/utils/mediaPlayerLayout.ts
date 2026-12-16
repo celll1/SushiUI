@@ -17,12 +17,17 @@ export interface AudioLaneHeights {
 /**
  * Splits a lanes body (ruler + waveform, optional spectrogram and loudness, scrollbar) of `bodyHeight` px:
  * each shown lane gets its minimum, the rest goes 5:3:2 and rounding leftovers to the waveform.
+ * `edits` is the fixed height of the edit-history lane (0 or omitted = not shown); it is taken off first.
  * Below the minimums every lane keeps its minimum and the body scrolls.
  */
-export function allocateAudioLaneHeights(bodyHeight: number, shown: { spectrogram: boolean; loudness: boolean }): AudioLaneHeights {
+export function allocateAudioLaneHeights(
+  bodyHeight: number,
+  shown: { spectrogram: boolean; loudness: boolean; edits?: number },
+): AudioLaneHeights {
   const lanes = (["waveform", "spectrogram", "loudness"] as const).filter((lane) => lane === "waveform" || shown[lane]);
-  const items = lanes.length + 1;
-  const available = Math.floor(Math.max(0, bodyHeight)) - TIMELINE_RULER_PX - TIMELINE_SCROLLBAR_PX - TIMELINE_BODY_GAP_PX * (items - 1);
+  const edits = Math.max(0, Math.ceil(shown.edits ?? 0));
+  const items = lanes.length + 1 + (edits > 0 ? 1 : 0);
+  const available = Math.floor(Math.max(0, bodyHeight)) - TIMELINE_RULER_PX - TIMELINE_SCROLLBAR_PX - TIMELINE_BODY_GAP_PX * (items - 1) - edits;
   const heights: AudioLaneHeights = { waveform: 0, spectrogram: 0, loudness: 0 };
   const minimum = lanes.reduce((sum, lane) => sum + AUDIO_LANE_MIN_PX[lane], 0);
   const extra = Math.max(0, available - minimum);

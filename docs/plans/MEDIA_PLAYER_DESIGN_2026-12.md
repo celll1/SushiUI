@@ -156,3 +156,11 @@ As implemented (P5, `utils/galleryLink.ts`, `components/studio/studioPeaks.ts`, 
 ## 7. Verification
 
 Per phase: backend tests on synthetic signals and the endpoint contract; frontend contract tests for the pure helpers (transport loop logic, selection mapping to each target's parameters, transfer store apply-after-reset); `npm run verify`; an API check of the endpoints on a real gallery song; the owner's browser check of the UI.
+
+## 8. Edit history (2026-12-16, owner request)
+
+The gallery audio player shows which spans of a song repaint and outpaint edits wrote, for the item's own edit and, cumulatively, for its ancestors.
+
+- `GET /images/{image_id}/audio/edit-history` (`utils/audio_edit_history.py`): the lineage follows `source_image_hash` to the latest earlier row with that `image_hash` (at most 64 edits, cycles stop it). Each edit yields its spans (`regenerated` = new music, `rerendered` = same notes) on its own timeline and a `kept` map (parent spans and where they land); an ancestor's spans reach the item through the later edits' `kept` maps and drop out where they were replaced. Sources: ACE Music from its recorded frames; ACE-Step from `repaint_effective_*` / `outpaint_effective_*` (recorded since this change; older rows use the request with `exact: false`); MiniMax Music 3 from the request with `exact: false` (its chunk snapping is not recorded). `recorded: false` = no spans known; `placed: false` = a later edit did not record what it kept.
+- Frontend (`utils/audioEditHistory.ts`, `components/media/EditHistoryLane.tsx`, `useAudioEditHistory.ts`): in the gallery detail (`variant="full"` with a gallery id), an Edits lane of fixed height under the waveform, one row per edit with spans (newest on top, at most 4 rows, the last aggregating older edits), regenerated amber, rerendered cyan, ancestors dimmer, approximate spans striped. `allocateAudioLaneHeights` reserves the lane before splitting the rest, so the fitted layout still does not scroll. The Edits toggle and the This edit / All edits scope persist with the lane toggles; the item's own spans are also tinted on the waveform. Hover gives `#id operation start–end s role`; a click selects the span as the range selection (loop and send use it). Edits without placeable spans appear only as legend lines, never as guessed spans.
+- Not done: browser check by the owner.

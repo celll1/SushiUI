@@ -597,6 +597,8 @@ class Txt2AudRequest(BaseModel):
     ace_music_penalty_window: Optional[int] = Field(None, ge=0, le=100)
     ace_music_end_allowance_sec: Optional[float] = None
     ace_music_end_fade_sec: Optional[float] = None
+    ace_music_head_silence_sec: Optional[float] = None
+    ace_music_tail_silence_sec: Optional[float] = None
 
 
 class GenerationParams(BaseModel):

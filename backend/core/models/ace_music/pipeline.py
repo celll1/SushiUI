@@ -8,8 +8,9 @@ from typing import NamedTuple
 import numpy as np
 import torch
 
+from . import render
 from .vendor import protocol as p
-from .vendor.dit import LYRIC_TOKENS, PROMPT_TOKENS, denoise
+from .vendor.dit import LYRIC_TOKENS, PROMPT_TOKENS
 from .vendor.decoder import AudioDecoder
 from .vendor.sampling import default_steps, evaluations
 from .vendor.stages import SongPlan, StageRunner
@@ -187,6 +188,8 @@ def _generate(components, params, device, seed, cancelled, progress, residency, 
     redo = int(params["ace_music_redo"])
     depth = int(params["ace_music_loop_depth"])
     half_decoder = bool(params["ace_music_decoder_half"])
+    head = render.edge_frames(params.get("ace_music_head_silence_sec"))
+    tail = render.edge_frames(params.get("ace_music_tail_silence_sec"))
     shift = float(components["sampler_settings"].get("shift", 1.0))
     if render_mode not in ("windowed", "whole"):
         raise ValueError("ACE Music render mode must be windowed or whole")
@@ -253,9 +256,11 @@ def _generate(components, params, device, seed, cancelled, progress, residency, 
     silence = dit.silence_latents[0].to(device)
     for window in windows:
         reference = latent[window.start:window.start + window.overlap]
-        result = denoise(model, silence, tokens[window.start:window.end], encoded["prompt"], encoded["lyric"],
-                         seed=seed, reference=reference, redo=window.redo, sampler=sampler, forwards=forwards,
-                         shift=shift, full_context=render_mode == "whole", on_forward=on_forward)
+        result = render.denoise_window(model, silence, tokens[window.start:window.end], encoded["prompt"],
+                                       encoded["lyric"], seed=seed, reference=reference, redo=window.redo,
+                                       sampler=sampler, forwards=forwards, shift=shift,
+                                       full_context=render_mode == "whole", head=head if window.start == 0 else 0,
+                                       tail=tail if window.end == frames else 0, on_forward=on_forward)
         latent = torch.cat((latent[:window.start], result))
     residency.leave(model)
     latent = latent.float().cpu()
@@ -265,7 +270,8 @@ def _generate(components, params, device, seed, cancelled, progress, residency, 
     started = time.perf_counter()
     network = copy.deepcopy(decoder).half() if half_decoder else decoder
     chunks = {"done": 0}
-    chunk_total = max(1, -(-max(0, frames - 128) // 96) + 1)
+    chunk_total = max(1, -(-max(0, frames + head + tail - 128) // 96) + 1)
+    quiet = dit.silence_latents[0]
 
     def on_chunk():
         check()
@@ -274,12 +280,14 @@ def _generate(components, params, device, seed, cancelled, progress, residency, 
 
     if half_decoder:
         _move(network, device)
-        pcm = AudioDecoder(network, half=True).decode(latent, on_chunk=on_chunk)
+        pcm = render.decode_with_edges(lambda rows: AudioDecoder(network, half=True).decode(rows, on_chunk=on_chunk),
+                                       latent, quiet, head, tail, p.SAMPLES_PER_FRAME)
         del network
         torch.cuda.empty_cache()
     else:
         residency.enter(network)
-        pcm = AudioDecoder(network).decode(latent, on_chunk=on_chunk)
+        pcm = render.decode_with_edges(lambda rows: AudioDecoder(network).decode(rows, on_chunk=on_chunk),
+                                       latent, quiet, head, tail, p.SAMPLES_PER_FRAME)
         residency.leave(network)
     if not torch.isfinite(pcm).all():
         raise FloatingPointError("ACE Music decoder produced non-finite audio")
@@ -302,6 +310,7 @@ def _generate(components, params, device, seed, cancelled, progress, residency, 
         "decode": "single pass over the assembled latent", "keep_models_hot": residency.settle(),
         "music_budget_tokens": lm_budget, "end_allowance_sec": options["end_allowance"],
         "music_stop_reason": song.timings["music"]["reason"], **end, "fade_in_sec": fade_in / p.SAMPLE_RATE,
+        "head_silence_frames": head, "tail_silence_frames": tail,
     }
     return AceMusicTxt2AudResult(waveform, p.SAMPLE_RATE, seed, song, latent,
                                  [(w.start, w.end, w.overlap, w.redo) for w in windows], effective, timings,

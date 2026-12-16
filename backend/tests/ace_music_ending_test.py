@@ -390,10 +390,10 @@ def _run_continue(monkeypatch, *, join, reason, audio=None, recorded_fade=0.0, f
 
     monkeypatch.setattr(edit, "StageRunner", Runner)
     monkeypatch.setattr(edit, "_encode", lambda *a: (None, None))
-    monkeypatch.setattr(edit, "denoise", lambda model, silence, tokens, *a, **k: torch.zeros(len(tokens), 128))
+    monkeypatch.setattr(edit.render, "denoise", lambda model, silence, tokens, *a, **k: torch.zeros(len(tokens), 128))
     decodes = []
 
-    def decode(components, latent, start, end, half, device, check):
+    def decode(components, latent, start, end, half, device, check, edges=(0, 0)):
         """New latents (longer than the song) decode to 0.25, the stored song latents to 0.5 (unfaded)."""
         decodes.append((start, end))
         left, right = max(0, start - edit.DECODE_MARGIN), min(len(latent), end + edit.DECODE_MARGIN)

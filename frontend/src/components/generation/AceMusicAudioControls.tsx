@@ -95,6 +95,18 @@ export default function AceMusicAudioControls<T extends GenerationParams>({ para
             onCommit={(v) => set({ ace_music_end_fade_sec: v })} min={0} max={10} step="any" parse="float"
             className="mt-1 w-full" />
         </label>
+        <label className="block text-xs font-medium text-gray-400">
+          Silence held before the song while rendering (seconds, 0 = off)
+          <NumberInput label="Silence before (seconds)" value={value("ace_music_head_silence_sec") as number}
+            onCommit={(v) => set({ ace_music_head_silence_sec: v })} min={0} max={2} step="any" parse="float"
+            className="mt-1 w-full" />
+        </label>
+        <label className="block text-xs font-medium text-gray-400">
+          Silence held after the song while rendering (seconds, 0 = off)
+          <NumberInput label="Silence after (seconds)" value={value("ace_music_tail_silence_sec") as number}
+            onCommit={(v) => set({ ace_music_tail_silence_sec: v })} min={0} max={2} step="any" parse="float"
+            className="mt-1 w-full" />
+        </label>
         <Input type="number" label="BPM (blank = plan chooses)" min={0.08} max={300} step="any"
           value={value("ace_music_bpm") ?? ""} onChange={(e) => set({ ace_music_bpm: optionalNumber(e.target.value) })} />
         <Input label="Key (blank = plan chooses)" placeholder="C major, B♭ minor"
@@ -110,6 +122,9 @@ export default function AceMusicAudioControls<T extends GenerationParams>({ para
         With a fixed duration the language model may write music tokens up to the duration plus the end allowance (600 s
         in total at most); the plan keeps the duration. A song the token budget or the context limit stops, rather than
         the model, gets the end fade. Every song starts with a 5 ms fade-in. Songs with lyrics need a lyrics language unless py3langid is installed on the server.
+        Silence before / after: that many seconds of silence are held fixed next to the first / last music frame while
+        the DiT renders and the decoder decodes, as kept audio is in an outpaint; the saved song keeps its length, and
+        its edits reuse the values.
       </p>
       <label className="my-3 flex items-center gap-2 text-sm text-gray-300">
         <input type="checkbox" checked={Boolean(value("ace_music_abc"))}

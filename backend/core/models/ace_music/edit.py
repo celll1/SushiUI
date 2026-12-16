@@ -18,9 +18,9 @@ from .artifacts import AceMusicArtifacts
 from .pipeline import FADE_IN_SECONDS, AceMusicTxt2AudResult, _move, edge_fades, ending, fade_samples
 from .vendor import protocol as p
 from .vendor.decoder import AudioDecoder
-from .vendor.dit import LYRIC_TOKENS, PROMPT_TOKENS, WINDOW_FRAMES, denoise
+from . import render
+from .vendor.dit import LYRIC_TOKENS, PROMPT_TOKENS, WINDOW_FRAMES
 from .vendor.qwen35 import KVCache
-from .vendor.sampling import flow_sample, native_sampler, seeded_noise
 from .vendor.stages import SongPlan, StageRunner
 
 SPF = p.SAMPLES_PER_FRAME
@@ -41,7 +41,8 @@ def _settings(artifacts: AceMusicArtifacts) -> dict:
                                          "loop_depth", "decoder_half")} | {
         "listening_master": bool(config.get("listening_master")), "output_gain": config.get("output_gain"),
         "dit_language": config.get("dit_language"), "fade_in": fade_samples(config.get("fade_in_sec")),
-        "end_fade": fade_samples(config.get("end_fade_sec"))}
+        "end_fade": fade_samples(config.get("end_fade_sec")),
+        "edges": (int(config.get("head_silence_frames", 0)), int(config.get("tail_silence_frames", 0)))}
 
 
 def _condition(artifacts: AceMusicArtifacts, duration=None) -> p.Condition:
@@ -70,72 +71,21 @@ def _encode(components, condition: p.Condition, language: str | None, device):
     return encoded["prompt"], encoded["lyric"]
 
 
-def denoise_keep(model, silence, music_tokens, prompt, lyric, *, reference, keep, seed, sampler, forwards, shift,
-                 full_context, blend, on_forward=None):
-    """One DiT pass whose ``keep`` rows follow ``reference`` along the flow, with linear blends at the edges.
+def _decode(components, latent, start, end, half, device, check, edges=(0, 0)):
+    """Raw PCM ``[samples, 2]`` of frames ``[start, end)``, decoded with a margin on each side.
 
-    Generalises the release's prefix lock (rows ``[:locked]``) to any row mask; the regenerated rows
-    start ``blend`` frames inside each boundary from the reference and ramp to the new sample.
+    ``edges`` (head, tail) silent frames are decoder context where the margin reaches the song's first or last frame,
+    as the song itself was decoded.
     """
-    device = silence.device
-    frames = len(music_tokens)
-    reference = torch.as_tensor(reference, device=device, dtype=torch.float32)
-    keep = torch.as_tensor(keep, device=device, dtype=torch.bool)
-    if reference.shape != (frames, 128) or keep.shape != (frames,):
-        raise ValueError("ACE Music keep mask and reference must cover every frame")
-    if not full_context and frames > WINDOW_FRAMES:
-        raise ValueError("ACE Music music-token input exceeds one streaming window")
-    padded = frames + (frames % 2 if full_context else 0)
-    source = silence.repeat(math.ceil(padded / len(silence)), 1)[:padded]
-    codes = torch.as_tensor(music_tokens, dtype=torch.long, device=device)
-    codes = torch.cat((codes, codes[-1:].expand(padded - frames)))
-    noise = seeded_noise(frames if full_context else WINDOW_FRAMES, int(seed)).to(device)[:frames]
-    initial = torch.cat((noise, source[frames:]))
-    mask = torch.arange(padded, device=device) < frames
-    window = model.prepare_window(source, mask.long(), codes, prompt, lyric)
-
-    def velocity(x0, eps, raw_t):
-        state = (1 - raw_t) * x0 + raw_t * eps
-        state[keep] = (1 - raw_t) * reference[keep] + raw_t * noise[keep]
-        result = model(torch.where(mask[:, None], state, source), torch.tensor([raw_t], device=device), window).float()
-        if on_forward is not None:
-            on_forward()
-        return result
-
-    result = flow_sample(native_sampler(sampler), velocity, initial, forwards, shift)[:frames]
-    result[keep] = reference[keep]
-    weight = torch.ones(frames, device=device)
-    regenerated = (~keep).nonzero().flatten().tolist()
-    for start, end in _runs(regenerated):
-        if start > 0:
-            span = min(blend, end - start)
-            weight[start:start + span] = torch.linspace(0, 1, span, device=device)
-        if end < frames:
-            span = min(blend, end - start)
-            weight[end - span:end] = torch.minimum(weight[end - span:end], torch.linspace(1, 0, span, device=device))
-    weight[keep] = 0
-    return torch.lerp(reference, result, weight[:, None])
-
-
-def _runs(indices):
-    runs, start = [], None
-    for position, index in enumerate(indices):
-        if start is None:
-            start = index
-        if position + 1 == len(indices) or indices[position + 1] != index + 1:
-            runs.append((start, index + 1))
-            start = None
-    return runs
-
-
-def _decode(components, latent, start, end, half, device, check):
-    """Raw PCM ``[samples, 2]`` of frames ``[start, end)``, decoded with a margin on each side."""
     left, right = max(0, start - DECODE_MARGIN), min(len(latent), end + DECODE_MARGIN)
+    head = edges[0] if left == 0 else 0
+    tail = edges[1] if right == len(latent) else 0
     decoder = components["decoder"]
     network = copy.deepcopy(decoder).half() if half else decoder
     try:
         _move(network, device)
-        pcm = AudioDecoder(network, half=half).decode(latent[left:right], on_chunk=check)
+        pcm = render.decode_with_edges(lambda rows: AudioDecoder(network, half=half).decode(rows, on_chunk=check),
+                                       latent[left:right], components["dit"].silence_latents[0], head, tail, SPF)
     finally:
         _move(network, "cpu")
         torch.cuda.empty_cache()
@@ -219,9 +169,12 @@ def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     try:
         _move(model, device)
         silence = components["dit"].silence_latents[0].to(device)
-        region = denoise_keep(model, silence, tokens[lo:hi], prompt, lyric, reference=latent_old[lo:hi], keep=keep,
-                              seed=seed, sampler=settings["sampler"], forwards=total, shift=settings["shift"],
-                              full_context=full_context, blend=settings["redo"], on_forward=on_forward)
+        head, tail = settings["edges"]
+        region = render.denoise_padded(model, silence, tokens[lo:hi], prompt, lyric, reference=latent_old[lo:hi],
+                                       keep=keep, seed=seed, sampler=settings["sampler"], forwards=total,
+                                       shift=settings["shift"], full_context=full_context, blend=settings["redo"],
+                                       head=head if lo == 0 else 0, tail=tail if hi == frames else 0,
+                                       on_forward=on_forward)
     finally:
         _move(model, "cpu")
         torch.cuda.empty_cache()
@@ -230,7 +183,7 @@ def rerender_range(components, artifacts: AceMusicArtifacts, audio: np.ndarray, 
     dit_seconds = time.perf_counter() - started
     started = time.perf_counter()
     raw, raw_start = _decode(components, latent, fs, fe, settings["decoder_half"], device,
-                             lambda: (check(), progress("decode", 1, 1)))
+                             lambda: (check(), progress("decode", 1, 1)), settings["edges"])
     a, b = max(0, fs * SPF - SPLICE_CROSSFADE), min(len(audio), fe * SPF + SPLICE_CROSSFADE)
     new = edge_fades(_master(raw, raw_start * SPF, a, b, settings), a, len(audio), settings["fade_in"],
                      settings["end_fade"])
@@ -304,9 +257,13 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
         silence = components["dit"].silence_latents[0].to(device)
         for window in windows:
             reference = latent[window.start:window.start + window.overlap]
-            rows = denoise(model, silence, tokens[window.start:window.end], prompt, lyric, seed=seed,
-                           reference=reference, redo=window.redo, sampler=settings["sampler"],
-                           forwards=settings["forwards_per_window"], shift=settings["shift"], on_forward=on_forward)
+            rows = render.denoise_window(model, silence, tokens[window.start:window.end], prompt, lyric, seed=seed,
+                                         reference=reference, redo=window.redo, sampler=settings["sampler"],
+                                         forwards=settings["forwards_per_window"], shift=settings["shift"],
+                                         full_context=False,
+                                         head=settings["edges"][0] if window.start == 0 else 0,
+                                         tail=settings["edges"][1] if window.end == len(tokens) else 0,
+                                         on_forward=on_forward)
             latent = torch.cat((latent[:window.start], rows))
     finally:
         _move(model, "cpu")
@@ -315,7 +272,7 @@ def _continue(components, artifacts, audio, *, keep_frames, song, prefix_ids, ke
     timings["dit"] = {"seconds": time.perf_counter() - started, "windows": len(windows)}
     started = time.perf_counter()
     raw, raw_start = _decode(components, latent, keep_frames, len(latent), settings["decoder_half"], device,
-                             lambda: (check(), progress("decode", 1, 1)))
+                             lambda: (check(), progress("decode", 1, 1)), settings["edges"])
     cut = keep_frames * SPF
     audio, unfaded = _without_end_fade(components, artifacts, audio, settings, cut, device, check)
     join = max(raw_start * SPF, cut - EXTEND_CROSSFADE)
@@ -345,7 +302,8 @@ def _without_end_fade(components, artifacts, audio, settings, used_end, device, 
     if length <= 0 or first >= used_end:
         return audio, 0
     latents = torch.from_numpy(artifacts.latents).float()
-    raw, raw_start = _decode(components, latents, first // SPF, len(latents), settings["decoder_half"], device, check)
+    raw, raw_start = _decode(components, latents, first // SPF, len(latents), settings["decoder_half"], device, check,
+                             settings["edges"])
     tail = edge_fades(_master(raw, raw_start * SPF, first, len(audio), settings), first, len(audio),
                       settings["fade_in"], 0)
     out = audio.copy()
@@ -695,10 +653,11 @@ def _render_intro(components, settings, latents_old, tokens, intro, transition, 
         _move(model, device)
         silence = components["dit"].silence_latents[0].to(device)
         # The blend ramps toward the reference before the lock; past the transition rows it is the zero intro.
-        region = denoise_keep(model, silence, tokens[:hi], prompt, lyric, reference=reference, keep=keep, seed=seed,
-                              sampler=settings["sampler"], forwards=total, shift=settings["shift"],
-                              full_context=full_context, blend=min(int(settings["redo"]), transition),
-                              on_forward=on_forward)
+        head, tail = settings["edges"]
+        region = render.denoise_padded(model, silence, tokens[:hi], prompt, lyric, reference=reference, keep=keep,
+                                       seed=seed, sampler=settings["sampler"], forwards=total, shift=settings["shift"],
+                                       full_context=full_context, blend=min(int(settings["redo"]), transition),
+                                       head=head, tail=tail if hi == len(tokens) else 0, on_forward=on_forward)
     finally:
         _move(model, "cpu")
         torch.cuda.empty_cache()
@@ -714,7 +673,8 @@ def _splice_intro(components, settings, latent, audio, intro, transition, device
     """
     audio = audio[skip * SPF:]
     cut, join = (intro + transition) * SPF, transition * SPF
-    raw, raw_start = _decode(components, latent, 0, intro + transition, settings["decoder_half"], device, check)
+    raw, raw_start = _decode(components, latent, 0, intro + transition, settings["decoder_half"], device, check,
+                             settings["edges"])
     fade_in = fade_samples(FADE_IN_SECONDS)
     new = edge_fades(_master(raw, raw_start * SPF, 0, cut, settings), 0, intro * SPF + len(audio), fade_in,
                      settings["end_fade"])

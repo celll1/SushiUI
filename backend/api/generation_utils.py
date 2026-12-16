@@ -1698,6 +1698,7 @@ def validate_yue2_request(params: Dict[str, Any], supplied: Dict[str, Any],
 
 ACE_MUSIC_END_ALLOWANCE_MAX_SECONDS = 60.0
 ACE_MUSIC_END_FADE_MAX_SECONDS = 10.0
+ACE_MUSIC_EDGE_SILENCE_MAX_SECONDS = 2.0
 
 
 def validate_ace_music_ending(params: Dict[str, Any]) -> None:
@@ -1762,7 +1763,8 @@ def validate_ace_music_request(params: Dict[str, Any], supplied: Dict[str, Any],
                 "ace_music_timesignature", "ace_music_language", "ace_music_sampler", "ace_music_render_mode",
                 "ace_music_redo", "ace_music_loop_depth", "ace_music_decoder_half", "ace_music_listening_master",
                 "ace_music_penalty_window", "keep_models_hot", "ace_music_end_allowance_sec",
-                "ace_music_end_fade_sec", "temperature", "top_p", "top_k", "repetition_penalty")
+                "ace_music_end_fade_sec", "ace_music_head_silence_sec", "ace_music_tail_silence_sec",
+                "temperature", "top_p", "top_k", "repetition_penalty")
     supported = {"prompt", "lyrics", "audio_duration", "seed", "ace_music_bpm", "ace_music_steps", "loras", *controls}
     ignored = {"inference_steps", "guidance_scale", "shift", "sampler_mode", "vocal_language",
                "num_inference_steps", "flow_guidance_scale", "yue2_nar_kv_cache", "yue2_cot", "yue2_abc",
@@ -1794,6 +1796,12 @@ def validate_ace_music_request(params: Dict[str, Any], supplied: Dict[str, Any],
     if not math.isfinite(duration) or duration < 0.08:
         raise ValidationError("ACE Music audio_duration must be at least 0.08 seconds")
     validate_ace_music_ending(params)
+    for key in ("ace_music_head_silence_sec", "ace_music_tail_silence_sec"):
+        value = params[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                or not 0 <= value <= ACE_MUSIC_EDGE_SILENCE_MAX_SECONDS:
+            raise ValidationError(f"{key} must be a number from 0 to {ACE_MUSIC_EDGE_SILENCE_MAX_SECONDS:g} "
+                                  f"seconds, got {value!r}")
     if params["ace_music_auto_duration"] and supplied.get("ace_music_end_allowance_sec") not in (
             None, defaults.get("ace_music_end_allowance_sec")):
         raise ValidationError(

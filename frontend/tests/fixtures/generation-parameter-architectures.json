@@ -715,6 +715,12 @@
       ],
       "ace_music_prepend_intro_tag": [
         "ace_music"
+      ],
+      "ace_music_head_silence_sec": [
+        "ace_music"
+      ],
+      "ace_music_tail_silence_sec": [
+        "ace_music"
       ]
     }
   },

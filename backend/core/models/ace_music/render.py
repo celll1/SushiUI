@@ -1,0 +1,147 @@
+"""DiT passes with kept rows under any mask, and fixed silence before or after the music (edge silence)."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import torch
+
+from .vendor.dit import WINDOW_FRAMES, denoise
+from .vendor.sampling import flow_sample, native_sampler, seeded_noise
+
+EDGE_NOISE_SEED_OFFSET = 1
+
+
+def denoise_keep(model, silence, music_tokens, prompt, lyric, *, reference, keep, seed, sampler, forwards, shift,
+                 full_context, blend, on_forward=None, noise=None, silent=None):
+    """One DiT pass whose ``keep`` rows follow ``reference`` along the flow, with linear blends at the edges.
+
+    Generalises the release's prefix lock (rows ``[:locked]``) to any row mask; the regenerated rows
+    start ``blend`` frames inside each boundary from the reference and ramp to the new sample. Boundaries next to
+    ``silent`` rows get no blend: the model's own sample meets the fixed silence.
+    """
+    device = silence.device
+    frames = len(music_tokens)
+    reference = torch.as_tensor(reference, device=device, dtype=torch.float32)
+    keep = torch.as_tensor(keep, device=device, dtype=torch.bool)
+    if reference.shape != (frames, 128) or keep.shape != (frames,):
+        raise ValueError("ACE Music keep mask and reference must cover every frame")
+    if not full_context and frames > WINDOW_FRAMES:
+        raise ValueError("ACE Music music-token input exceeds one streaming window")
+    padded = frames + (frames % 2 if full_context else 0)
+    source = silence.repeat(math.ceil(padded / len(silence)), 1)[:padded]
+    codes = torch.as_tensor(music_tokens, dtype=torch.long, device=device)
+    codes = torch.cat((codes, codes[-1:].expand(padded - frames)))
+    if noise is None:
+        noise = seeded_noise(frames if full_context else WINDOW_FRAMES, int(seed)).to(device)[:frames]
+    noise = torch.as_tensor(noise, device=device, dtype=torch.float32)
+    initial = torch.cat((noise, source[frames:]))
+    mask = torch.arange(padded, device=device) < frames
+    window = model.prepare_window(source, mask.long(), codes, prompt, lyric)
+
+    def velocity(x0, eps, raw_t):
+        state = (1 - raw_t) * x0 + raw_t * eps
+        state[:frames][keep] = (1 - raw_t) * reference[keep] + raw_t * noise[keep]
+        result = model(torch.where(mask[:, None], state, source), torch.tensor([raw_t], device=device), window).float()
+        if on_forward is not None:
+            on_forward()
+        return result
+
+    result = flow_sample(native_sampler(sampler), velocity, initial, forwards, shift)[:frames]
+    result[keep] = reference[keep]
+    weight = torch.ones(frames, device=device)
+    regenerated = (~keep).nonzero().flatten().tolist()
+    quiet = (lambda row: False) if silent is None else (lambda row: bool(silent[row]))
+    for start, end in _runs(regenerated):
+        if start > 0 and not quiet(start - 1):
+            span = min(blend, end - start)
+            weight[start:start + span] = torch.linspace(0, 1, span, device=device)
+        if end < frames and not quiet(end):
+            span = min(blend, end - start)
+            weight[end - span:end] = torch.minimum(weight[end - span:end], torch.linspace(1, 0, span, device=device))
+    weight[keep] = 0
+    return torch.lerp(reference, result, weight[:, None])
+
+
+def _runs(indices):
+    runs, start = [], None
+    for position, index in enumerate(indices):
+        if start is None:
+            start = index
+        if position + 1 == len(indices) or indices[position + 1] != index + 1:
+            runs.append((start, index + 1))
+            start = None
+    return runs
+
+
+def silence_rows(silence, count: int) -> torch.Tensor:
+    return silence.repeat(math.ceil(max(count, 1) / len(silence)), 1)[:count]
+
+
+def denoise_padded(model, silence, music_tokens, prompt, lyric, *, reference, keep, seed, sampler, forwards, shift,
+                   full_context, blend, head=0, tail=0, on_forward=None):
+    """``denoise_keep`` with ``head`` rows of silence before the music and ``tail`` after, held fixed like kept rows.
+
+    The silent rows carry the first / last music token (as the release pads a whole-song pass) and their own noise;
+    the music rows keep the noise they get without edges. Returns the music rows only.
+    """
+    if not head and not tail:
+        return denoise_keep(model, silence, music_tokens, prompt, lyric, reference=reference, keep=keep, seed=seed,
+                            sampler=sampler, forwards=forwards, shift=shift, full_context=full_context, blend=blend,
+                            on_forward=on_forward)
+    device = silence.device
+    frames = len(music_tokens)
+    tokens = list(music_tokens)
+    tokens = tokens[:1] * head + tokens + tokens[-1:] * tail
+    quiet = silence_rows(silence, head + tail).float()
+    reference = torch.as_tensor(reference, device=device, dtype=torch.float32)
+    reference = torch.cat((quiet[:head], reference, quiet[head:]))
+    flags = torch.zeros(len(tokens), dtype=torch.bool)
+    flags[:head] = True
+    flags[len(tokens) - tail:] = True
+    keep = torch.cat((torch.ones(head, dtype=torch.bool), torch.as_tensor(keep, dtype=torch.bool),
+                      torch.ones(tail, dtype=torch.bool)))
+    music_noise = seeded_noise(frames if full_context else WINDOW_FRAMES, int(seed)).to(device)[:frames]
+    edge_noise = seeded_noise(head + tail, int(seed) + EDGE_NOISE_SEED_OFFSET).to(device)
+    noise = torch.cat((edge_noise[:head], music_noise, edge_noise[head:]))
+    result = denoise_keep(model, silence, tokens, prompt, lyric, reference=reference, keep=keep, seed=seed,
+                          sampler=sampler, forwards=forwards, shift=shift,
+                          full_context=full_context or len(tokens) > WINDOW_FRAMES, blend=blend,
+                          on_forward=on_forward, noise=noise, silent=flags)
+    return result[head:head + frames]
+
+
+def denoise_window(model, silence, music_tokens, prompt, lyric, *, seed, reference, redo, sampler, forwards, shift,
+                   full_context, head=0, tail=0, on_forward=None):
+    """The release window pass (``reference`` locked but its last ``redo`` rows, which blend in) with edge silence.
+
+    Without edges it is the release ``denoise`` itself.
+    """
+    if not head and not tail:
+        return denoise(model, silence, music_tokens, prompt, lyric, seed=seed, reference=reference, redo=redo,
+                       sampler=sampler, forwards=forwards, shift=shift, full_context=full_context,
+                       on_forward=on_forward)
+    frames = len(music_tokens)
+    reference = torch.zeros((0, 128)) if reference is None else torch.as_tensor(reference).float().cpu()
+    overlap = len(reference)
+    keep = torch.zeros(frames, dtype=torch.bool)
+    keep[:overlap - redo] = True
+    rows = torch.cat((reference, torch.zeros(frames - overlap, 128)))
+    return denoise_padded(model, silence, music_tokens, prompt, lyric, reference=rows, keep=keep, seed=seed,
+                          sampler=sampler, forwards=forwards, shift=shift, full_context=full_context, blend=redo,
+                          head=head, tail=tail, on_forward=on_forward)
+
+
+def decode_with_edges(decode, latent: torch.Tensor, silence, head: int, tail: int, samples_per_frame: int):
+    """``decode`` of ``latent`` with ``head``/``tail`` silent rows as decoder context, trimmed to ``latent``'s samples."""
+    if not head and not tail:
+        return decode(latent)
+    quiet = silence_rows(silence.to(latent.device, latent.dtype), head + tail)
+    pcm = decode(torch.cat((quiet[:head], latent, quiet[head:])))
+    return pcm[head * samples_per_frame:len(pcm) - tail * samples_per_frame]
+
+
+def edge_frames(seconds) -> int:
+    """Frames of edge silence for ``seconds`` (0 = none; any positive value is at least one frame)."""
+    seconds = float(seconds or 0)
+    return 0 if seconds <= 0 else max(1, int(np.ceil(seconds * 25 - 1e-6)))

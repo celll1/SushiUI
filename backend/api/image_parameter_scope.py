@@ -63,7 +63,8 @@ AUDIO_PARAMETER_ARCHITECTURES = {
                     "ace_music_repaint_mode", "keep_models_hot", "ace_music_end_allowance_sec",
                     "ace_music_end_fade_sec", "ace_music_extend_from_sec", "ace_music_prepend_candidates",
                     "ace_music_prepend_score_sec", "ace_music_prepend_transition_sec",
-                    "ace_music_prepend_intro_tag"), ("ace_music",)),
+                    "ace_music_prepend_intro_tag", "ace_music_head_silence_sec",
+                    "ace_music_tail_silence_sec"), ("ace_music",)),
 }
 
 for _modality, _table in (('video', VIDEO_PARAMETER_ARCHITECTURES), ('audio', AUDIO_PARAMETER_ARCHITECTURES)):

@@ -93,7 +93,7 @@ def _stub_models(monkeypatch, scores, peak=None):
         out[~keep] = 7.0
         return out
 
-    def decode(components, latent, start, end, half, device, check):
+    def decode(components, latent, start, end, half, device, check, edges=(0, 0)):
         left, right = max(0, start - edit.DECODE_MARGIN), min(len(latent), end + edit.DECODE_MARGIN)
         return np.full(((right - left) * SPF, 2), 0.3, dtype=np.float32), left
 
@@ -104,7 +104,7 @@ def _stub_models(monkeypatch, scores, peak=None):
     monkeypatch.setattr(edit, "StageRunner", Runner)
     monkeypatch.setattr(edit, "_score_lengths", score_lengths)
     monkeypatch.setattr(edit, "_encode", encode)
-    monkeypatch.setattr(edit, "denoise_keep", denoise_keep)
+    monkeypatch.setattr(edit.render, "denoise_keep", denoise_keep)
     monkeypatch.setattr(edit, "_decode", decode)
     return calls
 
@@ -335,7 +335,8 @@ def test_intro_rows_are_not_blended_toward_the_empty_reference(monkeypatch, tran
     """The real ``denoise_keep``: only original rows may serve as the blend reference before the lock."""
     monkeypatch.setattr(edit, "_encode", lambda *a: (None, None))
     components = {"dit": SimpleNamespace(model=_TargetModel(), silence_latents=torch.zeros(1, 10, 128))}
-    settings = {"sampler": "midpoint", "forwards_per_window": 4, "shift": 1.0, "redo": redo, "dit_language": "zxx"}
+    settings = {"sampler": "midpoint", "forwards_per_window": 4, "shift": 1.0, "redo": redo, "dit_language": "zxx",
+                "edges": (0, 0)}
     intro, frames = 50, 100
     tokens = list(range(intro + frames))
     w = edit._frames(transition, even=True)
@@ -347,7 +348,8 @@ def test_intro_rows_are_not_blended_toward_the_empty_reference(monkeypatch, tran
 
 def test_a_recorded_end_fade_reaching_into_the_re_rendered_span_is_reapplied(monkeypatch):
     _stub_models(monkeypatch, (0.0,))
-    settings = {"decoder_half": False, "listening_master": False, "output_gain": None, "end_fade": 3 * p.SAMPLE_RATE}
+    settings = {"decoder_half": False, "listening_master": False, "output_gain": None, "end_fade": 3 * p.SAMPLE_RATE,
+                "edges": (0, 0)}
     audio = np.full((100 * SPF, 2), 0.5, dtype=np.float32)
     total = 150 * SPF
     edit.edge_fades(audio, 0, len(audio), 0, settings["end_fade"])

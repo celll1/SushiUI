@@ -2196,6 +2196,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           // Auto duration keeps the release budget; the server refuses a non-default allowance there.
           ace_music_end_allowance_sec: aceSource.ace_music_auto_duration ? undefined : aceSource.ace_music_end_allowance_sec,
           ace_music_end_fade_sec: aceSource.ace_music_end_fade_sec,
+          ace_music_head_silence_sec: aceSource.ace_music_head_silence_sec,
+          ace_music_tail_silence_sec: aceSource.ace_music_tail_silence_sec,
           temperature: aceSource.temperature,
           top_p: aceSource.top_p,
           top_k: aceSource.top_k,

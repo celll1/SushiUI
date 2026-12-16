@@ -798,6 +798,8 @@ export interface AceMusicParams {
   ace_music_penalty_window?: number;
   ace_music_end_allowance_sec?: number;
   ace_music_end_fade_sec?: number;
+  ace_music_head_silence_sec?: number;
+  ace_music_tail_silence_sec?: number;
   keep_models_hot?: boolean;
 }
 
@@ -4273,6 +4275,8 @@ export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: Ge
     ace_music_penalty_window: params.ace_music_penalty_window,
     ace_music_end_allowance_sec: params.ace_music_end_allowance_sec,
     ace_music_end_fade_sec: params.ace_music_end_fade_sec,
+    ace_music_head_silence_sec: params.ace_music_head_silence_sec,
+    ace_music_tail_silence_sec: params.ace_music_tail_silence_sec,
     loras: params.loras,
     // `=== "none" -> null` mirrors every other sender: "none" is the UI's
     // spelling of "no quantization", and sending it as a value would come back

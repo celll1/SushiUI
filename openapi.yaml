@@ -7717,8 +7717,9 @@ paths:
       tags:
       - system
       summary: Restart backend server
-      description: Refuses restart while an Edge SR trainer is active, a training child is live or registered for startup, or while hybrid/depth conversion
-        is running. Stop training or cancel the conversion and wait for cleanup first.
+      description: Refuses restart while an Edge SR trainer is active, a training child is live or registered for startup, while hybrid/depth conversion
+        is running, or while a frontend rebuild/restart (`POST /system/restart-frontend`) runs. Stop training or cancel the conversion and wait for
+        cleanup first.
       operationId: restartBackend
       responses:
         '200':
@@ -7738,11 +7739,92 @@ paths:
     post:
       tags:
       - system
-      summary: Restart frontend dev server
+      summary: Rebuild (when changed) and restart the production frontend
+      description: |
+        Starts a background job for the production frontend that start.bat serves (`next start` in `frontend/`):
+
+        1. Decide whether to rebuild: `force_rebuild`, or the build fingerprint (`frontend/scripts/build-fingerprint.cjs check`,
+           the same check start.bat runs: `frontend/src`, `frontend/public`, configuration and package files and
+           `backend/.port_info`) reports a change.
+        2. Stop the running server: the Node process running `next start` in `frontend/` and the launch chain above it that
+           runs in `frontend/` with npm/next in its command (the `cmd /k "npm run start"` console start.bat opened), so its
+           window closes. The served `.next` is never rebuilt under a running server.
+        3. When rebuilding: move `.next` to `.next.previous` (its compiler cache moves into the new `.next`), run
+           `npm run build` (at most 30 min), write the fingerprint and delete `.next.previous`. If the build fails, the
+           previous build is restored and served again and the job ends in `failed`. A `.next.previous` left by a job
+           that died mid-build is restored first when `.next` is not a finished build (BUILD_ID and the
+           `.build_fingerprint` stamp, which is written only after a successful build), and deleted otherwise.
+        4. Wait for port 3000 to be free, start `npm run start` in a new console window and wait up to 180 s for
+           http://127.0.0.1:3000/ to answer; if port 3000 stays in use, no server is started and the job fails. An error
+           after the stop (or with no server running) restores an unfinished build and starts a server again; an error
+           before the stop leaves the running server as it is.
+
+        The page is unavailable from step 2 until step 4 answers (the build takes minutes). When the frontend runs as a
+        development server (`next dev`), nothing is stopped or built and the state is `dev`. Progress and the last 200 output
+        lines: `GET /system/restart-frontend/status`; while the frontend is down its `/api` proxy is down too, so a page
+        polls the backend directly at `backend_host`:`backend_port`. The backend keeps running; `POST
+        /system/restart-backend` is refused while the job runs.
       operationId: restartFrontend
+      parameters:
+      - name: force_rebuild
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: Rebuild even when the fingerprint reports no change
+        example: false
       responses:
         '200':
-          description: Restart initiated
+          description: Job started (`stopping`), or `dev` when a development server runs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrontendRestartStatus'
+              example:
+                state: stopping
+                mode: prod
+                rebuilt: null
+                message: null
+                started_at: '2026-12-16T03:00:00+00:00'
+                finished_at: null
+                log_tail: []
+                backend_host: 127.0.0.1
+                backend_port: 8000
+        '409':
+          description: A frontend restart is already running, or port 3000 answers but no `next start` runs from this
+            checkout's `frontend/` (nothing is stopped or built then)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /system/restart-frontend/status:
+    get:
+      tags:
+      - system
+      summary: State of the frontend rebuild/restart job
+      description: State, message and the last 200 output lines of the current or last `POST /system/restart-frontend`
+        job of this backend process, with the backend's own address from `backend/.port_info` (default 127.0.0.1:8000).
+      operationId: getFrontendRestartStatus
+      responses:
+        '200':
+          description: Current or last job state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrontendRestartStatus'
+              example:
+                state: building
+                mode: prod
+                rebuilt: null
+                message: null
+                started_at: '2026-12-16T03:00:00+00:00'
+                finished_at: null
+                log_tail:
+                - $ cmd /c npm run build
+                - '   Creating an optimized production build ...'
+                backend_host: 127.0.0.1
+                backend_port: 8000
   /system/fp8-scaled-mm:
     get:
       tags:
@@ -33896,6 +33978,53 @@ components:
           description: false when the lineage stops at a source that is not in the gallery, a cycle or the depth
             limit of 64 edits
           example: true
+    FrontendRestartStatus:
+      type: object
+      required: [state, mode, rebuilt, message, started_at, finished_at, log_tail, backend_host, backend_port]
+      properties:
+        state:
+          type: string
+          enum: [idle, stopping, building, starting, done, failed, dev]
+          description: idle = no job since the backend started; stopping, building, starting = running; done; failed (see
+            message; a failed build has the previous build served again); dev = a development server runs, nothing done
+          example: building
+        mode:
+          type: string
+          nullable: true
+          enum: [prod, dev]
+          example: prod
+        rebuilt:
+          type: boolean
+          nullable: true
+          description: Whether the job rebuilt the frontend (null until known)
+          example: true
+        message:
+          type: string
+          nullable: true
+          example: Rebuilt and restarted
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-12-16T03:00:00+00:00'
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2026-12-16T03:04:10+00:00'
+        log_tail:
+          type: array
+          description: Last 200 output lines of the job's commands (kept in memory only)
+          items:
+            type: string
+        backend_host:
+          type: string
+          description: Host this backend listens on (`backend/.port_info`)
+          example: 127.0.0.1
+        backend_port:
+          type: integer
+          description: Port this backend listens on (`backend/.port_info`)
+          example: 8000
     ErrorResponse:
       type: object
       required:

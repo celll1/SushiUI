@@ -36,6 +36,13 @@ lint checks remain enabled. The serving frontend's source, configuration and
 `.next/types` are not copied; process environment variables are inherited.
 An environment-dependent check must record that boundary explicitly.
 
+Serving the result is separate from these checks: start.bat builds the production
+frontend at startup when the build fingerprint changed, and Settings → Restart
+Frontend (`POST /system/restart-frontend`) stops the running `next start`, rebuilds
+when the fingerprint changed (or when forced), keeping the previous build until the
+new one succeeds, and starts it again. That restart is the owner's action; an agent
+does not trigger it without the owner's go-ahead.
+
 Logs and `report.json` remain beside the isolated project. A nonzero check makes
 the runner fail; unchanged pre-existing diagnostics never turn a failed full
 check into a pass. Dependencies must already be installed. Do not use `npx`

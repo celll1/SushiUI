@@ -4121,3 +4121,16 @@ test('gallery detail fits the desktop viewport with one send surface per layout'
   assert(video.includes('underlay={filmstripShown ?'), 'the filmstrip is drawn under the selection timeline');
   assert(video.includes('fill ? "h-full w-full object-contain"'));
 });
+
+test('frontend restart polls the backend directly only where this page can reach it', () => {
+  const r = load('utils/frontendRestart.ts', {'@/utils/api': {getGenerationStatus: async () => ({})}});
+  const at = (hostname, protocol = 'http:') => ({hostname, protocol});
+  assert.equal(r.directBackendOrigin({backend_host: '127.0.0.1', backend_port: 8000}, at('localhost')), 'http://127.0.0.1:8000');
+  assert.equal(r.directBackendOrigin({backend_host: 'localhost', backend_port: 8001}, at('127.0.0.1')), 'http://127.0.0.1:8001');
+  assert.equal(r.directBackendOrigin({backend_host: '127.0.0.1', backend_port: 8000}, at('192.168.1.5')), null);
+  assert.equal(r.directBackendOrigin({backend_host: '0.0.0.0', backend_port: 8000}, at('192.168.1.5')), 'http://192.168.1.5:8000');
+  assert.equal(r.directBackendOrigin({backend_host: '192.168.1.5', backend_port: 8000}, at('192.168.1.5')), 'http://192.168.1.5:8000');
+  assert.equal(r.isFrontendRestartActive({state: 'building'}), true);
+  assert.equal(r.isFrontendRestartActive({state: 'failed'}), false);
+  assert.equal(r.isFrontendRestartActive(null), false);
+});

@@ -53,6 +53,7 @@ flash-attention/
 # フロントエンド
 node_modules/
 .next/
+.next.previous/
 out/
 dist/
 build/

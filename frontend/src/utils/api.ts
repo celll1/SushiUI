@@ -5643,19 +5643,27 @@ export const restartBackend = async () => {
   return response.data;
 };
 
-export const restartFrontend = async () => {
-  // Reload the page to restart the frontend
-  window.location.reload();
-};
+export type FrontendRestartState = "idle" | "stopping" | "building" | "starting" | "done" | "failed" | "dev";
 
-export const restartBoth = async () => {
-  // First restart backend
-  await api.post("/system/restart-backend");
-  // Then reload the page after a delay
-  setTimeout(() => {
-    window.location.reload();
-  }, 2000);
-};
+export interface FrontendRestartStatus {
+  state: FrontendRestartState;
+  mode: "prod" | "dev" | null;
+  rebuilt: boolean | null;
+  message: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  log_tail: string[];
+  /** Where the backend listens, for polling it directly while the frontend proxy (/api) is down. */
+  backend_host: string;
+  backend_port: number;
+}
+
+/** Stops the production frontend, rebuilds it when its files changed (or `forceRebuild`) and restarts it. */
+export const restartFrontend = async (forceRebuild = false): Promise<FrontendRestartStatus> =>
+  (await api.post("/system/restart-frontend", null, { params: { force_rebuild: forceRebuild } })).data;
+
+export const getFrontendRestartStatus = async (): Promise<FrontendRestartStatus> =>
+  (await api.get("/system/restart-frontend/status")).data;
 
 // --- Process-level quantized GEMM paths -------------------------------------
 // These are per-process modes, NOT generation parameters: they are not stored

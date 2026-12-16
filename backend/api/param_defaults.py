@@ -10,6 +10,8 @@ from typing import Any, Dict, Optional
 GENERATION_TRANSPORT_DEFAULTS = {"expected_model": None, "client_request_id": None}
 
 COMPONENT_DISCOVERY_DEFAULTS = {"force_rescan": False}
+# POST /system/restart-frontend: rebuild only when the build fingerprint changed.
+FRONTEND_RESTART_DEFAULTS = {"force_rebuild": False}
 # Process-local metadata reuse; directory_stamps and runtime revision invalidate
 # immediately on disk/model changes, so a 30s TTL avoids redundant 3s+ rescans.
 COMPONENT_DISCOVERY_CACHE = {"ttl_seconds": 30.0, "max_entries": 4}

@@ -8,7 +8,9 @@ import DirectorySettings from "@/components/settings/DirectorySettings";
 import GenerationSettings from "@/components/settings/GenerationSettings";
 import QuantizedGemmSettings from "@/components/settings/QuantizedGemmSettings";
 import ProtectedRoute from "@/components/common/ProtectedRoute";
-import { restartBackend, restartFrontend, restartBoth, saveVideoFrameSliderMax, saveSliderBounds } from "@/utils/api";
+import { getFrontendRestartStatus, getGenerationStatus, restartBackend, restartFrontend, saveVideoFrameSliderMax,
+  saveSliderBounds, type FrontendRestartStatus } from "@/utils/api";
+import { followFrontendRestart, isFrontendRestartActive, waitForNewBackend } from "@/utils/frontendRestart";
 import NumberInput from "@/components/common/NumberInput";
 import { useStartup } from "@/contexts/StartupContext";
 import { isAboveBuiltin } from "@/utils/paramBounds";
@@ -79,6 +81,9 @@ export default function SettingsPage() {
   const paramBounds = generationDefaults?.param_bounds ?? {};
 
   const [isRestarting, setIsRestarting] = useState(false);
+  const [frontendJob, setFrontendJob] = useState<FrontendRestartStatus | null>(null);
+  const [forceFrontendRebuild, setForceFrontendRebuild] = useState(false);
+  const [frontendRestartNote, setFrontendRestartNote] = useState<string | null>(null);
   const [storageInfo, setStorageInfo] = useState({ used: 0, quota: 0 });
   const [restoreOnCancel, setRestoreOnCancel] = useState(false);
   const [resolutionStep, setResolutionStep] = useState(64);
@@ -428,26 +433,71 @@ export default function SettingsPage() {
     }
   };
 
-  const handleRestartFrontend = () => {
-    if (!confirm("Are you sure you want to restart the frontend? The page will reload.")) {
+  const runFrontendRestart = async () => {
+    setFrontendRestartNote(null);
+    const job = await restartFrontend(forceFrontendRebuild);
+    setFrontendJob(job);
+    if (job.state === "dev") {
+      window.location.reload();
       return;
     }
+    const outcome = await followFrontendRestart(job, setFrontendJob);
+    if (outcome.kind === "reload") {
+      window.location.reload();
+      return;
+    }
+    if (outcome.kind === "timeout") {
+      setFrontendRestartNote("The frontend did not come back. Check the backend console, start it with start.bat, "
+        + (outcome.statusUrl ? `or read the job state at ${outcome.statusUrl}.` : "or read the job state in the backend."));
+    } else if (outcome.job.state !== "failed" && outcome.job.state !== "dev") {
+      setFrontendRestartNote("The backend restarted during the frontend job. If the page does not load, start the "
+        + "frontend with start.bat.");
+    }
+    setIsRestarting(false);
+  };
 
-    restartFrontend();
+  useEffect(() => {
+    getFrontendRestartStatus()
+      .then((job) => {
+        if (job.finished_at) setFrontendJob(job);
+      })
+      .catch(() => {});
+  }, []);
+
+  const failRestart = (what: string, error: any) => {
+    console.error(`Failed to ${what}:`, error);
+    alert(`Failed to ${what}: ${error.response?.data?.detail || error.message || "Unknown error"}`);
+    setIsRestarting(false);
+  };
+
+  const handleRestartFrontend = async () => {
+    if (!confirm("Restart the frontend? It is rebuilt first when its build inputs changed (or when forced); the page is "
+      + "unavailable until the build finishes and the server answers again, then it reloads.")) {
+      return;
+    }
+    setIsRestarting(true);
+    try {
+      await runFrontendRestart();
+    } catch (error: any) {
+      failRestart("restart the frontend", error);
+    }
   };
 
   const handleRestartBoth = async () => {
-    if (!confirm("Are you sure you want to restart both servers? The page will reload after backend restarts.")) {
+    if (!confirm("Restart the backend, then rebuild (when changed) and restart the frontend? The page reloads at the end.")) {
       return;
     }
-
     setIsRestarting(true);
     try {
-      await restartBoth();
-    } catch (error) {
-      console.error("Failed to restart servers:", error);
-      alert("Failed to restart servers. Please check the console.");
-      setIsRestarting(false);
+      const before = (await getGenerationStatus()).server_id;
+      await restartBackend();
+      if (!await waitForNewBackend(before)) {
+        failRestart("restart both servers", new Error("The backend did not come back within 5 minutes"));
+        return;
+      }
+      await runFrontendRestart();
+    } catch (error: any) {
+      failRestart("restart both servers", error);
     }
   };
 
@@ -681,7 +731,7 @@ export default function SettingsPage() {
                   variant="secondary"
                   className="w-full"
                 >
-                  Restart Frontend
+                  {isFrontendRestartActive(frontendJob) ? "Restarting..." : "Restart Frontend"}
                 </Button>
 
                 <Button
@@ -697,10 +747,31 @@ export default function SettingsPage() {
                 <h3 className="text-sm font-semibold mb-2">Notes:</h3>
                 <ul className="text-sm text-gray-400 space-y-1 list-disc list-inside">
                   <li><strong>Backend:</strong> Restarts the Python FastAPI server. Use this after code changes in backend/.</li>
-                  <li><strong>Frontend:</strong> Reloads the page. Use this to refresh the UI state.</li>
-                  <li><strong>Both:</strong> Restarts backend first, then reloads the page after 2 seconds.</li>
+                  <li><strong>Frontend:</strong> Stops the production frontend, rebuilds it when its build inputs changed (frontend/src, frontend/public, its configuration and package files, the backend port; the check start.bat runs), restarts it and reloads the page. The page is unavailable until the build finishes. If the build fails, the previous build is served again. A development server (start.bat --dev) reloads changes itself, so only the page reloads.</li>
+                  <li><strong>Both:</strong> Restarts the backend, waits for it, then restarts the frontend as above.</li>
                 </ul>
               </div>
+
+              <label className="flex items-center gap-2 text-sm text-gray-300">
+                <input type="checkbox" checked={forceFrontendRebuild} disabled={isRestarting}
+                  onChange={(e) => setForceFrontendRebuild(e.target.checked)} />
+                Rebuild the frontend even when its files are unchanged
+              </label>
+
+              {frontendJob && (
+                <div className="rounded-lg border border-gray-700 bg-gray-900 p-3 text-sm">
+                  <p className="text-gray-300">
+                    Frontend: <span className="font-mono">{frontendJob.state}</span>
+                    {frontendJob.message ? ` - ${frontendJob.message}` : ""}
+                  </p>
+                  {frontendRestartNote && <p className="mt-1 text-amber-300">{frontendRestartNote}</p>}
+                  {frontendJob.log_tail.length > 0 && (
+                    <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-4 text-gray-400">
+                      {frontendJob.log_tail.slice(-12).join("\n")}
+                    </pre>
+                  )}
+                </div>
+              )}
             </div>
           </Card>
 

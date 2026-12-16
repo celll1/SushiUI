@@ -64,7 +64,7 @@ from api.param_defaults import (
     OUTPAINT_AUDIO_DEFAULTS,
     TRAINING_DEFAULTS, TAGGER_TRAINING_DEFAULTS, TAGGER_DIAGNOSTIC_DEFAULTS, TAGGER_JOINT_REVIEW_DEFAULTS, TAGGER_TRAINING_START_DEFAULTS, VAE_TRAINING_DEFAULTS,
     DATASET_DEFAULTS, DATASET_BATCH_DEFAULTS, TAGGER_INFERENCE_DEFAULTS, METRICS_QUERY_DEFAULTS,
-    COMPONENT_DISCOVERY_DEFAULTS, COMPONENT_DISCOVERY_CACHE,
+    COMPONENT_DISCOVERY_DEFAULTS, COMPONENT_DISCOVERY_CACHE, FRONTEND_RESTART_DEFAULTS,
     LR_RETARGET_DEFAULTS,
     LR_PREVIEW_DEFAULTS,
     LR_TRIGGER_DEFAULTS,
@@ -11555,6 +11555,9 @@ async def restart_backend(background_tasks: BackgroundTasks):
     from api.depth_job import status as depth_status
     if depth_status()['state'] in ('queued','running','cancelling'):
         raise HTTPException(status_code=409,detail="Cancel depth conversion and wait for cleanup before restarting the backend")
+    from api import frontend_restart
+    if frontend_restart.is_active():
+        raise HTTPException(status_code=409, detail="Wait for the frontend rebuild/restart to finish before restarting the backend")
     active = [str(run_id) for run_id in tuple(training_process_manager.processes)
               if training_process_manager.is_live(run_id)]
     if active:
@@ -11725,14 +11728,19 @@ async def set_int8_mm(request: Int8MmRequest):
 
 
 @router.post("/system/restart-frontend")
-async def restart_frontend():
-    """Restart the frontend server (via npm)"""
+def restart_frontend(force_rebuild: bool = Query(FRONTEND_RESTART_DEFAULTS["force_rebuild"])):
+    """Rebuild the production frontend when its inputs changed (or when forced) and restart it, in the background."""
+    from api import frontend_restart
     try:
-        # This will send a signal to restart the frontend
-        # The frontend will need to handle this on its side
-        return {"success": True, "message": "Frontend restart signal sent"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return frontend_restart.start(force_rebuild)
+    except (frontend_restart.FrontendRestartBusy, frontend_restart.FrontendRestartRefused) as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.get("/system/restart-frontend/status")
+async def restart_frontend_status():
+    from api import frontend_restart
+    return frontend_restart.status()
 
 # Temp image storage endpoints
 import base64

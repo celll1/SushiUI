@@ -13,6 +13,7 @@ import { captureFrameTarget, frameAt, frameSeekTime, normalizeFrameRate } from "
 import { formatFrameLabel } from "@/utils/timecode";
 import { grabVideoFrame, releaseVideoFrameGrabber } from "@/utils/videoFrameGrabber";
 import MediaPlayerScope from "./MediaPlayerScope";
+import { TOUCH_TARGET } from "./touchTargets";
 import TransportBar, { MediaDownloadLink } from "./TransportBar";
 import WaveformTimeline from "./WaveformTimeline";
 import { type PeaksSource, durationOnlySource, serverPeaksSource, withTimelineDuration } from "./peaksSource";
@@ -380,6 +381,7 @@ export default function VideoPlayer({
       aria-pressed={lanes[lane]}
       title={`${lanes[lane] ? "Hide" : "Show"} the ${label.toLowerCase()}`}
       aria-label={label}
+      className={TOUCH_TARGET}
     >
       <span className="inline-flex items-center gap-1">{icon}<span className="hidden 2xl:inline">{label}</span></span>
     </Button>
@@ -387,14 +389,14 @@ export default function VideoPlayer({
 
   const transportRow = (
     <>
-      <Button size="xs" variant="secondary" onClick={() => transport.stepFrames(-1)} disabled={!fps || !(duration > 0)} title="Previous frame (←)">
+      <Button size="xs" variant="secondary" onClick={() => transport.stepFrames(-1)} disabled={!fps || !(duration > 0)} title="Previous frame (←)" className={TOUCH_TARGET}>
         <ChevronLeft className="h-3 w-3" />
       </Button>
-      <Button size="xs" variant="secondary" onClick={() => transport.stepFrames(1)} disabled={!fps || !(duration > 0)} title="Next frame (→)">
+      <Button size="xs" variant="secondary" onClick={() => transport.stepFrames(1)} disabled={!fps || !(duration > 0)} title="Next frame (→)" className={TOUCH_TARGET}>
         <ChevronRight className="h-3 w-3" />
       </Button>
-      <TransportBar transport={transport} mediaKind="video" selection={validRange} compact={full} className="min-w-0 flex-1" />
-      <Button size="xs" variant="secondary" onClick={toggleFullscreen} disabled={!(duration > 0)} title="Fullscreen (Esc exits)">
+      <TransportBar transport={transport} mediaKind="video" selection={validRange} compact={full} className="min-w-0 flex-1 max-lg:order-first max-lg:basis-full" />
+      <Button size="xs" variant="secondary" onClick={toggleFullscreen} disabled={!(duration > 0)} title="Fullscreen (Esc exits)" className={TOUCH_TARGET}>
         <Maximize className="h-3 w-3" />
       </Button>
     </>

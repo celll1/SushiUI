@@ -327,7 +327,8 @@ export default function ImageViewer({ imageUrl, previewUrl, deferFullRes = false
       aria-modal="true"
       aria-label="Full size media preview"
     >
-      <div className="relative flex h-full w-full min-h-0 min-w-0 items-center justify-center p-4">
+      {/* Phones: a player keeps clear of the close button and has prev/next below it instead of over its controls. */}
+      <div className={`relative flex h-full w-full min-h-0 min-w-0 items-center justify-center p-4 ${kind === "image" ? "" : "max-sm:pb-20 max-sm:pt-20"}`}>
         {/* Previous button */}
         {hasPrev && onNavigate && (
           <button
@@ -336,7 +337,7 @@ export default function ImageViewer({ imageUrl, previewUrl, deferFullRes = false
               e.stopPropagation();
               onNavigate('prev');
             }}
-            className="absolute left-4 z-20 text-white text-4xl font-bold bg-black bg-opacity-50 hover:bg-opacity-70 rounded-full w-14 h-14 flex items-center justify-center"
+            className={`absolute left-4 z-20 text-white text-4xl font-bold bg-black bg-opacity-50 hover:bg-opacity-70 rounded-full w-14 h-14 flex items-center justify-center ${kind === "image" ? "" : "max-sm:bottom-3"}`}
             title="Previous (Left Arrow)"
           >
             ‹
@@ -617,7 +618,7 @@ export default function ImageViewer({ imageUrl, previewUrl, deferFullRes = false
               e.stopPropagation();
               onNavigate('next');
             }}
-            className="absolute right-4 z-20 text-white text-4xl font-bold bg-black bg-opacity-50 hover:bg-opacity-70 rounded-full w-14 h-14 flex items-center justify-center"
+            className={`absolute right-4 z-20 text-white text-4xl font-bold bg-black bg-opacity-50 hover:bg-opacity-70 rounded-full w-14 h-14 flex items-center justify-center ${kind === "image" ? "" : "max-sm:bottom-3"}`}
             title="Next (Right Arrow)"
           >
             ›

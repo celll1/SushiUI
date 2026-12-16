@@ -26,6 +26,7 @@ import EditHistoryLane from "./EditHistoryLane";
 import LoudnessLane from "./LoudnessLane";
 import MediaPlayerScope from "./MediaPlayerScope";
 import SpectrogramLane from "./SpectrogramLane";
+import { TOUCH_TARGET } from "./touchTargets";
 import TransportBar, { MediaDownloadLink } from "./TransportBar";
 import WaveformTimeline, { type PeaksSourceState, type WaveformRegion } from "./WaveformTimeline";
 import { type PeaksSource, clientPeaksSource, durationOnlySource, peaksSourcePlan, serverPeaksSource } from "./peaksSource";
@@ -261,6 +262,7 @@ export default function AudioPlayer({
       aria-pressed={lanes[lane]}
       title={`${lanes[lane] ? "Hide" : "Show"} ${label.toLowerCase()}`}
       aria-label={label}
+      className={TOUCH_TARGET}
     >
       <span className="inline-flex items-center gap-1">{icon}<span className="hidden 2xl:inline">{label}</span></span>
     </Button>
@@ -407,6 +409,7 @@ export default function AudioPlayer({
                     aria-pressed={selection.mode === mode}
                     className={cn(
                       "px-2 py-1 text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-violet-400",
+                      TOUCH_TARGET,
                       selection.mode === mode ? "bg-violet-600 text-white" : "bg-gray-800 text-gray-300 hover:bg-gray-700",
                     )}
                     title={mode === "range" ? "Select a time range" : "Select a single point"}
@@ -415,7 +418,7 @@ export default function AudioPlayer({
                   </button>
                 ))}
               </div>
-              <TransportBar transport={transport} selection={range} compact className="min-w-0 flex-1" />
+              <TransportBar transport={transport} selection={range} compact className="min-w-0 flex-auto max-lg:order-first" />
               {laneToggle("spectrogram", "Spectrogram", <AudioWaveform className="h-3 w-3" />)}
               {laneToggle("loudness", "Loudness", <Activity className="h-3 w-3" />)}
               {editsAvailable && laneToggle("edits", "Edits", <History className="h-3 w-3" />)}
@@ -432,6 +435,7 @@ export default function AudioPlayer({
                       aria-pressed={lanes.editScope === scope}
                       className={cn(
                         "px-2 py-1 text-xs transition-colors focus:outline-none focus:ring-1 focus:ring-violet-400",
+                        TOUCH_TARGET,
                         lanes.editScope === scope ? "bg-violet-600 text-white" : "bg-gray-800 text-gray-300 hover:bg-gray-700",
                       )}
                       title={scope === "current" ? "Spans written by this item's edit" : "Spans written by this item and the edits it was made from"}

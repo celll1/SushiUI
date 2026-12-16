@@ -30,7 +30,7 @@ const ImageList: React.FC<ImageListProps> = memo(({ images, gridColumns, onImage
   return (
     <div className="flex-1">
       <div
-        className="grid gap-4"
+        className="grid gap-2 sm:gap-4"
         style={{
           gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`
         }}

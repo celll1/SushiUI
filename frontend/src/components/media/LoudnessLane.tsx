@@ -19,6 +19,46 @@ export interface LoudnessLaneProps {
 
 const GRID_DB = [-6, -12, -18, -24, -36, -48];
 
+/** A 10px monospace label; x is its left edge. */
+interface LabelBox {
+  x: number;
+  baseline: number;
+  width: number;
+}
+
+const LABEL_ASCENT = 7;
+const LABEL_DESCENT = 2;
+const LABEL_GAP_X = 6;
+const LABEL_GAP_Y = 1;
+
+const fitsVertically = (box: LabelBox, height: number): boolean =>
+  box.baseline - LABEL_ASCENT >= 0 && box.baseline + LABEL_DESCENT <= height;
+
+const overlaps = (a: LabelBox, b: LabelBox): boolean =>
+  a.x < b.x + b.width + LABEL_GAP_X && b.x < a.x + a.width + LABEL_GAP_X
+  && a.baseline - LABEL_ASCENT < b.baseline + LABEL_DESCENT + LABEL_GAP_Y && b.baseline - LABEL_ASCENT < a.baseline + LABEL_DESCENT + LABEL_GAP_Y;
+
+const collides = (box: LabelBox, placed: LabelBox[]): boolean => placed.some((other) => overlaps(box, other));
+
+/**
+ * Right-aligned above its line (below it when that would clip at the top), moved left of any label it
+ * would overlap, then tried on the other side of the line; the plain right-aligned spot as a last resort.
+ */
+function placeMarkerLabel(textWidth: number, lineY: number, width: number, height: number, placed: LabelBox[]): LabelBox {
+  const rightX = Math.max(0, width - textWidth - 4);
+  const above = lineY - 3;
+  const below = lineY + LABEL_ASCENT + 3;
+  for (const baseline of above >= 10 ? [above, below] : [below, above]) {
+    let box: LabelBox = { x: rightX, baseline, width: textWidth };
+    while (box.x >= 0 && fitsVertically(box, height)) {
+      const hit = placed.find((other) => overlaps(box, other));
+      if (!hit) return box;
+      box = { ...box, x: hit.x - LABEL_GAP_X - textWidth };
+    }
+  }
+  return { x: rightX, baseline: Math.max(10, above), width: textWidth };
+}
+
 /** Short-term loudness over time with the integrated level and the true peak on one dB scale. */
 export default function LoudnessLane({ analysis, view, width, height = 64, floorDb = -60, className }: LoudnessLaneProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -39,12 +79,17 @@ export default function LoudnessLane({ analysis, view, width, height = 64, floor
     ctx.fillRect(0, 0, width, height);
     const y = (db: number) => levelToY(db, floorDb, 0, height);
     ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    const placed: LabelBox[] = [];
     for (const db of GRID_DB) {
       if (db <= floorDb) continue;
       ctx.fillStyle = "rgba(255,255,255,0.06)";
       ctx.fillRect(0, Math.round(y(db)), width, 1);
+      const label = `${db}`;
+      const box = { x: 2, baseline: y(db) - 2, width: ctx.measureText(label).width };
+      if (!fitsVertically(box, height) || collides(box, placed)) continue;
+      placed.push(box);
       ctx.fillStyle = "#6b7280";
-      ctx.fillText(`${db}`, 2, y(db) - 2);
+      ctx.fillText(label, box.x, box.baseline);
     }
     if (!analysis || !(view.span > 0)) return;
 
@@ -84,7 +129,9 @@ export default function LoudnessLane({ analysis, view, width, height = 64, floor
       ctx.setLineDash([]);
       ctx.fillStyle = color;
       const textWidth = ctx.measureText(label).width;
-      ctx.fillText(label, Math.max(0, width - textWidth - 4), Math.max(10, yy - 3));
+      const box = placeMarkerLabel(textWidth, yy, width, height, placed);
+      placed.push(box);
+      ctx.fillText(label, box.x, box.baseline);
     };
     marker(analysis.integrated_lufs, "#fbbf24", `I ${formatLevel(analysis.integrated_lufs, "LUFS")}`);
     marker(analysis.true_peak_dbtp, "#fb7185", `TP ${formatLevel(analysis.true_peak_dbtp, "dBTP")}`);

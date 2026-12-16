@@ -46,9 +46,9 @@ function formatMetaNumber(image: GeneratedImage, key: string, maxDigits: number,
   return value == null ? "—" : `${Number(value.toFixed(maxDigits))}${unit}`;
 }
 
-// Phones: the page scrolls and the padding clears the fixed buttons and bottom bar. lg: the player fills the
+// Below lg the area scrolls between the top button row and the in-flow bottom bar. lg: the player fills the
 // area between 40 px gutters that hold the previous/next buttons.
-const MEDIA_AREA_CLASS = "absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden px-3 pb-44 pt-36 lg:px-10 lg:py-3";
+const MEDIA_AREA_CLASS = "absolute inset-0 touch-pan-y overflow-y-auto overflow-x-hidden p-3 lg:px-10 lg:py-3";
 const MEDIA_PLAYER_BOX_CLASS = "mx-auto w-full max-w-5xl lg:h-full lg:max-w-none";
 
 const GALLERY_AUDIO_SEND_NOTE ="Every target sends the song. Prompt and Params follow the boxes, Studio included.";
@@ -334,6 +334,13 @@ export default function ImageGrid() {
     sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
+  }, []);
+  // Starting column count for phones and tablets; the Images per Row slider still covers 2-8.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const width = window.innerWidth;
+    if (width < 640) setGridColumns((columns) => Math.min(columns, 3));
+    else if (width < 1024) setGridColumns((columns) => Math.min(columns, 4));
   }, []);
 
   // Pagination states
@@ -1496,7 +1503,7 @@ export default function ImageGrid() {
   return (
     <div>
       {selectedImage ? (
-        <div className="fixed inset-0 lg:relative bg-gray-950 lg:bg-transparent z-30 lg:z-auto">
+        <div className="fixed inset-0 flex flex-col lg:relative lg:block bg-gray-950 lg:bg-transparent z-30 lg:z-auto">
           {/* Back button - Desktop */}
           <button
             onClick={closeDetail}
@@ -1506,10 +1513,10 @@ export default function ImageGrid() {
             <span>Back to gallery</span>
           </button>
 
-          {/* Back button - Mobile */}
+          {/* Mobile top row beside the app menu button (Sidebar, left-3); the column below clears it with pt-14. */}
           <button
             onClick={closeDetail}
-            className="fixed top-20 left-4 z-50 p-3 rounded-lg bg-gray-800 bg-opacity-90 text-white shadow-lg lg:hidden"
+            className="fixed top-2.5 left-14 z-50 grid h-10 w-10 place-items-center rounded-lg bg-gray-800 bg-opacity-90 text-white shadow-lg lg:hidden"
             aria-label="Back to gallery"
           >
             <ArrowLeft className="h-5 w-5" />
@@ -1518,7 +1525,7 @@ export default function ImageGrid() {
           {/* Mobile: Detail info toggle button */}
           <button
             onClick={() => setIsDetailOpen(!isDetailOpen)}
-            className="fixed top-4 right-4 z-50 p-3 rounded-lg bg-gray-800 bg-opacity-90 text-white shadow-lg lg:hidden"
+            className="fixed top-2.5 right-3 z-50 grid h-10 w-10 place-items-center rounded-lg bg-gray-800 bg-opacity-90 text-white shadow-lg lg:hidden"
             aria-label="Toggle detail info"
           >
             {isDetailOpen ? <X className="h-5 w-5" /> : <Info className="h-5 w-5" />}
@@ -1533,7 +1540,7 @@ export default function ImageGrid() {
           )}
 
           {/* 6.5rem = top bar 3rem + content padding 1.5rem + back link 1.25rem + 0.5rem margin, with 0.25rem spare. */}
-          <div className="flex h-screen flex-col gap-2.5 lg:h-[calc(100vh-6.5rem)] lg:flex-row lg:p-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 max-lg:pt-14 lg:h-[calc(100vh-6.5rem)] lg:flex-row lg:p-2">
             {/* Left Sidebar - Details (Desktop always visible, Mobile toggleable) */}
             <div className={`
               fixed lg:relative top-0 left-0 h-full w-80 lg:w-72 max-w-[calc(100vw-5rem)] lg:max-w-none z-50 lg:z-auto
@@ -2772,7 +2779,7 @@ export default function ImageGrid() {
               {/* Fullscreen Button - Mobile only */}
               <button
                 onClick={handleFullscreen}
-                className="lg:hidden fixed top-20 right-4 z-40 p-3 rounded-lg bg-gray-800 bg-opacity-90 text-white shadow-lg"
+                className="lg:hidden fixed top-2.5 right-[3.75rem] z-40 grid h-10 w-10 place-items-center rounded-lg bg-gray-800 bg-opacity-90 text-white shadow-lg"
                 title="Toggle fullscreen mode"
               >
                 <Maximize className="h-5 w-5" />
@@ -2913,8 +2920,8 @@ export default function ImageGrid() {
             );
           })()}
 
-          {/* Mobile: Fixed bottom Send Options and Buttons */}
-          <div className="fixed bottom-4 portrait:left-1/2 portrait:-translate-x-1/2 landscape:right-4 landscape:translate-x-0 z-30 lg:hidden flex max-w-[calc(100vw-2rem)] flex-col gap-2 bg-gray-900 bg-opacity-95 p-3 rounded-lg shadow-lg">
+          {/* Mobile: bottom Send Options and Buttons, in flow below the media so it never covers it */}
+          <div className="lg:hidden mt-2.5 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex max-w-[calc(100%-1rem)] shrink-0 flex-col gap-2 self-center rounded-lg bg-gray-900 p-3 shadow-lg landscape:mr-2 landscape:flex-row landscape:flex-wrap landscape:items-center landscape:self-end">
             {/* Send options checkboxes */}
             <div className="flex items-center gap-3 text-xs text-white">
               {!isSelectedAudio && !isSelectedVideo && (
@@ -3130,8 +3137,9 @@ export default function ImageGrid() {
           </div>
 
           {/* Right Area - Image Grid */}
+          {/* pb-20 keeps the last row clear of the fixed filter button below lg. */}
           <div
-            className="flex-1 w-full lg:w-auto"
+            className="flex-1 w-full pb-20 lg:w-auto lg:pb-0"
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}

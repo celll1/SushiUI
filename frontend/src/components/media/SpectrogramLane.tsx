@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { type MediaAnalysisLimits, type MediaAnalysisRequestDefaults, getAudioSpectrogram, mediaRequestErrorMessage } from "@/utils/api";
 import type { AudioTimeView } from "@/utils/audioWaveform";
@@ -116,6 +116,14 @@ export default function SpectrogramLane({
   }, [imageId]);
 
   const axis = image ? frequencyAxisTicks(image.axis.minFreq, image.axis.maxFreq, image.axis.scale, height) : [];
+  // Edge labels are pulled inside the lane (10px label, 1px borders); one that then meets a kept label is dropped.
+  const labelTops: number[] = [];
+  const axisLabels = axis.map((tick) => {
+    const top = Math.max(0, Math.min(tick.y - 5, height - 12));
+    const free = labelTops.every((other) => Math.abs(other - top) >= 11);
+    if (free) labelTops.push(top);
+    return { ...tick, top: free ? top : null };
+  });
   const left = image && view.span > 0 ? ((image.start - view.start) / view.span) * width : 0;
   const imageWidth = image && view.span > 0 ? ((image.end - image.start) / view.span) * width : 0;
 
@@ -143,11 +151,18 @@ export default function SpectrogramLane({
           className="pointer-events-none invisible absolute left-0 top-0 h-px w-px"
         />
       )}
-      {axis.map((tick) => (
-        <div key={tick.hz} className="pointer-events-none absolute left-0 flex items-center" style={{ top: tick.y, transform: "translateY(-50%)" }}>
-          <span className="h-px w-1.5 bg-gray-300/70" />
-          <span className="ml-0.5 rounded bg-gray-950/60 px-0.5 font-mono text-[10px] leading-none text-gray-300">{tick.label}</span>
-        </div>
+      {axisLabels.map((tick) => (
+        <Fragment key={tick.hz}>
+          <span className="pointer-events-none absolute left-0 h-px w-1.5 bg-gray-300/70" style={{ top: tick.y - 0.5 }} />
+          {tick.top != null && (
+            <span
+              className="pointer-events-none absolute left-2 rounded bg-gray-950/60 px-0.5 font-mono text-[10px] leading-none text-gray-300"
+              style={{ top: tick.top }}
+            >
+              {tick.label}
+            </span>
+          )}
+        </Fragment>
       ))}
       {!image && (loading || candidate || error) && (
         <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-[11px] text-gray-500">

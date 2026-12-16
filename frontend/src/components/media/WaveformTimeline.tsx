@@ -44,6 +44,7 @@ import { formatTimecode } from "@/utils/timecode";
 import { TIMELINE_BODY_GAP_PX, TIMELINE_RULER_PX, TIMELINE_SCROLLBAR_PX } from "@/utils/mediaPlayerLayout";
 import { type MediaKeyHandler, dispatchMediaPlayerKey, useMediaKeyHandler } from "./MediaPlayerScope";
 import type { PeakBlock, PeaksMeta, PeaksSource } from "./peaksSource";
+import { TOUCH_FIELD, TOUCH_TARGET } from "./touchTargets";
 import type { MediaTransport } from "./useMediaTransport";
 
 export type WaveformSelectionMode = "range" | "point" | "none";
@@ -290,6 +291,7 @@ function drawTimeline(input: DrawInput): void {
   const { major, minor } = chooseTickSpacing(pxPerSec, MIN_LABEL_SPACING_PX);
   const firstTick = Math.ceil(view.start / minor);
   const lastTick = Math.floor(viewEnd / minor);
+  let labelRight = -Infinity;
   for (let k = firstTick; k <= lastTick; k++) {
     const t = k * minor;
     const x = Math.round(xOf(t)) + 0.5;
@@ -303,8 +305,15 @@ function drawTimeline(input: DrawInput): void {
       ctx.fillStyle = "rgba(255,255,255,0.05)";
       ctx.fillRect(x - 0.5, ruler, 1, lanesHeight);
       if (labelled) {
-        ctx.fillStyle = "#9ca3af";
-        ctx.fillText(formatLabel(t), x + 3, 11);
+        // A label that would run off the right edge goes left of its tick; one that would overlap is dropped.
+        const label = formatLabel(t);
+        const labelWidth = ctx.measureText(label).width;
+        const lx = x + 3 + labelWidth <= width ? x + 3 : x - 3 - labelWidth;
+        if (lx >= 0 && lx >= labelRight + 6) {
+          ctx.fillStyle = "#9ca3af";
+          ctx.fillText(label, lx, 11);
+          labelRight = lx + labelWidth;
+        }
       }
     }
   }
@@ -437,7 +446,7 @@ function KeysHelp({ children }: { children: ReactNode }) {
         setOpen(false);
       }}
     >
-      <Button size="xs" variant={open ? "primary" : "secondary"} onClick={() => setOpen((v) => !v)} aria-expanded={open} title="Mouse and keyboard controls">
+      <Button size="xs" variant={open ? "primary" : "secondary"} onClick={() => setOpen((v) => !v)} aria-expanded={open} title="Mouse and keyboard controls" className={TOUCH_TARGET}>
         <span className="inline-flex items-center gap-1"><Keyboard className="h-3 w-3" />Keys</span>
       </Button>
       {open && (
@@ -992,21 +1001,21 @@ export default function WaveformTimeline({
   ];
   const zoomButtons = (
     <>
-      <Button size="xs" variant="secondary" onClick={() => zoomBy(2)} disabled={!ready} title="Zoom out">
+      <Button size="xs" variant="secondary" onClick={() => zoomBy(2)} disabled={!ready} title="Zoom out" className={TOUCH_TARGET}>
         <ZoomOut className="h-3 w-3" />
       </Button>
-      <Button size="xs" variant="secondary" onClick={() => zoomBy(0.5)} disabled={!ready} title="Zoom in">
+      <Button size="xs" variant="secondary" onClick={() => zoomBy(0.5)} disabled={!ready} title="Zoom in" className={TOUCH_TARGET}>
         <ZoomIn className="h-3 w-3" />
       </Button>
-      <Button size="xs" variant="secondary" onClick={fitAll} disabled={!ready} title="Show the whole clip">
+      <Button size="xs" variant="secondary" onClick={fitAll} disabled={!ready} title="Show the whole clip" className={TOUCH_TARGET}>
         Fit
       </Button>
       {selectionMode === "range" && (compact ? (
-        <Button size="xs" variant="secondary" onClick={zoomToSelection} disabled={!ready || !shownRange} title="Zoom to the selected range" aria-label="Zoom to the selected range">
+        <Button size="xs" variant="secondary" onClick={zoomToSelection} disabled={!ready || !shownRange} title="Zoom to the selected range" aria-label="Zoom to the selected range" className={TOUCH_TARGET}>
           <ScanSearch className="h-3 w-3" />
         </Button>
       ) : (
-        <Button size="xs" variant="secondary" onClick={zoomToSelection} disabled={!ready || !shownRange} title="Zoom to the selected range">
+        <Button size="xs" variant="secondary" onClick={zoomToSelection} disabled={!ready || !shownRange} title="Zoom to the selected range" className={TOUCH_TARGET}>
           Zoom to selection
         </Button>
       ))}
@@ -1019,7 +1028,7 @@ export default function WaveformTimeline({
         value={String(snap)}
         onChange={(e) => setSnap(parseFloat(e.target.value))}
         disabled={disabled}
-        className="h-6 rounded border border-gray-700 bg-gray-800 px-1 text-xs text-gray-100 focus:border-violet-500 focus:outline-none"
+        className={cn("h-6 rounded border border-gray-700 bg-gray-800 px-1 text-xs text-gray-100 focus:border-violet-500 focus:outline-none", TOUCH_FIELD)}
       >
         {snapOptions.map((option) => (
           <option key={option.value} value={String(option.value)}>{option.label}</option>
@@ -1027,7 +1036,7 @@ export default function WaveformTimeline({
       </select>
     </label>
   );
-  const inlineInput = "h-6 w-20 px-1.5";
+  const inlineInput = cn("h-6 w-20 px-1.5", TOUCH_FIELD);
   const inlineField = (label: string, input: ReactNode) => (
     <label className="flex items-center gap-1 text-[11px] text-gray-400">{label}{input}</label>
   );
@@ -1115,7 +1124,8 @@ export default function WaveformTimeline({
           disabled={!editable || !ready}
           className={inlineInput}
         />)}
-        <div className="ml-auto grid grid-cols-[auto_auto] gap-x-3 font-mono text-[10px] leading-3 tabular-nums text-gray-400">
+        {/* px line height: a rem one shrinks under the mobile UI font scale and the 10px lines overlap. */}
+        <div className="ml-auto grid grid-cols-[auto_auto] gap-x-3 whitespace-nowrap font-mono text-[10px] leading-[12px] tabular-nums text-gray-400">
           <span>Duration {formatTime(duration)}</span>
           {transport && showPlayhead && <span>Playhead {formatTime(playheadTime)}</span>}
           {cursor != null && <span>Cursor {formatTime(cursor)}</span>}

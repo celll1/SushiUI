@@ -7,6 +7,7 @@ import Select from "@/components/common/Select";
 import { formatTimeMs } from "@/utils/audioWaveform";
 import { PLAYBACK_RATE_CHOICES, type TransportRange, frameAt, lastFrameIndex, normalizeLoopRange } from "@/utils/mediaTransport";
 import { formatTimecode } from "@/utils/timecode";
+import { TOUCH_FIELD, TOUCH_TARGET } from "./touchTargets";
 import type { MediaTransport } from "./useMediaTransport";
 
 export interface VolumeControlProps {
@@ -28,6 +29,7 @@ export function VolumeControl({ transport, disabled = false, compact = false, cl
         disabled={disabled}
         aria-pressed={transport.muted}
         title={transport.muted ? "Unmute" : "Mute"}
+        className={TOUCH_TARGET}
       >
         {silent ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
       </Button>
@@ -60,7 +62,7 @@ export function MediaDownloadLink({ href, iconOnly = false }: { href: string; ic
       download={filename}
       title="Download"
       aria-label="Download"
-      className="inline-flex items-center gap-1 rounded-md border border-gray-700 bg-gray-800 px-2 py-1 text-xs font-medium text-gray-200 transition-colors hover:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-violet-400"
+      className={cn("inline-flex items-center justify-center gap-1 rounded-md border border-gray-700 bg-gray-800 px-2 py-1 text-xs font-medium text-gray-200 transition-colors hover:bg-gray-700 focus:outline-none focus:ring-1 focus:ring-violet-400", !iconOnly && TOUCH_TARGET)}
     >
       <Download className="h-3 w-3" />
       {!iconOnly && "Download"}
@@ -121,6 +123,7 @@ export default function TransportBar({
 
   const totalFrames = mediaKind === "video" && fps ? lastFrameIndex(transport.duration, fps) : null;
 
+  // Below sm the time readout stays on the transport row and rate/volume take the next one.
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
       <Button
@@ -130,6 +133,7 @@ export default function TransportBar({
         disabled={!ready}
         title={transport.playing ? "Pause" : "Play"}
         aria-pressed={transport.playing}
+        className={minimal ? undefined : TOUCH_TARGET}
       >
         {transport.playing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
       </Button>
@@ -140,11 +144,12 @@ export default function TransportBar({
         onClick={stop}
         disabled={!ready}
         title={onStop ? "Stop playback" : range ? "Stop and return to the selection start" : "Stop and return to the beginning"}
+        className={TOUCH_TARGET}
       >
         <Square className="h-3 w-3" />
       </Button>
       {(range || onPlaySelection) && (
-        <Button size="xs" variant="secondary" onClick={playSelection} disabled={!ready || !range} title="Play the selected range">
+        <Button size="xs" variant="secondary" onClick={playSelection} disabled={!ready || !range} title="Play the selected range" className={TOUCH_TARGET}>
           <span className="inline-flex items-center gap-1"><Play className="h-3 w-3" />Selection</span>
         </Button>
       )}
@@ -156,39 +161,45 @@ export default function TransportBar({
           disabled={!ready}
           aria-pressed={transport.loop}
           title={range ? "Loop the selected range" : "Loop the whole clip"}
+          className={TOUCH_TARGET}
         >
           <span className="inline-flex items-center gap-1"><Repeat className="h-3 w-3" />Loop</span>
         </Button>
       )}
-      <span className="mx-1 h-4 w-px bg-gray-700" />
-      {compact ? (
-        <select
-          aria-label="Playback rate"
-          title="Playback rate (pitch preserved)"
-          value={String(transport.rate)}
-          onChange={(e) => transport.setRate(parseFloat(e.target.value))}
-          disabled={disabled}
-          className="h-6 rounded border border-gray-700 bg-gray-800 px-1 text-xs text-gray-100 focus:border-violet-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {PLAYBACK_RATE_CHOICES.map((r) => <option key={r} value={String(r)}>{`${r}×`}</option>)}
-        </select>
-      ) : (
-        <Select
-          aria-label="Playback rate"
-          title="Playback rate (pitch preserved)"
-          value={String(transport.rate)}
-          onChange={(e) => transport.setRate(parseFloat(e.target.value))}
-          disabled={disabled}
-          options={PLAYBACK_RATE_CHOICES.map((r) => ({ value: String(r), label: `${r}×` }))}
-          className="w-20"
-        />
-      )}
-      <VolumeControl transport={transport} disabled={disabled} compact={compact} />
+      <span className="mx-1 h-4 w-px bg-gray-700 max-sm:hidden" />
+      <span className="inline-flex items-center gap-1.5 max-sm:order-1 max-sm:basis-full">
+        {compact ? (
+          <select
+            aria-label="Playback rate"
+            title="Playback rate (pitch preserved)"
+            value={String(transport.rate)}
+            onChange={(e) => transport.setRate(parseFloat(e.target.value))}
+            disabled={disabled}
+            className={cn("h-6 rounded border border-gray-700 bg-gray-800 px-1 text-xs text-gray-100 focus:border-violet-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50", TOUCH_FIELD)}
+          >
+            {PLAYBACK_RATE_CHOICES.map((r) => <option key={r} value={String(r)}>{`${r}×`}</option>)}
+          </select>
+        ) : (
+          <Select
+            aria-label="Playback rate"
+            title="Playback rate (pitch preserved)"
+            value={String(transport.rate)}
+            onChange={(e) => transport.setRate(parseFloat(e.target.value))}
+            disabled={disabled}
+            options={PLAYBACK_RATE_CHOICES.map((r) => ({ value: String(r), label: `${r}×` }))}
+            className="w-20 max-lg:[&>select]:h-10"
+          />
+        )}
+        <VolumeControl transport={transport} disabled={disabled} compact={compact} />
+      </span>
       </>}
-      <span className={cn("ml-auto font-mono tabular-nums text-gray-300", minimal ? "text-[10px]" : "text-[11px]")}>
-        {minimal ? formatTimeMs(transport.currentTime) : formatTransportTime(transport.currentTime, mediaKind, fps)}
-        <span className="text-gray-500">
-          {" / "}
+      <span className={cn("ml-auto text-right font-mono tabular-nums text-gray-300", minimal ? "text-[10px]" : "text-[11px]")}>
+        <span className="whitespace-nowrap">
+          {minimal ? formatTimeMs(transport.currentTime) : formatTransportTime(transport.currentTime, mediaKind, fps)}
+        </span>
+        {" "}
+        <span className="whitespace-nowrap text-gray-500">
+          {"/ "}
           {!minimal && mediaKind === "video" && fps && totalFrames != null && Number.isFinite(totalFrames)
             ? `${formatTimecode(transport.duration, fps)} · ${totalFrames + 1} frames`
             : formatTimeMs(transport.duration)}

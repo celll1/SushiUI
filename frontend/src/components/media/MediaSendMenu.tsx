@@ -1,9 +1,10 @@
 "use client";
 
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Download, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Button from "@/components/common/Button";
+import { TOUCH_TARGET } from "./touchTargets";
 
 export interface MediaSendMenuTarget {
   id: string;
@@ -90,7 +91,7 @@ function TargetList<T extends MediaSendMenuTarget>({ targets, groups, describe, 
                 )}
                 {scope.text && <span className="shrink-0 font-mono text-[10px] tabular-nums text-gray-400">{scope.text}</span>}
               </button>
-              {showNotes && target.note && <p className="mt-0.5 text-[10px] leading-3 text-amber-300/90">{target.note}</p>}
+              {showNotes && target.note && <p className="mt-0.5 text-[10px] leading-[12px] text-amber-300/90">{target.note}</p>}
             </div>
           );
         })}
@@ -132,6 +133,18 @@ export default function MediaSendMenu<T extends MediaSendMenuTarget>(props: Medi
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // Horizontal offset keeping the right-anchored list on screen when the button sits near the left edge.
+  const [shift, setShift] = useState(0);
+  const placeMenu = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const margin = 8;
+    const { left, right } = el.getBoundingClientRect();
+    const viewport = document.documentElement.clientWidth;
+    let dx = 0;
+    if (right > viewport - margin) dx = viewport - margin - right;
+    if (left + dx < margin) dx = margin - left;
+    setShift(dx);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -161,11 +174,15 @@ export default function MediaSendMenu<T extends MediaSendMenuTarget>(props: Medi
       <Button
         size="xs"
         variant={open ? "primary" : "secondary"}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setShift(0);
+          setOpen((v) => !v);
+        }}
         disabled={disabled}
         aria-expanded={open}
         aria-haspopup="menu"
         title={props.buttonTitle}
+        className={TOUCH_TARGET}
       >
         <span className="inline-flex items-center gap-1">
           <Send className="h-3 w-3" />
@@ -175,7 +192,9 @@ export default function MediaSendMenu<T extends MediaSendMenuTarget>(props: Medi
       </Button>
       {open && (
         <div
+          ref={placeMenu}
           role="menu"
+          style={shift ? { transform: `translateX(${shift}px)` } : undefined}
           className={cn("absolute right-0 z-40 max-h-[70vh] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md border border-gray-700 bg-gray-900 p-2 shadow-lg",
             placement === "above" ? "bottom-full mb-1" : "top-full mt-1")}
         >

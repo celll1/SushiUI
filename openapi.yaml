@@ -4813,6 +4813,16 @@ paths:
         - `start_end`: peak of the first 5 ms over all channels at the file's own rate, leading silence, first time
           within 12 dB of the median level, the RMS level of the last 100 ms, the level slope over the last 3 s and
           whether the song ends in silence.
+        - `onsets`: peaks of log-band spectral flux every 10.7 ms, at least 30 ms apart; their count and the onsets
+          per second in each 4 s window.
+        - `score`: for a song with a stored ABC score (`ace_music_abc_text`), else null. The score's chord symbols are
+          aligned to the audio by an offset and a tempo scale (`alignment`; `chord_fit` is the mean cosine between
+          written chord tones and the sounding pitch classes, `chord_fit_transposed_mean` the same with the chords
+          moved by 1-11 semitones). Per `% section` comment of the score, at the local shift (within 1.5 s) that fits
+          best: the share of written major/minor chords whose best-matching sounding triad is the same
+          (`chord_match`), written notes and detected onsets per second, and the estimated key. Per `K:` region:
+          the estimated key, runner-up, margin and the written key's rank among the 24 keys. An unparsable score
+          gives `{"error": ...}`.
 
         Files shorter than 0.5 s or undecodable are refused with 400. Seam fields that need 0.5 s on both sides are
         null when one side is shorter.
@@ -4858,8 +4868,9 @@ paths:
         The same report as `GET /images/{image_id}/audio/report`, drawn as one image: the level envelope with the edit
         spans (the item's own stronger, ancestors fainter) and the item's own edit inputs (held hatched, read as a
         top line, blends as steps from the old to the new side, the scored window dashed), a 64-band spectrogram, the
-        chromagram with chord labels, the key segments, the high-band share with noise ranges, and a 10 s zoom of
-        the spectrogram and level around each of the first 6 seams with its measurements.
+        chromagram with chord labels, the key segments, the score's sections (with chord match) and key regions
+        (written -> estimated key, green when they agree), onsets per second, the high-band share with noise ranges,
+        and a 10 s zoom of the spectrogram and level around each of the first 6 seams with its measurements.
       operationId: getAudioReportPng
       parameters:
       - name: image_id
@@ -34414,8 +34425,140 @@ components:
         spectral_baseline_db:
           type: number
           nullable: true
+        onsets:
+          type: object
+          properties:
+            total:
+              type: integer
+              example: 1820
+            window_sec:
+              type: number
+              example: 4.0
+            per_sec:
+              type: array
+              description: Onsets per second in consecutive windows of window_sec (the last may be shorter)
+              items:
+                type: number
+              example: [6.25, 7.5, 8.0]
+        score:
+          allOf:
+          - $ref: '#/components/schemas/AudioReportScore'
+          nullable: true
         edit_history:
           $ref: '#/components/schemas/AudioEditHistoryResponse'
+    AudioReportScore:
+      type: object
+      description: The song's ABC score measured on the audio; only `error` when the score cannot be parsed.
+      properties:
+        error:
+          type: string
+        tempo_bpm:
+          type: number
+          description: Quarter notes per minute at the score's first tempo (Q field)
+          example: 176
+        meter:
+          type: string
+          example: 4/4
+        bars:
+          type: integer
+          example: 132
+        duration:
+          type: number
+          description: Score seconds at its own tempo
+          example: 180.0
+        alignment:
+          type: object
+          nullable: true
+          properties:
+            offset_sec:
+              type: number
+              example: 0.2
+            tempo_scale:
+              type: number
+              description: Audio seconds per score second
+              example: 1.0
+            chord_fit:
+              type: number
+              example: 0.63
+            chord_fit_transposed_mean:
+              type: number
+              example: 0.45
+        sections:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+                example: chorus
+              start:
+                type: number
+              end:
+                type: number
+              score_start:
+                type: number
+              score_key:
+                type: string
+                nullable: true
+                example: D major
+              chords:
+                type: integer
+              chord_fit:
+                type: number
+                nullable: true
+              chord_match:
+                type: number
+                nullable: true
+              shift_sec:
+                type: number
+                nullable: true
+              score_notes_per_sec:
+                type: number
+              onsets_per_sec:
+                type: number
+                nullable: true
+              detected_key:
+                type: string
+                nullable: true
+              key_relation:
+                type: string
+                nullable: true
+                enum: [same, fifth, relative, parallel, other, null]
+        keys:
+          type: array
+          items:
+            type: object
+            properties:
+              start:
+                type: number
+              end:
+                type: number
+              bar:
+                type: integer
+              score_key:
+                type: string
+                example: E major
+              detected_key:
+                type: string
+                nullable: true
+              runner_up:
+                type: string
+                nullable: true
+              margin:
+                type: number
+                nullable: true
+              score_key_rank:
+                type: integer
+                nullable: true
+                description: 1 = the written key is the best-matching of the 24 keys
+              key_relation:
+                type: string
+                nullable: true
+        warnings:
+          type: array
+          items:
+            type: string
+          example: [Repeat signs are not expanded]
     ErrorResponse:
       type: object
       required:

@@ -250,7 +250,9 @@ is worth little, which is why that one agent is deliberately a different model.
 An agent cannot listen. `GET /api/v1/images/{id}/audio/report` (JSON) and
 `.../report.png` (read the image) give a gallery song's estimated key over time
 and chords, measurements at every edit seam, noise ranges and how it starts and
-ends, with its edit spans and inputs. Use them to screen API test output before
+ends, onsets per second, with its edit spans and inputs; for a song written from
+an ABC score, each score section and key region measured on the audio (written
+vs estimated key, chord match). Use them to screen API test output before
 asking the owner to listen; what they can and cannot judge, and their measured
 accuracy, are in `docs/plans/MEDIA_PLAYER_DESIGN_2026-12.md` §9. Acceptance stays
 the owner's listening.

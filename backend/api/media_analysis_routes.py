@@ -541,7 +541,8 @@ async def _audio_report(image_id: int, db: Session) -> tuple:
             _report_memo.move_to_end(key)
             return _report_memo[key]
         try:
-            report, feats = await asyncio.to_thread(audio_report.build_report, path, history)
+            report, feats = await asyncio.to_thread(audio_report.build_report, path, history,
+                                                    params.get("ace_music_abc_text"))
         except (sf.LibsndfileError, RuntimeError, ValueError) as exc:
             raise ValidationError("The audio could not be analysed", detail=str(exc)) from exc
         declared = audio_report.parse_key(declared_text)

@@ -94,6 +94,53 @@ def test_noise_times_stay_on_the_clock_late_in_a_song(tmp_path):
     assert len(noise) == 1 and 79 <= noise[0]["start"] <= 80 and 90 <= noise[0]["end"] <= 91
 
 
+def test_onset_density_counts_soft_notes_between_accents():
+    sr = ar.SR
+    rng = np.random.default_rng(2)
+    t = np.arange(20 * sr) / sr
+    for rate in (2, 12):
+        music = 0.05 * np.sin(2 * np.pi * 220 * t)
+        for k in range(int(19 * rate)):
+            start, amp = int(k * sr / rate), 0.3 if k % 4 == 0 else 0.08
+            pluck = amp * np.sin(2 * np.pi * (330 + 110 * (k % 4)) * t[:sr]) * np.exp(-t[:sr] * 25)
+            pluck[:60] += rng.normal(0, amp * 0.6, 60)
+            music[start:start + sr] += pluck[:len(music) - start]
+        onsets = ar.onset_times(music.astype(np.float32))
+        assert len(onsets) == int(19 * rate)
+        assert ar.onset_density(onsets, 20.0)[0] == rate
+
+
+SCORE = """X:1
+M:4/4
+L:1/4
+Q:1/4=120
+K:C
+% A
+"C"c4|"F"c4|"G"B4|"C"c4|"C"c4|"F"c4|"G"B4|"C"c4|
+% B
+K:D
+"D"d4|"G"d4|"A"c4|"D"d4|"D"d4|"G"d4|"A"c4|"D"d4|
+"""
+
+
+def test_score_sections_keys_and_alignment(tmp_path):
+    silence = np.zeros(RATE // 2, np.float32)
+    music = np.concatenate((silence, _progression(["C", "F", "G", "C"]), _progression(["C", "F", "G", "C"], transpose=2)))
+    report, features = ar.build_report(_write(tmp_path, music), {"edits": []}, SCORE)
+    assert ar.render_png(report, features, {"edits": []}, "score").startswith(b"\x89PNG")
+    score = report["score"]
+    assert abs(score["alignment"]["offset_sec"] - 0.5) <= 0.1 and abs(score["alignment"]["tempo_scale"] - 1) <= 0.01
+    assert score["alignment"]["chord_fit"] > score["alignment"]["chord_fit_transposed_mean"] + 0.2
+    assert [(s["name"], s["score_key"], s["detected_key"]) for s in score["sections"]] == [
+        ("A", "C major", "C major"), ("B", "D major", "D major")]
+    assert all(s["chord_match"] >= 0.75 for s in score["sections"])
+    assert [(k["score_key"], k["detected_key"], k["score_key_rank"]) for k in score["keys"]] == [
+        ("C major", "C major", 1), ("D major", "D major", 1)]
+    assert abs(score["keys"][1]["start"] - 16.5) <= 0.2
+    assert ar.build_report(_write(tmp_path, music, "plain.flac"), {"edits": []})[0]["score"] is None
+    assert "error" in ar.build_report(_write(tmp_path, music, "bad.flac"), {"edits": []}, "X:1\nabc|")[0]["score"]
+
+
 def test_edge_cases(tmp_path):
     import pytest
     stereo = np.zeros((2 * RATE, 2), np.float32)

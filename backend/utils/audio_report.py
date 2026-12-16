@@ -6,6 +6,10 @@ weighted equally, log-compressed, with 30 % of each class's level removed from t
 3rd harmonic lands): keys by
 correlation with the Albrecht-Shanahan profiles over 8 s windows, chords by cosine similarity with major and minor
 triads over 1 s windows. Both are estimates; a chord estimate names the triad that best matches all sounding pitches.
+
+Onsets are peaks of log-band spectral flux every 10.7 ms; their rate per 4 s window is the song's note density.
+Given the ABC score a song was written from, its chord symbols are aligned to the audio (an offset and a tempo
+scale), and each section and key region of the score is measured on the audio (see ``score_report``).
 """
 from __future__ import annotations
 
@@ -17,6 +21,8 @@ from typing import Optional
 import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
+
+from utils import abc_score
 
 SR = 24000
 N_FFT = 8192
@@ -44,6 +50,11 @@ _FLATS = {"Db": 1, "Eb": 3, "Gb": 6, "Ab": 8, "Bb": 10, "Cb": 11, "Fb": 4, "E#":
 MAJOR_PROFILE = np.array([0.238, 0.006, 0.111, 0.006, 0.137, 0.094, 0.016, 0.214, 0.009, 0.080, 0.008, 0.081])
 MINOR_PROFILE = np.array([0.220, 0.006, 0.104, 0.123, 0.019, 0.103, 0.012, 0.214, 0.062, 0.022, 0.061, 0.052])
 HARMONIC_LEAK = 0.3
+ONSET_FFT, ONSET_HOP, ONSET_BANDS, ONSET_LOW_HZ = 1024, 256, 48, 60.0
+ONSET_MEAN_FRAMES, ONSET_DELTA, ONSET_FLOOR, ONSET_MIN_GAP_SEC = 11, 0.05, 0.1, 0.03
+ONSET_SCALE_PERCENTILE = 99.5
+DENSITY_WINDOW_SEC = 4.0
+SCORE_OFFSET_MIN_SEC, SCORE_OFFSET_MAX_SEC, SCORE_SCALE_SPAN, SCORE_LOCAL_SHIFT_SEC = -2.0, 30.0, 0.06, 1.5
 
 
 @dataclass
@@ -398,8 +409,210 @@ def seam_points(history: dict, duration: float) -> list:
     return points
 
 
-def build_report(path: str, history: dict) -> tuple:
-    """``(report dict, Features)`` for the audio at ``path`` with the edit ``history`` of its gallery item."""
+def onset_times(mono: np.ndarray) -> np.ndarray:
+    """Onset times (s): peaks of log-band spectral flux every ONSET_HOP samples that stand above the local mean,
+    at least ONSET_MIN_GAP_SEC apart."""
+    window = np.hanning(ONSET_FFT).astype(np.float32)
+    padded = np.concatenate((np.zeros(ONSET_FFT // 2, np.float32), mono, np.zeros(ONSET_FFT // 2, np.float32)))
+    count = max(1, 1 + (len(padded) - ONSET_FFT) // ONSET_HOP)
+    freqs = np.fft.rfftfreq(ONSET_FFT, 1 / SR)
+    edges = np.geomspace(ONSET_LOW_HZ, BAND_HIGH_HZ, ONSET_BANDS + 1)
+    band_of = np.searchsorted(edges, freqs, side="right") - 1
+    inside = (band_of >= 0) & (band_of < ONSET_BANDS)
+    band_map = np.zeros((ONSET_BANDS, len(freqs)), np.float32)
+    band_map[band_of[inside], np.flatnonzero(inside)] = 1
+    bands = []
+    for first in range(0, count, 2048):
+        index = np.arange(first, min(count, first + 2048))[:, None] * ONSET_HOP + np.arange(ONSET_FFT)[None]
+        spectrum = np.abs(np.fft.rfft(padded[np.minimum(index, len(padded) - 1)] * window, axis=1))
+        bands.append(np.log1p(100 * (spectrum @ band_map.T)))
+    bands = np.concatenate(bands)
+    flux = np.concatenate(([0.0], np.maximum(np.diff(bands, axis=0), 0).sum(1)))
+    scale = float(np.percentile(flux, ONSET_SCALE_PERCENTILE))
+    if scale <= 0:
+        return np.zeros(0)
+    flux = flux / scale
+    local = np.convolve(flux, np.ones(2 * ONSET_MEAN_FRAMES + 1) / (2 * ONSET_MEAN_FRAMES + 1), mode="same")
+    gap = max(1, round(ONSET_MIN_GAP_SEC * SR / ONSET_HOP))
+    peaks, last = [], -gap
+    for n in np.flatnonzero((flux > local + ONSET_DELTA) & (flux > ONSET_FLOOR)):
+        lo, hi = max(0, n - 3), min(len(flux), n + 4)
+        if flux[n] == flux[lo:hi].max() and n - last >= gap:
+            peaks.append(n)
+            last = n
+    return np.array(peaks) * ONSET_HOP / SR
+
+
+def onset_density(onsets: np.ndarray, duration: float, window: float = DENSITY_WINDOW_SEC) -> list:
+    """Onsets per second in consecutive ``window``-second windows (the last one may be shorter)."""
+    out, start = [], 0.0
+    while start < duration - 1e-6:
+        end = min(duration, start + window)
+        out.append(round(float(np.count_nonzero((onsets >= start) & (onsets < end)) / max(end - start, 1e-6)), 2))
+        start = end
+    return out
+
+
+def _chord_arrays(score: dict) -> tuple:
+    usable = [(c, abc_score.chord_tones(c["symbol"])) for c in score["chords"]]
+    usable = [(c, tones) for c, tones in usable if tones and c["end"] > c["time"]]
+    starts = np.array([c["time"] for c, _ in usable])
+    ends = np.array([c["end"] for c, _ in usable])
+    templates = np.zeros((len(usable), 12))
+    for i, (_, tones) in enumerate(usable):
+        templates[i, tones["tones"]] = 1
+    templates /= np.maximum(np.linalg.norm(templates, axis=1, keepdims=True), 1e-9)
+    triads = [tones["triad"] for _, tones in usable]
+    return starts, ends, templates, triads
+
+
+def _span_pitch_classes(cumulative: np.ndarray, starts: np.ndarray, ends: np.ndarray) -> tuple:
+    """Pitch-class vectors of audio spans (s) and which spans lie inside the audio."""
+    total = len(cumulative) - 1
+    first = np.clip(np.round(starts / FRAME_SEC).astype(int), 0, total)
+    last = np.clip(np.round(ends / FRAME_SEC).astype(int), 0, total)
+    inside = (last > first) & (starts >= -FRAME_SEC)
+    last = np.maximum(last, first + 1).clip(max=total)
+    sums = cumulative[last] - cumulative[first]
+    return np.maximum(sums - HARMONIC_LEAK * np.roll(sums, 7, axis=1), 0), inside
+
+
+def _chord_fit(cumulative, starts, ends, templates, offset, scale, weights) -> tuple:
+    """(duration-weighted mean cosine between chord tones and the audio, per-chord cosines, inside mask)."""
+    pcs, inside = _span_pitch_classes(cumulative, offset + scale * starts, offset + scale * ends)
+    norms = np.linalg.norm(pcs, axis=1)
+    cosines = np.where(norms > 0, (pcs * templates).sum(1) / np.maximum(norms, 1e-9), 0) * inside
+    return float((cosines * weights).sum() / max(weights.sum(), 1e-9)), cosines, inside
+
+
+def score_alignment(f: Features, score: dict) -> Optional[dict]:
+    """The offset and tempo scale mapping score seconds onto the audio that best fit its chord symbols."""
+    starts, ends, templates, _ = _chord_arrays(score)
+    if not len(starts):
+        return None
+    cumulative = np.concatenate((np.zeros((1, 12)), np.cumsum(f.chroma, axis=0)))
+    weights = ends - starts
+    best = (-1.0, 0.0, 1.0)
+    for offset in np.arange(SCORE_OFFSET_MIN_SEC, min(SCORE_OFFSET_MAX_SEC, f.duration / 2) + 1e-9, 0.25):
+        for scale in np.arange(1 - SCORE_SCALE_SPAN, 1 + SCORE_SCALE_SPAN + 1e-9, 0.01):
+            fit = _chord_fit(cumulative, starts, ends, templates, offset, scale, weights)[0]
+            if fit > best[0]:
+                best = (fit, offset, scale)
+    _, coarse_offset, coarse_scale = best
+    for offset in np.arange(coarse_offset - 0.25, coarse_offset + 0.25 + 1e-9, 0.02):
+        for scale in np.arange(coarse_scale - 0.01, coarse_scale + 0.01 + 1e-9, 0.0025):
+            fit = _chord_fit(cumulative, starts, ends, templates, offset, scale, weights)[0]
+            if fit > best[0]:
+                best = (fit, offset, scale)
+    transposed = [_chord_fit(cumulative, starts, ends, np.roll(templates, k, axis=1), best[1], best[2], weights)[0]
+                  for k in range(1, 12)]
+    return {"offset_sec": round(float(best[1]), 3), "tempo_scale": round(float(best[2]), 4),
+            "chord_fit": round(best[0], 3), "chord_fit_transposed_mean": round(float(np.mean(transposed)), 3)}
+
+
+def _best_triads(pcs: np.ndarray) -> list:
+    names, templates = _triads()
+    norms = np.linalg.norm(pcs, axis=1, keepdims=True)
+    scores = (pcs / np.maximum(norms, 1e-9)) @ templates.T
+    return [names[int(i)] if n > 0 else None for i, n in zip(scores.argmax(1), norms[:, 0])]
+
+
+def score_report(f: Features, score: dict, onsets: np.ndarray) -> dict:
+    """The score's sections and key regions measured on the audio after aligning the score's chords to it.
+
+    Per section: the chord fit (mean cosine between written chord tones and the sounding pitch classes) and chord
+    match (share of written major/minor chords whose best-matching sounding triad is the same) at the local shift
+    (within SCORE_LOCAL_SHIFT_SEC) that fits it best, the written notes and the detected onsets per second, and
+    the estimated key. Per key region: the written key, the estimated key, and the written key's rank among 24.
+    """
+    alignment = score_alignment(f, score)
+    offset, scale = (alignment["offset_sec"], alignment["tempo_scale"]) if alignment else (0.0, 1.0)
+    starts, ends, templates, triads = _chord_arrays(score)
+    cumulative = np.concatenate((np.zeros((1, 12)), np.cumsum(f.chroma, axis=0)))
+    notes = np.array(score["notes"])
+    total = len(f.chroma)
+
+    def key_of(score_start, score_end, shift=0.0, trim=0.0):
+        a, b = offset + scale * score_start + shift + trim, offset + scale * score_end + shift - trim
+        if b - a < 1.0:
+            a, b = a - trim, b + trim
+        found = estimate_key(f.chroma[_span(max(0.0, a), min(f.duration, b), total)].sum(0))
+        return found, a, b
+
+    def key_at(time):
+        current = None
+        for item in score["keys"]:
+            if item["time"] <= time + 1e-6:
+                current = item["key"]
+        return current
+
+    marks = score["sections"] or [{"name": "score", "time": 0.0}]
+    if marks[0]["time"] > 0.05:
+        marks = [{"name": "(before first section)", "time": 0.0}] + marks
+    sections = []
+    for index, mark in enumerate(marks):
+        s_start = mark["time"]
+        s_end = marks[index + 1]["time"] if index + 1 < len(marks) else score["duration"]
+        if s_end - s_start < 1e-3:
+            continue
+        chosen = (0.0, -1.0, None, None)
+        selected = (starts >= s_start - 1e-6) & (starts < s_end - 1e-6)
+        if selected.any():
+            weights = (ends - starts)[selected]
+            for shift in np.arange(-SCORE_LOCAL_SHIFT_SEC, SCORE_LOCAL_SHIFT_SEC + 1e-9, 0.04):
+                fit, cosines, inside = _chord_fit(cumulative, starts[selected], ends[selected], templates[selected],
+                                                  offset + shift, scale, weights)
+                if fit > chosen[1]:
+                    chosen = (float(shift), fit, cosines, inside)
+        shift = chosen[0]
+        a, b = offset + scale * s_start + shift, offset + scale * s_end + shift
+        entry = {"name": mark["name"], "start": round(a, 2), "end": round(b, 2),
+                 "score_start": round(s_start, 2), "score_key": key_at(s_start),
+                 "chords": int(selected.sum()), "chord_fit": None, "chord_match": None,
+                 "shift_sec": round(shift, 2) if selected.any() else None,
+                 "score_notes_per_sec": round(float(np.count_nonzero((notes >= s_start) & (notes < s_end))) /
+                                              max((s_end - s_start) * scale, 1e-6), 2),
+                 "onsets_per_sec": round(float(np.count_nonzero((onsets >= a) & (onsets < b))) / max(b - a, 1e-6), 2)
+                 if b > a else None}
+        if selected.any():
+            pcs, inside = _span_pitch_classes(cumulative, offset + shift + scale * starts[selected],
+                                              offset + shift + scale * ends[selected])
+            heard = _best_triads(pcs)
+            written = [triads[i] for i in np.flatnonzero(selected)]
+            weights = (ends - starts)[selected]
+            counted = np.array([w is not None and bool(ok) for w, ok in zip(written, inside)])
+            if counted.any():
+                same = np.array([w == h for w, h in zip(written, heard)])
+                entry["chord_match"] = round(float((weights * same * counted).sum() / (weights * counted).sum()), 3)
+            entry["chord_fit"] = round(chosen[1], 3)
+        found = key_of(s_start, s_end, shift)[0]
+        entry.update(detected_key=found["key"], key_relation=key_relation(entry["score_key"], found["key"]))
+        sections.append(entry)
+    regions = []
+    for index, item in enumerate(score["keys"]):
+        s_end = score["keys"][index + 1]["time"] if index + 1 < len(score["keys"]) else score["duration"]
+        if s_end - item["time"] < 1e-3:
+            continue
+        found, a, b = key_of(item["time"], s_end, trim=1.0)
+        window = f.chroma[_span(max(0.0, a), min(f.duration, b), total)].sum(0)
+        scores = key_scores(pitch_classes(window))
+        written = parse_key(item["key"])
+        rank = None
+        if written is not None and np.any(scores):
+            index_of = written[0] + (0 if written[1] == "major" else 12)
+            rank = int(1 + np.count_nonzero(scores > scores[index_of]))
+        regions.append({"start": round(offset + scale * item["time"], 2), "end": round(offset + scale * s_end, 2),
+                        "bar": item["bar"], "score_key": item["key"], "detected_key": found["key"],
+                        "runner_up": found["runner_up"], "margin": found["margin"], "score_key_rank": rank,
+                        "key_relation": key_relation(item["key"], found["key"])})
+    return {"tempo_bpm": score["tempo_bpm"], "meter": score["meter"], "bars": score["bars"],
+            "duration": score["duration"], "alignment": alignment, "sections": sections, "keys": regions,
+            "warnings": score["warnings"]}
+
+
+def build_report(path: str, history: dict, score_text: Optional[str] = None) -> tuple:
+    """``(report dict, Features)`` for the audio at ``path`` with the edit ``history`` of its gallery item and,
+    when given, the ABC score it was written from."""
     mono, first_peak = read_audio(path)
     if len(mono) < MIN_SECONDS * SR:
         raise ValueError(f"The audio is shorter than {MIN_SECONDS:g} s")
@@ -409,6 +622,7 @@ def build_report(path: str, history: dict) -> tuple:
     for point in seam_points(history, f.duration):
         seams.append({**point, **seam_report(f, point["time"], baseline)})
     noise = noise_ranges(f)
+    onsets = onset_times(mono)
     report = {
         "duration": round(f.duration, 3),
         "key": {"global": estimate_key(f.chroma.sum(0)), "segments": key_timeline(f)},
@@ -418,7 +632,18 @@ def build_report(path: str, history: dict) -> tuple:
         "sustained_noise_sec": sustained_noise_seconds(noise),
         "start_end": start_end(mono, f, first_peak),
         "spectral_baseline_db": round(baseline, 2) if baseline else None,
+        "onsets": {"total": int(len(onsets)), "window_sec": DENSITY_WINDOW_SEC,
+                   "per_sec": onset_density(onsets, f.duration)},
+        "score": None,
     }
+    if score_text and score_text.strip():
+        try:
+            parsed = abc_score.parse(score_text)
+        except ValueError as exc:
+            report["score"] = {"error": str(exc)}
+        else:
+            if parsed["chords"] or parsed["sections"]:
+                report["score"] = score_report(f, parsed, onsets)
     return report, f
 
 
@@ -458,9 +683,10 @@ def render_png(report: dict, f: Features, history: dict, title: str) -> bytes:
 
     seams = report["seams"][:6]
     zoom_rows = math.ceil(len(seams) / 2)
-    fig = Figure(figsize=(18, 9 + 2.6 * zoom_rows), dpi=100, facecolor="#111827")
+    score = report.get("score") if report.get("score") and "sections" in report["score"] else None
+    fig = Figure(figsize=(18, 11 + 2.6 * zoom_rows), dpi=100, facecolor="#111827")
     canvas = FigureCanvasAgg(fig)
-    grid = fig.add_gridspec(5 + zoom_rows, 2, height_ratios=[1.1, 2.0, 1.4, 0.5, 0.9] + [2.0] * zoom_rows,
+    grid = fig.add_gridspec(7 + zoom_rows, 2, height_ratios=[1.1, 2.0, 1.4, 0.5, 0.8, 0.9, 0.9] + [2.0] * zoom_rows,
                             hspace=0.55, wspace=0.12)
     duration = f.duration
     level_t = np.arange(len(f.levels)) * 0.04
@@ -516,6 +742,38 @@ def render_png(report: dict, f: Features, history: dict, title: str) -> bytes:
                 ha="center", va="center", clip_on=True)
 
     ax = fig.add_subplot(grid[4, :])
+    style(ax, "score")
+    ax.set_yticks([])
+    if score:
+        for i, section in enumerate(score["sections"]):
+            ax.axvspan(section["start"], section["end"], ymin=0.5, ymax=1.0, color=("#1e3a5f", "#2d4a6f")[i % 2], lw=0)
+            match = "-" if section["chord_match"] is None else f"{section['chord_match']:.2f}"
+            ax.text((section["start"] + section["end"]) / 2, 0.75, f"{section['name']} {match}", color="#f3f4f6",
+                    fontsize=7, ha="center", va="center", clip_on=True)
+        for i, region in enumerate(score["keys"]):
+            ok = region["key_relation"] == "same"
+            ax.axvspan(region["start"], region["end"], ymin=0.0, ymax=0.48, lw=0,
+                       color=("#14532d" if ok else "#7f1d1d"), alpha=0.9 if i % 2 == 0 else 0.7)
+            ax.text((region["start"] + region["end"]) / 2, 0.25,
+                    f"{region['score_key']} -> {region['detected_key']} (rank {region['score_key_rank']})",
+                    color="#f3f4f6", fontsize=7, ha="center", va="center", clip_on=True)
+            if region["bar"]:
+                ax.axvline(region["start"], color="#fbbf24", lw=1)
+        ax.set_ylim(0, 1)
+    else:
+        ax.text(0.5, 0.5, "no score", color="#6b7280", fontsize=8, ha="center", va="center", transform=ax.transAxes)
+
+    ax = fig.add_subplot(grid[5, :])
+    style(ax, "onsets/s")
+    density = report.get("onsets", {}).get("per_sec") or []
+    window = report.get("onsets", {}).get("window_sec", DENSITY_WINDOW_SEC)
+    ax.bar([i * window for i in range(len(density))], density, width=window * 0.9, align="edge", color="#a78bfa")
+    if score:
+        for section in score["sections"]:
+            if section["onsets_per_sec"] is not None:
+                ax.plot([section["start"], section["end"]], [section["onsets_per_sec"]] * 2, color="#fbbf24", lw=1.5)
+
+    ax = fig.add_subplot(grid[6, :])
     style(ax, "HF share dB")
     ax.plot(frame_t, f.hf_share, color="#60a5fa", lw=0.6)
     for item in report["noise"]:
@@ -523,7 +781,7 @@ def render_png(report: dict, f: Features, history: dict, title: str) -> bytes:
     ax.set_xlabel("seconds", color="#9ca3af", fontsize=9)
 
     for index, seam in enumerate(seams):
-        ax = fig.add_subplot(grid[5 + index // 2, index % 2])
+        ax = fig.add_subplot(grid[7 + index // 2, index % 2])
         low, high = max(0.0, seam["time"] - 5), min(duration, seam["time"] + 5)
         style(ax, "band")
         span = slice(int(low / FRAME_SEC), int(high / FRAME_SEC) + 1)

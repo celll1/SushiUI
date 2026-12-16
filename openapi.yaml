@@ -4582,7 +4582,7 @@ paths:
           second pass that also counts each beat's chord as a degree of every key that holds it. Each key
           segment then reads as Dorian or Phrygian (minor third) or Lydian or Mixolydian (major third) when the
           mode's characteristic tone outweighs the major or minor scale tone it replaces.
-        - Chords: per beat, every root x quality x bass candidate is scored by the cosine of its chord tones
+        - Chords: per half beat, every root x quality x bass candidate is scored by the cosine of its chord tones
           with the treble chroma (the bass counted in), the bass salience of its bass note and a prior for
           simpler chords; a Viterbi path penalises changes. A second pass adds a bonus for chords the local key
           holds or explains as borrowed, applied or Neapolitan. Qualities: major, minor, dominant 7th, major 7th,
@@ -4610,10 +4610,10 @@ paths:
 
         **Measured**: a synthetic 16-chord progression over a click (inversions, slash, rootless voicings,
         Blackadder, augmented, diminished 7th, half-diminished, sus4, tensions) was named exactly. Against the
-        chord symbols of the scores 41 generated songs were written from (aligned to the audio; the songs do
-        not follow their scores exactly), the root matched on 76.1 % of beats, root plus major/minor on 66.0 %
-        and the exact seventh chord on 47.1 %; 5.5 % of beats were read as a chord without a third, against 0.8 %
-        in the scores. Melody notes, drums and dense mixes reach the chroma as well.
+        chord symbols of the scores 41 generated songs were written from (aligned to the audio, sampled every
+        0.1 s; the songs do not follow their scores exactly), the root matched on 75.5 % of the time, root plus
+        major/minor on 63.5 % and the exact seventh chord on 46.5 %; 6.6 % of the time was read as a chord
+        without a third, against 0.8 % in the scores. Melody notes, drums and dense mixes reach the chroma as well.
 
         Silence gives no beats, a null tempo and tuning and one "N" chord; a clip too short to hold a tempo is
         divided on a 0.5 s grid.

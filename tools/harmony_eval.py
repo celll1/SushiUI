@@ -1,7 +1,9 @@
 """Measure backend/utils/harmony.py on gallery songs written from ABC scores (ACE Music songs with a stored score).
 
-Per beat of the estimate, the estimated chord is compared with the score's chord symbol at that time; the score is
-aligned to the audio by audio_report.score_alignment (an offset and a tempo scale fitted on chord symbols). Read-only:
+Every 0.1 s of the score's chords, the estimated chord is compared with the score's chord symbol at that time; the
+score is aligned to the audio by audio_report.score_alignment (an offset and a tempo scale fitted on chord symbols).
+Sampling the estimate's own beats instead would favour its grid (half-beat chords change exactly at beat midpoints).
+Read-only:
 the gallery database is opened read-only and nothing is written.
 
 A score is what the song was written from, not a transcription of it: where the song leaves its score the numbers
@@ -22,6 +24,8 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
@@ -37,6 +41,7 @@ MAJMIN = {"maj": "maj", "maj7": "maj", "dom7": "maj", "maj6": "maj", "aug": "maj
 SEVENTHS = ("maj", "min", "dom7", "maj7", "min7")
 OPEN = ("sus4", "sus2", "dom7sus4", "power")  # chords without a third
 MEASURES = ("root", "majmin", "sevenths", "open_estimated", "open_in_score")
+TIME_STEP = 0.1  # seconds between samples
 ACCIDENTALS = {"♯": 1, "♭": -1, "𝄪": 2, "𝄫": -2}
 
 
@@ -76,30 +81,34 @@ def evaluate(path: Path, text: str) -> tuple:
     truth = [(alignment["offset_sec"] + alignment["tempo_scale"] * c["time"],
               alignment["offset_sec"] + alignment["tempo_scale"] * c["end"], c["symbol"]) for c in parsed["chords"]]
     counts = {key: [0, 0] for key in MEASURES}
-    for a, b in zip(result["beats"][:-1], result["beats"][1:]):
-        middle = (a + b) / 2
-        symbol = next((s for start, end, s in truth if start <= middle < end), None)
-        mine = next((c for c in result["chords"] if c["start"] <= middle < c["end"]), None)
-        if symbol is None or mine is None or mine.get("quality") is None:
-            continue
+    # Every 0.1 s of the score's chords (not the estimate's beats, which would favour its own grid).
+    for start, end, symbol in truth:
         root, quality = score_chord(symbol)
         if root is None:
             continue
-        hit_root = pitch_class(mine["root"]) == root
-        counts["root"][0] += hit_root
-        counts["root"][1] += 1
-        # Share of beats read as a chord without a third, against the share the score writes as one.
-        counts["open_estimated"][0] += mine["quality"] in OPEN
-        counts["open_estimated"][1] += 1
-        counts["open_in_score"][0] += quality in OPEN
-        counts["open_in_score"][1] += 1
-        if quality in MAJMIN:
-            counts["majmin"][0] += hit_root and MAJMIN.get(mine["quality"]) == MAJMIN[quality]
-            counts["majmin"][1] += 1
-        if quality in SEVENTHS:
-            counts["sevenths"][0] += hit_root and mine["quality"] == quality
-            counts["sevenths"][1] += 1
+        for middle in np.arange(start + TIME_STEP / 2, end, TIME_STEP):
+            mine = next((c for c in result["chords"] if c["start"] <= middle < c["end"]), None)
+            if mine is None or mine.get("quality") is None:
+                continue
+            tally(counts, mine, root, quality)
     return counts, result, seconds, alignment
+
+
+def tally(counts: dict, mine: dict, root: int, quality) -> None:
+    hit_root = pitch_class(mine["root"]) == root
+    counts["root"][0] += hit_root
+    counts["root"][1] += 1
+    # Share of time read as a chord without a third, against the share the score writes as one.
+    counts["open_estimated"][0] += mine["quality"] in OPEN
+    counts["open_estimated"][1] += 1
+    counts["open_in_score"][0] += quality in OPEN
+    counts["open_in_score"][1] += 1
+    if quality in MAJMIN:
+        counts["majmin"][0] += hit_root and MAJMIN.get(mine["quality"]) == MAJMIN[quality]
+        counts["majmin"][1] += 1
+    if quality in SEVENTHS:
+        counts["sevenths"][0] += hit_root and mine["quality"] == quality
+        counts["sevenths"][1] += 1
 
 
 def apply_settings(settings: list) -> None:

@@ -25,7 +25,7 @@ from scipy.signal import resample_poly
 
 from utils import harmony_function
 
-VERSION = "v8"  # cached results are keyed by it; change it with the output
+VERSION = "v9"  # cached results are keyed by it; change it with the output
 SR = 22050
 N_FFT = 8192
 HOP = 1024
@@ -41,6 +41,7 @@ TEMPO_CENTRE_BPM, TEMPO_SPREAD_OCTAVES = 120.0, 1.0
 BEAT_TIGHTNESS = 100.0
 KEY_WINDOW_BEATS, KEY_SWITCH_PENALTY = 16, 9.0
 CHORD_CHANGE_PENALTY = 0.6
+CHORD_SUBDIVISION = 2  # the final chord path runs on beats cut into this many parts
 BASS_WEIGHT = 0.5
 BASS_IN_CHORD = 0.5
 INVERSION_PENALTY, OUTSIDE_BASS_PENALTY = 0.03, 0.12
@@ -1075,7 +1076,7 @@ def _pivot_side(c: Candidate, tensions: tuple, key: int, prev_root: Optional[int
             "degree": found["degree"], "functional_label": found["label"]}
 
 
-def _pivots(chords: list, read: list, runs: list, keys: np.ndarray) -> None:
+def _pivots(chords: list, read: list, runs: list, keys: np.ndarray, window: int = PIVOT_WINDOW_BEATS) -> None:
     """At each key change: the last chord before the first one only the new key holds, when both keys hold it as a
     diatonic chord (a diminished 7th or augmented triad respelled for each key), gets both readings. A chord only
     the old key holds after it means it was not the turning point."""
@@ -1085,7 +1086,7 @@ def _pivots(chords: list, read: list, runs: list, keys: np.ndarray) -> None:
         old, new = int(keys[i - 1]), int(keys[i])
         near = [n for n, (index, first, last) in enumerate(runs)
                 if read[n] is not None and not chords[n].get("special")
-                and last > i - PIVOT_WINDOW_BEATS and first < i + PIVOT_WINDOW_BEATS]
+                and last > i - window and first < i + window]
         pivot = None
         for n in near:
             c = read[n][0]
@@ -1108,6 +1109,14 @@ def _pivots(chords: list, read: list, runs: list, keys: np.ndarray) -> None:
 def _beat_edges(beats: np.ndarray, duration: float) -> np.ndarray:
     edges = [0.0] + [b for b in beats if 0.05 < b < duration - 0.05] + [duration]
     return np.array(edges)
+
+
+def _subdivide(edges: np.ndarray, parts: int) -> np.ndarray:
+    """Span edges with each span cut into ``parts`` equal parts."""
+    if parts <= 1:
+        return edges
+    inner = [a + (b - a) * np.arange(parts) / parts for a, b in zip(edges[:-1], edges[1:])]
+    return np.concatenate(inner + [edges[-1:]])
 
 
 def _pool(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
@@ -1138,8 +1147,15 @@ def analyze(mono: np.ndarray) -> dict:
     if KEY_CHORD_WEIGHT:
         keys = key_path(beat_treble, chord_key_evidence(path, cands))
     keys = modal_keys(keys, beat_treble)
-    if KEY_DIATONIC_BONUS or KEY_FUNCTIONAL_BONUS:
-        path = chord_path(beat_treble, beat_bass, silent, cands, key_chord_bonus(cands, keys))
+    # The final chord path may run on parts of beats (chords that change faster than the beat tracker's beat).
+    parts = max(1, int(CHORD_SUBDIVISION))
+    grid = _subdivide(edges, parts)
+    grid_treble, grid_bass = (beat_treble, beat_bass) if parts == 1 else (_pool(treble, grid), _pool(bass, grid))
+    grid_silent = silent if parts == 1 else np.repeat(silent, parts)
+    grid_keys = keys if parts == 1 else np.repeat(keys, parts)
+    if KEY_DIATONIC_BONUS or KEY_FUNCTIONAL_BONUS or parts > 1:
+        bonus = key_chord_bonus(cands, grid_keys) if KEY_DIATONIC_BONUS or KEY_FUNCTIONAL_BONUS else None
+        path = chord_path(grid_treble, grid_bass, grid_silent, cands, bonus)
     key_segments = []
     for i, key in enumerate(keys):
         if key_segments and key_segments[-1]["_key"] == key:
@@ -1161,20 +1177,20 @@ def analyze(mono: np.ndarray) -> dict:
     chords, read = [], []  # read: (the chord as finally read, its key, tension pitch classes), None for "N"
     prev_root = None
     for n, (index, first, last) in enumerate(runs):
-        start, end = float(edges[first]), float(edges[last])
+        start, end = float(grid[first]), float(grid[last])
         if index < 0:
             chords.append({"start": round(start, 3), "end": round(end, 3), "label": "N", "quality": None})
             read.append(None)
             continue
-        key = int(np.bincount(keys[first:last]).argmax())
+        key = int(np.bincount(grid_keys[first:last]).argmax())
         next_root = next((cands[r[0]].root for r in runs[n + 1:] if r[0] >= 0), None)
-        described = describe(cands[index], beat_treble[first:last], key, next_root, prev_root)
+        described = describe(cands[index], grid_treble[first:last], key, next_root, prev_root)
         final, tensions = described.pop("_candidate"), described.pop("_tensions")
         prev_root = final.root
         chords.append({"start": round(start, 3), "end": round(end, 3), **described})
         read.append((final, key, tensions))
     _functions(chords, read)
-    _pivots(chords, read, runs, keys)
+    _pivots(chords, read, runs, grid_keys, PIVOT_WINDOW_BEATS * parts)
     for segment in key_segments:
         segment.pop("_key")
     meters = [m for m, _ in positions]
